@@ -219,7 +219,8 @@ function desenharLista(L){
       <td>${FECHADO?`<span class="dec"><button class="${de==='abonar'?'on-ab':'on-de'}" disabled title="Período fechado: ${d.integrado==='S'?'descontado e integrado na folha (S)':'abonado (N)'}">${de==='abonar'?'Abonado':'Descontado'}</button></span>`:
         `<div class="dec"><button class="${de==='abonar'?'on-ab':''}" onclick="decidir('${esc(d.chave)}','abonar')">Abonar</button><button class="${de==='descontar'?'on-de':''}" onclick="decidir('${esc(d.chave)}','descontar')">Descontar</button></div>`}
         ${!FECHADO&&!dc.decisao&&dc.gerente_decisao?'<div class="cz">pela resposta do gerente</div>':''}
-        ${!FECHADO&&dc.decidido_por&&dc.decisao?`<div class="cz" title="${esc(dc.decidido_por)}">${esc(String(dc.decidido_por).split('@')[0])} · ${fmtD(dc.decidido_em)}</div>`:''}</td>
+        ${!FECHADO&&dc.decidido_por&&dc.decisao?`<div class="cz" title="${esc(dc.decidido_por)}">${esc(String(dc.decidido_por).split('@')[0])} · ${fmtD(dc.decidido_em)}</div>`:''}
+        ${!FECHADO&&dc.decisao==='abonar'&&dc.obs?`<div style="color:#475569;font-size:11.5px">“${esc(dc.obs)}”</div>`:''}</td>
     </tr>`}).join('')||'<tr><td colspan="14" class="vazio">Nenhum desconto com esses filtros.</td></tr>';
 }
 // ── Análise: por gerente (pelo cadastro de gerentes × CC) e por centro de custo ──
@@ -233,7 +234,7 @@ function desenharAnalise(L){
       <td class="n">${g.length?Math.round(ab.length/g.length*100)+'%':'–'}</td><td class="n">${a.length-g.length}</td>
       <td class="n" style="color:#16a34a">${fmtR(soma(fa))}</td><td class="n" style="color:#ea580c">${fmtR(soma(fd))}</td></tr>`};
   let cab=`<tr><th></th><th class="n">Descontos</th><th class="n">Valor</th><th class="n">Gerente respondeu</th><th class="n">Gerente abonou</th><th class="n">Gerente descontou</th><th class="n">% abono</th><th class="n">Sem resposta</th><th class="n">Final: abonado</th><th class="n">Final: descontado</th></tr>`;
-  let porGer={};L.forEach(d=>{(GER_CC[d.cc]||['(sem gerente no cadastro)']).forEach(e=>{(porGer[e]=porGer[e]||[]).push(d)})});
+  let porGer={};L.forEach(d=>{(GER_CC[_ccNorm(d.cc)]||['(sem gerente no cadastro)']).forEach(e=>{(porGer[e]=porGer[e]||[]).push(d)})});
   let porCC={};L.forEach(d=>{(porCC[d.cc||'—']=porCC[d.cc||'—']||[]).push(d)});
   $('analise').innerHTML=GRAF_HTML+`<div class="tab" style="max-height:none;margin-bottom:12px"><table><thead>${cab.replace('<th></th>','<th>Gerente</th>')}</thead><tbody>${
       Object.keys(porGer).sort((a,b)=>soma(porGer[b])-soma(porGer[a])).map(e=>lin(esc(e),porGer[e])).join('')}</tbody></table></div>
@@ -363,8 +364,15 @@ async function exportar(){
 }
 // clicar na mesma decisão desfaz; clicar na outra troca
 async function decidir(chave,decisao){
-  let atual=(DEC[chave]||{}).decisao;
+  let atual=(DEC[chave]||{}).decisao,dc=DEC[chave]||{};
   let reg=atual===decisao?{chave,decisao:null,decidido_por:null,decidido_em:null,lote:null}:{chave,decisao,decidido_por:userEmail,decidido_em:new Date().toISOString(),lote:null};
+  if(reg.decisao==='abonar'){
+    // abono exige justificativa: sugere a do gerente (se ele abonou) ou a que já existe
+    let sug=String(dc.obs||(dc.gerente_decisao==='abonar'?dc.gerente_obs:'')||'').trim();
+    let obs=(prompt('Justificativa do ABONO (obrigatória):',sug)||'').trim();
+    if(!obs)return alert('Para abonar é obrigatório escrever a justificativa.');
+    reg.obs=obs;
+  }
   let{error}=await db.from('descontos_decisao').upsert(reg,{onConflict:'chave'});
   if(error)return alert('Não consegui salvar: '+error.message);
   DEC[chave]=Object.assign({},DEC[chave]||{},reg);
@@ -374,7 +382,10 @@ async function emMassa(decisao){
   let pend=filtrados().filter(d=>!decDe(d));
   if(!pend.length)return alert('Não há pendentes na lista filtrada.');
   if(!confirm(`Marcar ${decisao.toUpperCase()} em ${pend.length} desconto(s) pendente(s) da lista filtrada?`))return;
-  let agora=new Date().toISOString(),lote='massa-'+Date.now(),regs=pend.map(d=>({chave:d.chave,decisao,decidido_por:userEmail,decidido_em:agora,lote}));
+  let obsLote=null;
+  if(decisao==='abonar'){obsLote=(prompt(`Justificativa do ABONO dos ${pend.length} desconto(s) (obrigatória, vale para todos):`,'')||'').trim();
+    if(!obsLote)return alert('Para abonar é obrigatório escrever a justificativa.')}
+  let agora=new Date().toISOString(),lote='massa-'+Date.now(),regs=pend.map(d=>Object.assign({chave:d.chave,decisao,decidido_por:userEmail,decidido_em:agora,lote},obsLote?{obs:obsLote}:{}));
   for(let i=0;i<regs.length;i+=500){let{error}=await db.from('descontos_decisao').upsert(regs.slice(i,i+500),{onConflict:'chave'});if(error)return alert('Não consegui salvar: '+error.message)}
   regs.forEach(r=>DEC[r.chave]=Object.assign({},DEC[r.chave]||{},r));
   ULT_LOTE={lote,n:regs.length,decisao};try{sessionStorage.setItem('desc_ult_lote',JSON.stringify(ULT_LOTE))}catch(e){}
@@ -429,11 +440,15 @@ async function desenharHist(){
 }
 async function voltarDecisao(chave,ant){
   if(!confirm('Voltar esta decisão para '+(ant?ant.toUpperCase():'VAZIO (pendente)')+'?'))return;
-  let{error}=await db.from('descontos_decisao').upsert({chave,decisao:ant,lote:null},{onConflict:'chave'});
+  let reg={chave,decisao:ant,lote:null};
+  if(ant==='abonar'&&!String((DEC[chave]||{}).obs||'').trim()){let o=(prompt('Justificativa do ABONO (obrigatória):','')||'').trim();if(!o)return alert('Para abonar é obrigatório escrever a justificativa.');reg.obs=o}
+  let{error}=await db.from('descontos_decisao').upsert(reg,{onConflict:'chave'});
   if(error)return alert('Não consegui: '+error.message);
   DEC[chave]=Object.assign({},DEC[chave]||{},{decisao:ant});HIST=[];desenhar();
 }
 
+// CC sem os zeros da frente (ex.: 5622, vindo da cópia da gerentes_cc onde o CC é número) vale o mesmo que 005622
+function _ccNorm(c){c=String(c==null?'':c).trim();return /^\d{1,5}$/.test(c)?c.padStart(6,'0'):c}
 // ── Gerentes deste painel (tabela gerentes_cc_desconto): mesma ideia de Configurações → Gerentes do painel principal,
 //    mas a lista é só do Descontos. Administrador associa e-mail × centro de custo, um a um ou em lote.
 let GD_CCS=[],GD_LIG=[];
@@ -444,12 +459,12 @@ async function carregarGerDesc(){
   if(e1||e2){el.innerHTML='<div class="vazio">Não consegui carregar: '+esc((e1||e2).message)+'</div>';return}
   GD_LIG=lig||[];
   // CCs válidos (código completo) e desbloqueados + qualquer CC que já tenha gerente ou desconto no período
-  let usados=new Set([...GD_LIG.map(g=>String(g.cc).trim()),...DADOS.map(d=>String(d.cc||'').trim())]);
+  let usados=new Set([...GD_LIG.map(g=>_ccNorm(g.cc)),...DADOS.map(d=>String(d.cc||'').trim())]);
   GD_CCS=(ccs||[]).map(c=>({cc:String(c.cc).trim(),nome:String(c.nome||'').replace(/\s+/g,' ').trim(),status:c.status||'Desbloqueado'}))
     .filter(c=>c.cc.length>5&&(c.status==='Desbloqueado'||usados.has(c.cc)));
   let ger=[...new Set(GD_LIG.map(g=>g.email))].sort();
   el.innerHTML=`<div class="aviso" style="background:#eff6ff;color:#1e3a8a">Quem aparece aqui como gerente de um centro de custo vê os descontos dele (na aba <b>Descontos de EPI</b> do painel do gerente) e entra no e-mail de acompanhamento. Esta lista é <b>só do painel de Descontos</b>: mudar aqui não mexe no painel principal.</div>
-    <div class="kpis" style="display:flex"><div>Centros de custo<b>${GD_CCS.length}</b></div><div>Com gerente<b>${GD_CCS.filter(c=>GD_LIG.some(g=>String(g.cc).trim()===c.cc)).length}</b></div><div>Sem gerente<b style="color:#b45309">${GD_CCS.filter(c=>!GD_LIG.some(g=>String(g.cc).trim()===c.cc)).length}</b></div><div>Gerentes<b>${ger.length}</b></div></div>
+    <div class="kpis" style="display:flex"><div>Centros de custo<b>${GD_CCS.length}</b></div><div>Com gerente<b>${GD_CCS.filter(c=>GD_LIG.some(g=>_ccNorm(g.cc)===c.cc)).length}</b></div><div>Sem gerente<b style="color:#b45309">${GD_CCS.filter(c=>!GD_LIG.some(g=>_ccNorm(g.cc)===c.cc)).length}</b></div><div>Gerentes<b>${ger.length}</b></div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0">
       <input id="gd-busca" placeholder="🔍 Buscar CC, nome ou e-mail" oninput="gdDesenhar()" style="border:1px solid #e2e8f0;border-radius:8px;padding:7px 10px;font-size:12.5px;min-width:240px;font-family:inherit">
       <label style="font-size:12.5px;color:#475569;display:flex;gap:5px;align-items:center"><input type="checkbox" id="gd-sem" onchange="gdDesenhar()"> Só sem gerente</label>
@@ -468,7 +483,7 @@ async function carregarGerDesc(){
 }
 function gdDesenhar(){
   let q=($('gd-busca')||{}).value||'',sem=$('gd-sem')&&$('gd-sem').checked;q=q.toLowerCase().trim();
-  let por={};GD_LIG.forEach(g=>{(por[String(g.cc).trim()]=por[String(g.cc).trim()]||[]).push(g)});
+  let por={};GD_LIG.forEach(g=>{let k=_ccNorm(g.cc);(por[k]=por[k]||[]).push(g)});
   let L=GD_CCS.filter(c=>{let gs=por[c.cc]||[];if(sem&&gs.length)return false;
     return !q||c.cc.includes(q)||c.nome.toLowerCase().includes(q)||gs.some(g=>g.email.includes(q))});
   $('gd-lista').innerHTML=L.length?L.map(c=>{let gs=por[c.cc]||[];
@@ -476,7 +491,7 @@ function gdDesenhar(){
       <input type="checkbox" class="gd-cb" data-cc="${esc(c.cc)}" onchange="gdBtn()" style="margin-top:3px;width:16px;height:16px;cursor:pointer">
       <div style="flex:1;min-width:0"><div style="font-weight:600;font-size:13px">${esc(c.nome||'(sem nome)')} <span class="cz" style="font-family:ui-monospace,monospace">${esc(c.cc)}</span>${c.status!=='Desbloqueado'?' <span class="cz">· bloqueado</span>':''}</div>
         <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">${gs.map(g=>`<span style="display:inline-flex;align-items:center;gap:6px;background:#f1f5f9;border-radius:999px;padding:3px 6px 3px 11px;font-size:12.5px">${esc(g.email)}<button onclick="gdRemover(${Number(g.id)})" title="Tirar este gerente do CC" style="border:none;background:none;color:#94a3b8;cursor:pointer;font-size:14px;padding:0 2px">✕</button></span>`).join('')||'<span class="cz" style="color:#b45309">Sem gerente</span>'}
-          <input placeholder="+ e-mail" list="gd-emails" data-cc="${esc(c.cc)}" onkeydown="if(event.key==='Enter')gdAdd(this.dataset.cc,this)" style="border:1px dashed #cbd5e1;border-radius:999px;padding:3px 10px;font-size:12px;width:190px;font-family:inherit"></div></div></div>`}).join('')
+          <input placeholder="+ e-mail" list="gd-emails" data-cc="${esc(c.cc)}" onkeydown="if(event.key==='Enter'){event.preventDefault();gdAdd(this.dataset.cc,this)}" onchange="gdAdd(this.dataset.cc,this)" style="border:1px dashed #cbd5e1;border-radius:999px;padding:3px 10px;font-size:12px;width:190px;font-family:inherit"></div></div></div>`}).join('')
     :'<div class="vazio">Nenhum centro de custo com esse filtro.</div>';
   gdBtn();
 }
@@ -484,9 +499,10 @@ function gdBtn(){let n=document.querySelectorAll('.gd-cb:checked').length,e=(($(
 function gdTodos(on){document.querySelectorAll('.gd-cb').forEach(c=>c.checked=on);gdBtn()}
 const _emailOk=e=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 async function gdAdd(cc,inp){
-  let email=inp.value.trim().toLowerCase();if(!email)return;if(!_emailOk(email))return alert('E-mail inválido: '+email);
+  let email=inp.value.trim().toLowerCase();if(!email||inp.dataset.salvando)return;if(!_emailOk(email))return alert('E-mail inválido: '+email);
+  inp.dataset.salvando='1';inp.disabled=true;cc=_ccNorm(cc);
   let{error}=await db.from('gerentes_cc_desconto').upsert({email,cc},{onConflict:'email,cc',ignoreDuplicates:true});
-  if(error)return alert('Não consegui salvar: '+error.message);
+  if(error){delete inp.dataset.salvando;inp.disabled=false;return alert('Não consegui salvar: '+error.message)}
   carregarGerDesc();
 }
 async function gdLote(){
@@ -513,7 +529,7 @@ const _nomeGer=e=>String(e).split('@')[0].split(/[._]/).filter(Boolean).map(p=>p
 function abrirEmail(){
   let per=$('f-per'),rot=per.options[per.selectedIndex].text.replace(/ · .*/,''),hoje=new Date().toLocaleDateString('pt-BR');
   let G={};
-  DADOS.forEach(d=>{let gs=GER_CC[String(d.cc||'').trim()]||['(sem gerente)'];
+  DADOS.forEach(d=>{let gs=GER_CC[_ccNorm(d.cc)]||['(sem gerente)'];
     gs.forEach(e=>{let g=G[e]=G[e]||{ccs:new Set(),n:0,resp:0,ab:0,de:0,pend:0,vpend:0,vtot:0};
       g.ccs.add(d.cc||'sem CC');g.n++;g.vtot+=Number(d.valor_desconto)||0;
       let r=(DEC[d.chave]||{}).gerente_decisao,f=decDe(d);
@@ -552,10 +568,10 @@ async function liberar(email){
   userEmail=email||'';$('user-email').textContent=userEmail;
   try{let{data}=await db.from('perfis_usuario').select('role').eq('email',userEmail.toLowerCase().trim()).maybeSingle();isAdmin=data&&data.role==='admin'}catch(e){}
   try{let{data}=await db.from('centros_custo').select('cc,nome');(data||[]).forEach(c=>NOME_CC[String(c.cc).trim()]=String(c.nome||'').replace(/\s+/g,' ').trim())}catch(e){}
-  try{let{data}=await db.from('gerentes_cc_desconto').select('cc,email');(data||[]).forEach(g=>{let c=String(g.cc).trim();(GER_CC[c]=GER_CC[c]||[]);let e=String(g.email||'').trim().toLowerCase();if(e&&!GER_CC[c].includes(e))GER_CC[c].push(e)})}catch(e){}
+  try{let{data}=await db.from('gerentes_cc_desconto').select('cc,email');(data||[]).forEach(g=>{let c=_ccNorm(g.cc);(GER_CC[c]=GER_CC[c]||[]);let e=String(g.email||'').trim().toLowerCase();if(e&&!GER_CC[c].includes(e))GER_CC[c].push(e)})}catch(e){}
   if(!isAdmin){
     let{data}=await db.from('gerentes_cc_desconto').select('cc').ilike('email',userEmail.trim());
-    MEUS_CC=[...new Set((data||[]).map(x=>String(x.cc).trim()))];
+    MEUS_CC=[...new Set((data||[]).map(x=>_ccNorm(x.cc)))];
     if(!MEUS_CC.length)MEUS_CC=['__nenhum__'];
   }
   document.querySelectorAll('.so-admin').forEach(b=>b.style.display=isAdmin?'':'none');if(!isAdmin)$('btns-massa').remove();
