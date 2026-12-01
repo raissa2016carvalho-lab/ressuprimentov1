@@ -114,6 +114,12 @@ Visual padrão (29/10): `padrao.css` + logo `logo-bq.png` / `logo-bq-branco.png`
   1ª carga desde 01/01/2025; depois revisa 3 dias. `--loop` = a cada 30 min. Senha do usuário `nfe_leitura`
   trocada pela Raissa em 29/10.
 
+- **01/12/2026** `sync_consumo_scp.py`: o mês anterior fica **aberto do dia 1 ao 5** (recarregado em toda rodada) e só congela
+  a partir do dia 6. Antes congelava no dia 1 **antes** de carregar — nov/2026 congelou sem 132 linhas (R$ 43,9 mil, quase tudo de
+  30/11). Novembro foi descongelado (`delete from meses_congelados where mes='202611'`) e recarregado: 7.926 linhas, bate com o
+  DBeaver. Backup: `backup_consumo_scp_2026_11`, `backup_consumo_scp_resumo_2026_11`. Cópia sem senhas em `scripts/`.
+  Conferência: `CP_YCUSTD` é o **valor total da linha** (confirmado), o painel usa ele direto.
+
 ## Bibliotecas
 - Supabase JS servido pelo próprio site: `vendor/supabase-2.118.0.js` (o jsdelivr falhou em 26/10).
   Não voltar a usar `cdn.jsdelivr.net`.
