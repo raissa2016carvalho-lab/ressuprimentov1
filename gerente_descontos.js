@@ -59,7 +59,7 @@
           <td style="max-width:200px;font-size:11.5px;padding-left:8px">${E(MOT[d.motivo]||d.motivo||'')}<div style="color:#475569">${E(d.observacao||'')}</div></td>
           <td style="padding:6px 8px">${FECH?`<b style="color:${r==='abonar'?'#16a34a':'#ea580c'}">${r==='abonar'?'Abonado':'Descontado'}</b>`:
             `<div style="display:flex;gap:4px">${bt(k,'abonar',r,'Abonar','#16a34a')}${bt(k,'descontar',r,'Descontar','#ea580c')}</div>
-             <input placeholder="${r==='abonar'?'Justificativa (obrigatória)':'Justificativa (opcional)'}" value="${E(x.gerente_obs||'')}" onchange="dgObs('${k}',this.value)" style="margin-top:4px;width:180px;border:1px solid #e2e8f0;border-radius:6px;padding:4px 6px;font-size:11.5px">`}</td></tr>`}).join('')+'</tbody></table></div>'
+             <input placeholder="${r==='abonar'?'Justificativa (obrigatória)':'Justificativa (opcional)'}" value="${E(x.gerente_obs||'')}" data-obs="${E(d.chave)}" onchange="dgObs('${k}',this.value)" style="margin-top:4px;width:180px;border:1px solid #e2e8f0;border-radius:6px;padding:4px 6px;font-size:11.5px">`}</td></tr>`}).join('')+'</tbody></table></div>'
       :'<div style="padding:20px;color:#64748b;font-size:13px;background:#fff;border:1px dashed #e2e8f0;border-radius:12px;text-align:center">Nenhum desconto com esse filtro.</div>';
   };
   async function salvar(chave,campos){
@@ -75,7 +75,9 @@
     let reg={gerente_decisao:dec,gerente_por:userEmail||null,gerente_em:new Date().toISOString()};
     if(dec==='abonar'){
       // abono exige justificativa: usa a que já está escrita ou pede agora
-      let obs=String((DGD[chave]||{}).gerente_obs||'').trim();
+      // pega o que está digitado no campo da linha (mesmo que ainda não tenha sido salvo) ou o que já está gravado
+      let inp=document.querySelector('input[data-obs="'+CSS.escape(chave)+'"]');
+      let obs=String((inp&&inp.value)||(DGD[chave]||{}).gerente_obs||'').trim();
       if(!obs){obs=(prompt('Justificativa do ABONO (obrigatória):','')||'').trim();if(!obs){alert('Para abonar é obrigatório escrever a justificativa.');return}}
       reg.gerente_obs=obs;
     }
