@@ -59,7 +59,7 @@
           <td style="max-width:200px;font-size:11.5px;padding-left:8px">${E(MOT[d.motivo]||d.motivo||'')}<div style="color:#475569">${E(d.observacao||'')}</div></td>
           <td style="padding:6px 8px">${FECH?`<b style="color:${r==='abonar'?'#16a34a':'#ea580c'}">${r==='abonar'?'Abonado':'Descontado'}</b>`:
             `<div style="display:flex;gap:4px">${bt(k,'abonar',r,'Abonar','#16a34a')}${bt(k,'descontar',r,'Descontar','#ea580c')}</div>
-             <input placeholder="Justificativa (opcional)" value="${E(x.gerente_obs||'')}" onchange="dgObs('${k}',this.value)" style="margin-top:4px;width:180px;border:1px solid #e2e8f0;border-radius:6px;padding:4px 6px;font-size:11.5px">`}</td></tr>`}).join('')+'</tbody></table></div>'
+             <input placeholder="${r==='abonar'?'Justificativa (obrigatória)':'Justificativa (opcional)'}" value="${E(x.gerente_obs||'')}" onchange="dgObs('${k}',this.value)" style="margin-top:4px;width:180px;border:1px solid #e2e8f0;border-radius:6px;padding:4px 6px;font-size:11.5px">`}</td></tr>`}).join('')+'</tbody></table></div>'
       :'<div style="padding:20px;color:#64748b;font-size:13px;background:#fff;border:1px dashed #e2e8f0;border-radius:12px;text-align:center">Nenhum desconto com esse filtro.</div>';
   };
   async function salvar(chave,campos){
@@ -71,10 +71,21 @@
   // clicar de novo na mesma resposta desfaz
   window.dgResp=async function(chave,dec){
     let atual=(DGD[chave]||{}).gerente_decisao;
-    let ok=await salvar(chave,atual===dec?{gerente_decisao:null,gerente_por:null,gerente_em:null}:{gerente_decisao:dec,gerente_por:userEmail||null,gerente_em:new Date().toISOString()});
-    if(ok)dgDesenhar();
+    if(atual===dec){if(await salvar(chave,{gerente_decisao:null,gerente_por:null,gerente_em:null}))dgDesenhar();return}
+    let reg={gerente_decisao:dec,gerente_por:userEmail||null,gerente_em:new Date().toISOString()};
+    if(dec==='abonar'){
+      // abono exige justificativa: usa a que já está escrita ou pede agora
+      let obs=String((DGD[chave]||{}).gerente_obs||'').trim();
+      if(!obs){obs=(prompt('Justificativa do ABONO (obrigatória):','')||'').trim();if(!obs){alert('Para abonar é obrigatório escrever a justificativa.');return}}
+      reg.gerente_obs=obs;
+    }
+    if(await salvar(chave,reg))dgDesenhar();
   };
-  window.dgObs=async function(chave,v){await salvar(chave,{gerente_obs:v.trim()||null})};
+  window.dgObs=async function(chave,v){
+    v=v.trim();
+    if(!v&&(DGD[chave]||{}).gerente_decisao==='abonar'){alert('Este desconto está como ABONAR: a justificativa é obrigatória.');dgDesenhar();return}
+    await salvar(chave,{gerente_obs:v||null});
+  };
   // troca de aba: a função original cuida de Avaliar/Acompanhar; esta cuida de Descontos
   const _ir=window.irParaTab;
   window.irParaTab=function(tab){

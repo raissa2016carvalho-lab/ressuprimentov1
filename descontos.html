@@ -219,7 +219,8 @@ function desenharLista(L){
       <td>${FECHADO?`<span class="dec"><button class="${de==='abonar'?'on-ab':'on-de'}" disabled title="Período fechado: ${d.integrado==='S'?'descontado e integrado na folha (S)':'abonado (N)'}">${de==='abonar'?'Abonado':'Descontado'}</button></span>`:
         `<div class="dec"><button class="${de==='abonar'?'on-ab':''}" onclick="decidir('${esc(d.chave)}','abonar')">Abonar</button><button class="${de==='descontar'?'on-de':''}" onclick="decidir('${esc(d.chave)}','descontar')">Descontar</button></div>`}
         ${!FECHADO&&!dc.decisao&&dc.gerente_decisao?'<div class="cz">pela resposta do gerente</div>':''}
-        ${!FECHADO&&dc.decidido_por&&dc.decisao?`<div class="cz" title="${esc(dc.decidido_por)}">${esc(String(dc.decidido_por).split('@')[0])} · ${fmtD(dc.decidido_em)}</div>`:''}</td>
+        ${!FECHADO&&dc.decidido_por&&dc.decisao?`<div class="cz" title="${esc(dc.decidido_por)}">${esc(String(dc.decidido_por).split('@')[0])} · ${fmtD(dc.decidido_em)}</div>`:''}
+        ${!FECHADO&&dc.decisao==='abonar'&&dc.obs?`<div style="color:#475569;font-size:11.5px">“${esc(dc.obs)}”</div>`:''}</td>
     </tr>`}).join('')||'<tr><td colspan="14" class="vazio">Nenhum desconto com esses filtros.</td></tr>';
 }
 // ── Análise: por gerente (pelo cadastro de gerentes × CC) e por centro de custo ──
@@ -363,8 +364,15 @@ async function exportar(){
 }
 // clicar na mesma decisão desfaz; clicar na outra troca
 async function decidir(chave,decisao){
-  let atual=(DEC[chave]||{}).decisao;
+  let atual=(DEC[chave]||{}).decisao,dc=DEC[chave]||{};
   let reg=atual===decisao?{chave,decisao:null,decidido_por:null,decidido_em:null,lote:null}:{chave,decisao,decidido_por:userEmail,decidido_em:new Date().toISOString(),lote:null};
+  if(reg.decisao==='abonar'){
+    // abono exige justificativa: sugere a do gerente (se ele abonou) ou a que já existe
+    let sug=String(dc.obs||(dc.gerente_decisao==='abonar'?dc.gerente_obs:'')||'').trim();
+    let obs=(prompt('Justificativa do ABONO (obrigatória):',sug)||'').trim();
+    if(!obs)return alert('Para abonar é obrigatório escrever a justificativa.');
+    reg.obs=obs;
+  }
   let{error}=await db.from('descontos_decisao').upsert(reg,{onConflict:'chave'});
   if(error)return alert('Não consegui salvar: '+error.message);
   DEC[chave]=Object.assign({},DEC[chave]||{},reg);
@@ -374,7 +382,10 @@ async function emMassa(decisao){
   let pend=filtrados().filter(d=>!decDe(d));
   if(!pend.length)return alert('Não há pendentes na lista filtrada.');
   if(!confirm(`Marcar ${decisao.toUpperCase()} em ${pend.length} desconto(s) pendente(s) da lista filtrada?`))return;
-  let agora=new Date().toISOString(),lote='massa-'+Date.now(),regs=pend.map(d=>({chave:d.chave,decisao,decidido_por:userEmail,decidido_em:agora,lote}));
+  let obsLote=null;
+  if(decisao==='abonar'){obsLote=(prompt(`Justificativa do ABONO dos ${pend.length} desconto(s) (obrigatória, vale para todos):`,'')||'').trim();
+    if(!obsLote)return alert('Para abonar é obrigatório escrever a justificativa.')}
+  let agora=new Date().toISOString(),lote='massa-'+Date.now(),regs=pend.map(d=>Object.assign({chave:d.chave,decisao,decidido_por:userEmail,decidido_em:agora,lote},obsLote?{obs:obsLote}:{}));
   for(let i=0;i<regs.length;i+=500){let{error}=await db.from('descontos_decisao').upsert(regs.slice(i,i+500),{onConflict:'chave'});if(error)return alert('Não consegui salvar: '+error.message)}
   regs.forEach(r=>DEC[r.chave]=Object.assign({},DEC[r.chave]||{},r));
   ULT_LOTE={lote,n:regs.length,decisao};try{sessionStorage.setItem('desc_ult_lote',JSON.stringify(ULT_LOTE))}catch(e){}
@@ -429,7 +440,9 @@ async function desenharHist(){
 }
 async function voltarDecisao(chave,ant){
   if(!confirm('Voltar esta decisão para '+(ant?ant.toUpperCase():'VAZIO (pendente)')+'?'))return;
-  let{error}=await db.from('descontos_decisao').upsert({chave,decisao:ant,lote:null},{onConflict:'chave'});
+  let reg={chave,decisao:ant,lote:null};
+  if(ant==='abonar'&&!String((DEC[chave]||{}).obs||'').trim()){let o=(prompt('Justificativa do ABONO (obrigatória):','')||'').trim();if(!o)return alert('Para abonar é obrigatório escrever a justificativa.');reg.obs=o}
+  let{error}=await db.from('descontos_decisao').upsert(reg,{onConflict:'chave'});
   if(error)return alert('Não consegui: '+error.message);
   DEC[chave]=Object.assign({},DEC[chave]||{},{decisao:ant});HIST=[];desenhar();
 }
