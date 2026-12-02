@@ -90,6 +90,60 @@
     if(!v&&(DGD[chave]||{}).gerente_decisao==='abonar'){alert('Este desconto está como ABONAR: a justificativa é obrigatória.');dgDesenhar();return}
     await salvar(chave,{gerente_obs:v||null});
   };
+
+  // ── Análise dos abonos: todos os gerentes (cada desconto conta para o gerente do CC; decisão final) ──
+  let AN=false,AN_TODOS=false,AN_SEQ=0;
+  const ccN=c=>{c=String(c||'').trim();return /^\d{1,5}$/.test(c)?c.padStart(6,'0'):c};
+  window.dgAnalise=function(){AN=!AN;$('dg-analise').style.display=AN?'block':'none';$('dg-lista').style.display=AN?'none':'block';$('dg-resumo').style.display=AN?'none':'flex';
+    let b=$('dg-bt-anal');b.style.background=AN?'#1e40af':'#fff';b.style.color=AN?'#fff':'#1e40af';b.textContent=AN?'📋 Voltar para a lista':'📊 Análise dos abonos';
+    if(AN)anCarregar()};
+  window.dgAnTodos=function(v){AN_TODOS=v;anCarregar()};
+  async function todasQ(q){let o=[];for(let k=0;;k+=1000){let{data,error}=await q().range(k,k+999);if(error)throw error;o=o.concat(data||[]);if(!data||data.length<1000)break}return o}
+  async function anCarregar(){
+    await iniciar();let seq=++AN_SEQ,el=$('dg-analise'),[i,f]=$('dg-per').value.split('|');
+    el.innerHTML='<div style="padding:20px;color:#64748b;font-size:13px">Carregando a análise...</div>';
+    let L,dec={},ger={},ver=new Set();
+    try{
+      L=await todasQ(()=>{let q=db.from('descontos_epi').select('chave,cc,desc_cc,datinc,emissao,matricula,nome,funcao,produto,descricao,motivo,valor_desconto,integrado').order('chave');if(!AN_TODOS)q=q.gte('datinc',i).lte('datinc',f);return q});
+      (await todasQ(()=>db.from('descontos_decisao').select('chave,decisao,gerente_decisao,gerente_por,gerente_obs,obs').order('chave'))).forEach(x=>dec[x.chave]=x);
+      (await todasQ(()=>db.from('gerentes_cc_desconto').select('cc,email').order('id'))).forEach(g=>{let c=ccN(g.cc),e=String(g.email||'').trim().toLowerCase();if(!e)return;(ger[c]=ger[c]||[]);if(!ger[c].includes(e))ger[c].push(e)});
+      try{let{data}=await db.from('acesso_painel').select('email').eq('painel','gerente').eq('somente_ver',true);(data||[]).forEach(x=>ver.add(String(x.email||'').toLowerCase()))}catch(e){}
+    }catch(e){if(seq===AN_SEQ)el.innerHTML='<div style="padding:20px;color:#b91c1c">Não consegui carregar: '+E(e.message||e)+'</div>';return}
+    if(seq!==AN_SEQ)return;
+    let fech=d=>!!(ULT&&String(d.datinc||'')<=ULT),fin=d=>fech(d)?(d.integrado==='S'?'descontar':'abonar'):((dec[d.chave]||{}).decisao||(dec[d.chave]||{}).gerente_decisao||'');
+    let soma=a=>a.reduce((s,d)=>s+(Number(d.valor_desconto)||0),0),pct=(a,b)=>b?Math.round(a/b*100)+'%':'–',eu=String(userEmail||'').trim().toLowerCase();
+    let G={};L.forEach(d=>{let gs=(ger[ccN(d.cc)]||[]).filter(e=>!ver.has(e));if(!gs.length)return;gs.forEach(e=>(G[e]=G[e]||[]).push(d))});
+    let rows=Object.keys(G).map(e=>{let a=G[e],ab=a.filter(d=>fin(d)==='abonar'),de=a.filter(d=>fin(d)==='descontar'),pe=a.filter(d=>!fin(d)),fun={};ab.forEach(d=>fun[d.matricula]=(fun[d.matricula]||0)+1);
+      return{e,a,ab,de,pe,fun,resp:a.filter(d=>(dec[d.chave]||{}).gerente_decisao).length,rep:Object.values(fun).filter(n=>n>1).length}}).sort((x,y)=>soma(y.ab)-soma(x.ab));
+    let max=Math.max(1,...rows.map(r=>soma(r.a)));
+    let th='padding:8px;text-align:right;font-size:11px;color:#64748b;font-weight:600;white-space:nowrap',td='padding:7px 8px;text-align:right;white-space:nowrap';
+    let tab=`<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:auto;margin-bottom:12px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="background:#f8fafc">
+      <th style="${th};text-align:left">Gerente</th><th style="${th}">Descontos</th><th style="${th}">Valor</th><th style="${th}">Abonado</th><th style="${th}">Descontado</th><th style="${th}">Sem decisão</th><th style="${th}">% abono em R$</th><th style="${th}">Respondeu no sistema</th><th style="${th}">Funcionários com 2+ abonos</th></tr></thead><tbody>${
+      rows.map(r=>`<tr style="border-top:1px solid #f1f5f9;${r.e===eu?'background:#eff6ff;font-weight:700':''}"><td style="padding:7px 8px">${E(r.e.split('@')[0])}${r.e===eu?' <span style="color:#1e40af;font-size:11px">(você)</span>':''}</td>
+        <td style="${td}">${r.a.length}</td><td style="${td}">${R(soma(r.a))}</td><td style="${td};color:#16a34a">${r.ab.length} · ${R(soma(r.ab))}</td><td style="${td};color:#ea580c">${r.de.length} · ${R(soma(r.de))}</td>
+        <td style="${td}">${r.pe.length} · ${R(soma(r.pe))}</td><td style="${td}"><b>${pct(soma(r.ab),soma(r.ab)+soma(r.de))}</b></td><td style="${td}">${r.resp}</td><td style="${td};${r.rep?'color:#b45309':''}">${r.rep}</td></tr>`).join('')}</tbody></table></div>`;
+    let bar=(v,c,t,tot)=>v?`<div title="${t}: ${R(v)}" style="width:${v/tot*100}%;background:${c};height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#0f172a;font-size:10.5px;font-weight:600;white-space:nowrap">${v/max>.14?R(v):''}</div>`:'';
+    let graf=`<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;margin-bottom:12px"><div style="font-weight:700;font-size:14px">Abonado e descontado por gerente (R$)</div>
+      <div style="font-size:11.5px;color:#64748b;margin:2px 0 8px"><span style="display:inline-block;width:10px;height:10px;background:#1baf7a;border-radius:2px"></span> Abonado &nbsp; <span style="display:inline-block;width:10px;height:10px;background:#eb6834;border-radius:2px"></span> Descontado &nbsp; <span style="display:inline-block;width:10px;height:10px;background:#cbd5e1;border-radius:2px"></span> Sem decisão</div>${
+      rows.map(r=>`<div style="display:flex;align-items:center;gap:8px;margin:4px 0"><div style="width:130px;font-size:12px;text-align:right;color:#475569;${r.e===eu?'font-weight:700;color:#1e40af':''}">${E(r.e.split('@')[0])}</div>
+        <div style="flex:1;display:flex;align-items:center;gap:6px"><div style="display:flex;height:22px;width:${soma(r.a)/max*85}%;min-width:2px;border-radius:4px;overflow:hidden">${bar(soma(r.ab),'#1baf7a','Abonado',soma(r.a))}${bar(soma(r.de),'#eb6834','Descontado',soma(r.a))}${bar(soma(r.pe),'#cbd5e1','Sem decisão',soma(r.a))}</div>
+        <span style="font-size:11.5px;font-weight:700;white-space:nowrap">${R(soma(r.a))}</span></div></div>`).join('')}</div>`;
+    let meu=rows.find(r=>r.e===eu),det='';
+    if(meu&&meu.ab.length){det=`<div style="font-weight:700;font-size:14px;margin:4px 0 8px">Seus abonos (${meu.ab.length} · ${R(soma(meu.ab))})</div><div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="background:#f8fafc">
+      <th style="${th};text-align:left">Emissão</th><th style="${th};text-align:left">Funcionário</th><th style="${th};text-align:left">Produto</th><th style="${th};text-align:left">Motivo</th><th style="${th}">Desconto</th><th style="${th};text-align:left">Justificativa</th></tr></thead><tbody>${
+      meu.ab.slice().sort((a,b)=>String(b.emissao||'').localeCompare(String(a.emissao||''))).map(d=>{let x=dec[d.chave]||{},j=String(x.gerente_obs||x.obs||'').trim(),n=meu.fun[d.matricula];
+        return `<tr style="border-top:1px solid #f1f5f9"><td style="padding:7px 8px;white-space:nowrap">${D(d.emissao)}</td><td><b>${E(d.nome||'')}</b>${n>1?` <span style="color:#b45309;font-size:11px">· ${n} abonos</span>`:''}<div style="color:#94a3b8;font-size:11px">${E(d.matricula)}</div></td>
+          <td>${E(d.descricao||'')}<div style="color:#94a3b8;font-size:11px">${E(d.produto)}</div></td><td>${E(MOT[d.motivo]||d.motivo||'')}</td><td style="${td};font-weight:700">${R(d.valor_desconto)}</td>
+          <td style="font-size:11.5px;color:#475569;padding:0 8px">${j?'“'+E(j)+'”':fech(d)?'abonado na folha':'–'}</td></tr>`}).join('')}</tbody></table></div>`}
+    let T=rows.length?L.filter(d=>(ger[ccN(d.cc)]||[]).some(e=>!ver.has(e))):[];
+    let tAb=T.filter(d=>fin(d)==='abonar'),tDe=T.filter(d=>fin(d)==='descontar');
+    let box=(t,v,c,sub)=>`<div style="background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:8px 14px;font-size:12px;color:#64748b;min-width:160px">${t}<div style="font-size:18px;font-weight:800;color:${c}">${v}</div>${sub}</div>`;
+    el.innerHTML=`<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:10px 0"><label style="font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:6px;margin:0;color:#0f172a"><input type="checkbox" style="width:auto;margin:0" ${AN_TODOS?'checked':''} onchange="dgAnTodos(this.checked)"> Todos os períodos</label>
+      <span style="font-size:12px;color:#94a3b8">${AN_TODOS?'Todos os períodos do painel.':'Período escolhido no filtro ao lado.'} Período fechado = o que foi para a folha; em aberto = decisão atual.</span></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${box('Descontos',T.length,'#0f172a',R(soma(T)))+box('Abonado',R(soma(tAb)),'#16a34a',tAb.length+' item(ns) · '+pct(soma(tAb),soma(tAb)+soma(tDe))+' do decidido')+box('Descontado',R(soma(tDe)),'#ea580c',tDe.length+' item(ns)')}</div>`+
+      (rows.length?tab+graf+det:'<div style="padding:20px;color:#64748b">Nenhum desconto neste período.</div>');
+  }
+  const _dgc=window.dgCarregar;window.dgCarregar=async function(){let r=await _dgc();if(AN)anCarregar();return r};
   // troca de aba: a função original cuida de Avaliar/Acompanhar; esta cuida de Descontos
   const _ir=window.irParaTab;
   window.irParaTab=function(tab){
