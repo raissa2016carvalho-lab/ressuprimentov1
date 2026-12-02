@@ -451,9 +451,13 @@ async function voltarDecisao(chave,ant){
 function _ccNorm(c){c=String(c==null?'':c).trim();return /^\d{1,5}$/.test(c)?c.padStart(6,'0'):c}
 // ── Gerentes deste painel (tabela gerentes_cc_desconto): mesma ideia de Configurações → Gerentes do painel principal,
 //    mas a lista é só do Descontos. Administrador associa e-mail × centro de custo, um a um ou em lote.
-let GD_CCS=[],GD_LIG=[];
+let GD_CCS=[],GD_LIG=[],GD_ACE={};
+// nível de cada e-mail no painel do gerente: 'ver' (só visualiza), 'editar', ou ausente; e se tem login
+async function gdAcessos(){GD_ACE={};try{let{data}=await db.rpc('acessos_listar');(data||[]).forEach(u=>{let e=String(u.email||'').toLowerCase();
+  GD_ACE[e]={login:true,admin:!!u.admin,ver:(u.somente_ver||[]).includes('gerente'),tem:(u.paineis||[]).includes('gerente')}})}catch(e){}}
 async function carregarGerDesc(){
   let el=$('ger');el.innerHTML='<div class="vazio">Carregando...</div>';
+  await gdAcessos();
   let[{data:ccs,error:e1},{data:lig,error:e2}]=await Promise.all([db.from('centros_custo').select('cc,nome,status').order('nome'),
     db.from('gerentes_cc_desconto').select('id,email,cc').order('email')]);
   if(e1||e2){el.innerHTML='<div class="vazio">Não consegui carregar: '+esc((e1||e2).message)+'</div>';return}
@@ -475,6 +479,7 @@ async function carregarGerDesc(){
       <b style="font-size:12.5px;color:#0f172a">Associar em lote:</b>
       <input id="gd-email" list="gd-emails" placeholder="e-mail do gerente" oninput="gdBtn()" style="border:1px solid #e2e8f0;border-radius:8px;padding:7px 10px;font-size:12.5px;min-width:260px;font-family:inherit">
       <datalist id="gd-emails">${ger.map(e=>`<option value="${esc(e)}">`).join('')}</datalist>
+      <label style="font-size:12.5px;color:#475569;display:flex;gap:5px;align-items:center" title="Vê os descontos dos CCs marcados, mas não abona nem desconta (ex.: engenheiro de segurança)"><input type="checkbox" id="gd-sover"> 👁 Somente visualizar</label>
       <button class="btn" id="gd-btn" onclick="gdLote()" disabled style="opacity:.4">Associar aos <span id="gd-n">0</span> CC(s) marcados</button>
       <span id="gd-msg" style="font-size:12.5px"></span>
     </div>
@@ -490,7 +495,7 @@ function gdDesenhar(){
     return `<div style="background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:9px 12px;margin-bottom:6px;display:flex;gap:10px;align-items:flex-start">
       <input type="checkbox" class="gd-cb" data-cc="${esc(c.cc)}" onchange="gdBtn()" style="margin-top:3px;width:16px;height:16px;cursor:pointer">
       <div style="flex:1;min-width:0"><div style="font-weight:600;font-size:13px">${esc(c.nome||'(sem nome)')} <span class="cz" style="font-family:ui-monospace,monospace">${esc(c.cc)}</span>${c.status!=='Desbloqueado'?' <span class="cz">· bloqueado</span>':''}</div>
-        <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">${gs.map(g=>`<span style="display:inline-flex;align-items:center;gap:6px;background:#f1f5f9;border-radius:999px;padding:3px 6px 3px 11px;font-size:12.5px">${esc(g.email)}<button onclick="gdRemover(${Number(g.id)})" title="Tirar este gerente do CC" style="border:none;background:none;color:#94a3b8;cursor:pointer;font-size:14px;padding:0 2px">✕</button></span>`).join('')||'<span class="cz" style="color:#b45309">Sem gerente</span>'}
+        <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">${gs.map(g=>`<span style="display:inline-flex;align-items:center;gap:6px;background:#f1f5f9;border-radius:999px;padding:3px 6px 3px 11px;font-size:12.5px">${esc(g.email)}${_gdTag(g.email)}<button onclick="gdRemover(${Number(g.id)})" title="Tirar este gerente do CC" style="border:none;background:none;color:#94a3b8;cursor:pointer;font-size:14px;padding:0 2px">✕</button></span>`).join('')||'<span class="cz" style="color:#b45309">Sem gerente</span>'}
           <input placeholder="+ e-mail" list="gd-emails" data-cc="${esc(c.cc)}" onkeydown="if(event.key==='Enter'){event.preventDefault();gdAdd(this.dataset.cc,this)}" onchange="gdAdd(this.dataset.cc,this)" style="border:1px dashed #cbd5e1;border-radius:999px;padding:3px 10px;font-size:12px;width:190px;font-family:inherit"></div></div></div>`}).join('')
     :'<div class="vazio">Nenhum centro de custo com esse filtro.</div>';
   gdBtn();
@@ -498,11 +503,23 @@ function gdDesenhar(){
 function gdBtn(){let n=document.querySelectorAll('.gd-cb:checked').length,e=(($('gd-email')||{}).value||'').trim(),b=$('gd-btn');if($('gd-n'))$('gd-n').textContent=n;if(b){b.disabled=!(n&&e);b.style.opacity=n&&e?1:.4}}
 function gdTodos(on){document.querySelectorAll('.gd-cb').forEach(c=>c.checked=on);gdBtn()}
 const _emailOk=e=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+// etiqueta do e-mail na aba Gerentes: só visualiza / sem login
+function _gdTag(e){e=String(e||'').toLowerCase();let a=GD_ACE[e];
+  if(!a)return ' <span title="Este e-mail ainda não tem login: crie no Supabase (Authentication → Add user)" style="color:#b91c1c;font-size:11px">⚠ sem login</span>';
+  if(a.admin)return '';
+  return a.ver?' <span title="Só visualiza: vê os descontos, mas não abona nem desconta" style="color:#1d4ed8;font-size:11px">👁 só visualiza</span>':'';}
+// libera o painel do gerente para o e-mail: sover=true só visualizar, false responder, null = só cria se ainda não tiver
+async function _gdGarantirAcesso(email,sover){
+  let a=GD_ACE[email];if(a&&a.admin)return '';
+  if(sover===null&&a&&a.tem)return '';
+  let{error}=await db.rpc('acesso_definir',{p_email:email,p_painel:'gerente',p_liberado:true,p_somente_ver:!!sover});
+  return error?error.message:'';}
 async function gdAdd(cc,inp){
   let email=inp.value.trim().toLowerCase();if(!email||inp.dataset.salvando)return;if(!_emailOk(email))return alert('E-mail inválido: '+email);
   inp.dataset.salvando='1';inp.disabled=true;cc=_ccNorm(cc);
   let{error}=await db.from('gerentes_cc_desconto').upsert({email,cc},{onConflict:'email,cc',ignoreDuplicates:true});
   if(error){delete inp.dataset.salvando;inp.disabled=false;return alert('Não consegui salvar: '+error.message)}
+  await _gdGarantirAcesso(email,null);
   carregarGerDesc();
 }
 async function gdLote(){
@@ -511,7 +528,9 @@ async function gdLote(){
   $('gd-msg').innerHTML='<span class="cz">Salvando...</span>';
   let{error}=await db.from('gerentes_cc_desconto').upsert(ccs.map(cc=>({email,cc})),{onConflict:'email,cc',ignoreDuplicates:true});
   if(error){$('gd-msg').innerHTML='<span style="color:#b91c1c">Erro: '+esc(error.message)+'</span>';return}
-  $('gd-msg').innerHTML='<span style="color:#047857">✓ '+esc(email)+' associado a '+ccs.length+' CC(s)</span>';
+  let sover=!!($('gd-sover')&&$('gd-sover').checked);
+  let ea=await _gdGarantirAcesso(email,sover);
+  $('gd-msg').innerHTML='<span style="color:#047857">✓ '+esc(email)+' associado a '+ccs.length+' CC(s)'+(sover?' · 👁 somente visualizar':'')+'</span>'+(ea?'<span style="color:#b91c1c"> · acesso: '+esc(ea)+'</span>':'');
   setTimeout(carregarGerDesc,900);
 }
 async function gdRemover(id){
