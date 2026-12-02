@@ -144,7 +144,8 @@
       L=await todasQ(()=>{let q=db.from('descontos_epi').select('chave,cc,desc_cc,datinc,emissao,matricula,nome,funcao,produto,descricao,motivo,valor_desconto,integrado').order('chave');if(!AN_TODOS)q=q.gte('datinc',i).lte('datinc',f);return q});
       (await todasQ(()=>db.from('descontos_decisao').select('chave,decisao,gerente_decisao,gerente_por,gerente_obs,obs').order('chave'))).forEach(x=>dec[x.chave]=x);
       (await todasQ(()=>db.from('gerentes_cc_desconto').select('cc,email').order('id'))).forEach(g=>{let c=ccN(g.cc),e=String(g.email||'').trim().toLowerCase();if(!e)return;(ger[c]=ger[c]||[]);if(!ger[c].includes(e))ger[c].push(e)});
-      try{let{data}=await db.from('acesso_painel').select('email').eq('painel','gerente').eq('somente_ver',true);(data||[]).forEach(x=>ver.add(String(x.email||'').toLowerCase()))}catch(e){}
+      // administradores e "somente visualizar" acompanham, mas não são gerentes: ficam fora da análise
+      try{let{data,error}=await db.rpc('descontos_nao_gerentes');if(!error)(data||[]).forEach(x=>ver.add(String(typeof x==='string'?x:(x.descontos_nao_gerentes||x.email||'')).trim().toLowerCase()))}catch(e){}
     }catch(e){if(seq===AN_SEQ)el.innerHTML='<div style="padding:20px;color:#b91c1c">Não consegui carregar: '+E(e.message||e)+'</div>';return}
     if(seq!==AN_SEQ)return;
     let fech=d=>!!(ULT&&String(d.datinc||'')<=ULT),fin=d=>fech(d)?(d.integrado==='S'?'descontar':'abonar'):((dec[d.chave]||{}).decisao||(dec[d.chave]||{}).gerente_decisao||'');
