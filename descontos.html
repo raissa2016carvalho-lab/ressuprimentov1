@@ -250,83 +250,87 @@ function desenharAnalise(L){
 
 
 
-// ── Abonos por gerente: o que cada gerente respondeu (quem respondeu = gerente_por) ──
-let AB_TODOS=false,AB_SEQ=0,AB_CC='',AB_RAW=[];
-const abFinal=x=>(ULT_FECHADO&&String(x.d.datinc||'')<=ULT_FECHADO)?(x.d.integrado==='S'?'descontar':'abonar'):((x.dc||{}).decisao||(x.dc||{}).gerente_decisao||'');
+// ── Abonos por gerente: descontos dos CCs de cada gerente (cadastro da aba Gerentes) e o que foi abonado ──
+// Fechado = o que foi para a folha (S descontado / N abonado). Em aberto = decisão do almoxarifado ou resposta do gerente.
+let AB_TODOS=false,AB_SEQ=0,AB_CC='',AB_RAW=[],AB_DEC={};
+const abFech=d=>!!(ULT_FECHADO&&String(d.datinc||'')<=ULT_FECHADO);
+const abFin=d=>abFech(d)?(d.integrado==='S'?'descontar':'abonar'):((AB_DEC[d.chave]||{}).decisao||(AB_DEC[d.chave]||{}).gerente_decisao||'');
 async function carregarAbonos(){
   let el=$('abon'),seq=++AB_SEQ;
-  el.innerHTML=abTopo([])+'<div class="cz" style="padding:20px">Carregando as respostas dos gerentes...</div>';
-  let L=[];
+  el.innerHTML=abTopo([])+'<div class="cz" style="padding:20px">Carregando os descontos...</div>';
+  let L;
   try{
-    if(!AB_TODOS)L=DADOS.map(d=>({d,dc:DEC[d.chave]})).filter(x=>x.dc&&x.dc.gerente_decisao);
+    if(typeof gdAcessos==='function'&&(typeof GD_ACE==='undefined'||!Object.keys(GD_ACE).length))await gdAcessos();
+    if(!AB_TODOS){L=DADOS.slice();AB_DEC=Object.assign({},DEC)}
     else{
-      let decs=await todas(()=>db.from('descontos_decisao').select('*').not('gerente_decisao','is',null).order('chave'));
-      let mp={};decs.forEach(x=>mp[x.chave]=x);let ch=Object.keys(mp),eps=[];
-      for(let i=0;i<ch.length;i+=200){let{data,error}=await db.from('descontos_epi').select('*').in('chave',ch.slice(i,i+200));if(error)throw error;eps=eps.concat(data||[])}
-      L=eps.map(d=>({d,dc:mp[d.chave]}));
+      L=await todas(()=>{let q=db.from('descontos_epi').select('*').order('chave');if(MEUS_CC)q=q.in('cc',MEUS_CC);return q});
+      let decs=await todas(()=>db.from('descontos_decisao').select('*').order('chave'));AB_DEC={};decs.forEach(x=>AB_DEC[x.chave]=x);
     }
   }catch(e){if(seq===AB_SEQ)el.innerHTML=abTopo([])+'<div class="aviso">Não consegui carregar: '+esc(e.message||e)+'</div>';return}
   if(seq!==AB_SEQ)return;
-  let f=$('f-fil').value;
-  AB_RAW=L.filter(x=>(!f||x.d.filial===f)&&(!MEUS_CC||MEUS_CC.includes(x.d.cc)));
+  let f=$('f-fil').value;AB_RAW=L.filter(d=>!f||d.filial===f);
   if($('f-cc').value&&!AB_CC)AB_CC=$('f-cc').value;
   desenharAbonos();
 }
-// filtro de centro de custo da própria aba (lista os CCs que têm resposta de gerente)
 function abTopo(R){
-  let ccs={};R.forEach(x=>{if(x.d.cc)ccs[x.d.cc]=NOME_CC[x.d.cc]||x.d.desc_cc||''});
+  let ccs={};R.forEach(d=>{if(d.cc)ccs[d.cc]=NOME_CC[d.cc]||d.desc_cc||''});
   if(AB_CC&&!(AB_CC in ccs))ccs[AB_CC]=NOME_CC[AB_CC]||'';
   return `<div style="display:flex;gap:14px;align-items:flex-end;margin-bottom:10px;flex-wrap:wrap">
     <div class="f"><label>Centro de custo</label><select class="inp" style="max-width:340px" onchange="AB_CC=this.value;desenharAbonos()"><option value="">Todos</option>${
       Object.keys(ccs).sort().map(c=>`<option value="${esc(c)}" ${c===AB_CC?'selected':''}>${esc(c)}${ccs[c]?' — '+esc(ccs[c]):''}</option>`).join('')}</select></div>
     <label style="font-size:13px;font-weight:600;padding-bottom:8px"><input type="checkbox" ${AB_TODOS?'checked':''} onchange="AB_TODOS=this.checked;carregarAbonos()"> Todos os períodos</label>
-    <span class="cz" style="padding-bottom:9px">${AB_TODOS?'Todas as respostas já dadas pelos gerentes.':'Só o período escolhido no filtro lá em cima.'} O filtro de filial lá de cima também vale aqui.</span></div>`;
+    <span class="cz" style="padding-bottom:9px">${AB_TODOS?'Todos os períodos que estão no painel.':'Só o período escolhido no filtro lá em cima.'} O filtro de filial lá de cima também vale aqui.</span></div>`;
+}
+// gerentes do CC (sem quem é só visualizador)
+function abGer(cc){
+  let gs=(GER_CC[_ccNorm(cc)]||[]).filter(e=>!(typeof GD_ACE!=='undefined'&&GD_ACE[e]&&GD_ACE[e].ver));
+  return gs.length?gs:['(sem gerente no cadastro)'];
 }
 function desenharAbonos(){
-  let el=$('abon'),topo=abTopo(AB_RAW),L=AB_RAW.filter(x=>!AB_CC||x.d.cc===AB_CC);
-  if(!L.length){el.innerHTML=topo+'<div class="aviso">Nenhuma resposta de gerente com esses filtros.</div>';return}
-  let soma=a=>a.reduce((s,x)=>s+(Number(x.d.valor_desconto)||0),0),pct=(a,b)=>b?Math.round(a/b*100)+'%':'–';
-  let G={};L.forEach(x=>{let e=String(x.dc.gerente_por||'(sem identificação)').toLowerCase();(G[e]=G[e]||[]).push(x)});
-  let est=e=>{let a=G[e],ab=a.filter(x=>x.dc.gerente_decisao==='abonar'),de=a.filter(x=>x.dc.gerente_decisao==='descontar');
-    let fun={};ab.forEach(x=>fun[x.d.matricula]=(fun[x.d.matricula]||0)+1);
-    return{a,ab,de,mant:ab.filter(x=>abFinal(x)==='abonar'),rev:ab.filter(x=>abFinal(x)==='descontar'),semj:ab.filter(x=>!String(x.dc.gerente_obs||'').trim()),rep:Object.values(fun).filter(n=>n>1).length,fun}};
-  let ges=Object.keys(G).map(e=>[e,est(e)]).sort((p,q)=>soma(q[1].ab)-soma(p[1].ab));
-  let tAb=L.filter(x=>x.dc.gerente_decisao==='abonar'),tDe=L.filter(x=>x.dc.gerente_decisao==='descontar');
+  let el=$('abon'),topo=abTopo(AB_RAW),L=AB_RAW.filter(d=>!AB_CC||d.cc===AB_CC);
+  if(!L.length){el.innerHTML=topo+'<div class="aviso">Nenhum desconto com esses filtros.</div>';return}
+  let soma=a=>a.reduce((s,d)=>s+(Number(d.valor_desconto)||0),0),pct=(a,b)=>b?Math.round(a/b*100)+'%':'–',dc=d=>AB_DEC[d.chave]||{};
+  let G={};L.forEach(d=>abGer(d.cc).forEach(e=>(G[e]=G[e]||[]).push(d)));
+  let est=a=>{let ab=a.filter(d=>abFin(d)==='abonar'),de=a.filter(d=>abFin(d)==='descontar'),pe=a.filter(d=>!abFin(d));
+    let fun={};ab.forEach(d=>fun[d.matricula]=(fun[d.matricula]||0)+1);
+    return{a,ab,de,pe,resp:a.filter(d=>dc(d).gerente_decisao),rev:a.filter(d=>dc(d).gerente_decisao==='abonar'&&abFin(d)==='descontar'),rep:Object.values(fun).filter(n=>n>1).length,fun}};
+  let ges=Object.keys(G).map(e=>[e,est(G[e])]).sort((p,q)=>soma(q[1].ab)-soma(p[1].ab));
+  let T=est(L);
   let kp=`<div class="kpis" style="margin-bottom:12px">
-    <div>Gerentes que responderam<b>${ges.length}</b>${L.length} resposta(s)</div>
-    <div>Gerentes abonaram<b style="color:#16a34a">${fmtR(soma(tAb))}</b>${tAb.length} item(ns) · ${pct(tAb.length,L.length)} das respostas</div>
-    <div>Gerentes descontaram<b style="color:#ea580c">${fmtR(soma(tDe))}</b>${tDe.length} item(ns)</div>
-    <div>Abonos revertidos pelo almoxarifado<b>${tAb.filter(x=>abFinal(x)==='descontar').length}</b>${fmtR(soma(tAb.filter(x=>abFinal(x)==='descontar')))}</div></div>`;
-  let resumo=`<div class="tab" style="max-height:none;margin-bottom:12px"><table><thead><tr><th>Gerente</th><th class="n">Respostas</th><th class="n">Abonou</th><th class="n">Descontou</th>
-    <th class="n" title="Quantidade de abonos ÷ respostas">% abono</th><th class="n" title="Valor abonado ÷ valor das respostas">% abono em R$</th>
-    <th class="n" title="Abonos que continuaram abonados na decisão final">Abono mantido</th><th class="n" title="Abonos que o almoxarifado trocou para descontar">Abono revertido</th>
-    <th class="n" title="Funcionários que receberam 2 ou mais abonos deste gerente">Funcionários com 2+ abonos</th><th class="n">Abono sem justificativa</th></tr></thead><tbody>${
-    ges.map(([e,s])=>`<tr><td style="font-weight:600" title="${esc(e)}">${esc(e.split('@')[0])}</td><td class="n">${s.a.length}</td>
+    <div>Descontos<b>${L.length.toLocaleString('pt-BR')}</b>${fmtR(soma(L))}</div>
+    <div>Abonado<b style="color:#16a34a">${fmtR(soma(T.ab))}</b>${T.ab.length} item(ns) · ${pct(soma(T.ab),soma(T.ab)+soma(T.de))} do decidido</div>
+    <div>Descontado<b style="color:#ea580c">${fmtR(soma(T.de))}</b>${T.de.length} item(ns)</div>
+    <div>Sem decisão<b>${T.pe.length}</b>${fmtR(soma(T.pe))}</div>
+    <div>Respondidos pelo gerente no sistema<b>${T.resp.length}</b>${pct(T.resp.length,L.length)} dos descontos</div></div>`;
+  let resumo=`<div class="tab" style="max-height:none;margin-bottom:12px"><table><thead><tr><th>Gerente</th><th class="n">Descontos</th><th class="n">Valor</th><th class="n">Abonado</th><th class="n">Descontado</th><th class="n">Sem decisão</th>
+    <th class="n" title="Valor abonado ÷ (abonado + descontado)">% abono em R$</th><th class="n" title="Quantos descontos o gerente respondeu na tela do gerente">Respondeu no sistema</th>
+    <th class="n" title="O gerente abonou, mas o almoxarifado deixou descontado">Abono revertido</th><th class="n" title="Funcionários com 2 ou mais abonos">Funcionários com 2+ abonos</th></tr></thead><tbody>${
+    ges.map(([e,s])=>`<tr><td style="font-weight:600" title="${esc(e)}">${esc(e.split('@')[0])}</td><td class="n">${s.a.length}</td><td class="n">${fmtR(soma(s.a))}</td>
       <td class="n" style="color:#16a34a">${s.ab.length} · ${fmtR(soma(s.ab))}</td><td class="n" style="color:#ea580c">${s.de.length} · ${fmtR(soma(s.de))}</td>
-      <td class="n"><b>${pct(s.ab.length,s.a.length)}</b></td><td class="n">${pct(soma(s.ab),soma(s.a))}</td>
-      <td class="n">${s.mant.length}</td><td class="n" style="${s.rev.length?'color:#b91c1c;font-weight:700':''}">${s.rev.length}</td>
-      <td class="n" style="${s.rep?'color:#b45309;font-weight:700':''}">${s.rep}</td><td class="n" style="${s.semj.length?'color:#b91c1c':''}">${s.semj.length}</td></tr>`).join('')}</tbody></table></div>`;
-  let graf=`<div class="graf" style="margin-bottom:12px"><div class="gcard largo"><h3>Quanto cada gerente abonou e descontou</h3><p>R$ de desconto das respostas de cada gerente</p>
-    <div class="gleg"><span><i style="background:${C_AB}"></i>Abonou</span><span><i style="background:${C_DE}"></i>Descontou</span></div><div class="cv" id="cv-abon"><canvas id="g-abon"></canvas></div></div></div>`;
+      <td class="n">${s.pe.length} · ${fmtR(soma(s.pe))}</td><td class="n"><b>${pct(soma(s.ab),soma(s.ab)+soma(s.de))}</b></td>
+      <td class="n">${s.resp.length} <span class="cz">(${pct(s.resp.length,s.a.length)})</span></td>
+      <td class="n" style="${s.rev.length?'color:#b91c1c;font-weight:700':''}">${s.rev.length}</td><td class="n" style="${s.rep?'color:#b45309;font-weight:700':''}">${s.rep}</td></tr>`).join('')}</tbody></table></div>`;
+  let graf=`<div class="graf" style="margin-bottom:12px"><div class="gcard largo"><h3>Abonado e descontado por gerente</h3><p>R$ de desconto dos centros de custo de cada gerente, pela decisão final</p>
+    <div class="gleg"><span><i style="background:${C_AB}"></i>Abonado</span><span><i style="background:${C_DE}"></i>Descontado</span><span><i style="background:${C_PE}"></i>Sem decisão</span></div><div class="cv" id="cv-abon"><canvas id="g-abon"></canvas></div></div></div>`;
   let det=ges.filter(([e,s])=>s.ab.length).map(([e,s])=>{
-    let mot={};s.ab.forEach(x=>{let k=MOTIVO[x.d.motivo]||(x.d.motivo?'Motivo '+x.d.motivo:'Sem motivo');mot[k]=(mot[k]||0)+1});
+    let mot={};s.ab.forEach(d=>{let k=MOTIVO[d.motivo]||(d.motivo?'Motivo '+d.motivo:'Sem motivo');mot[k]=(mot[k]||0)+1});
     let motTxt=Object.entries(mot).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`${esc(k)} ${n}`).join(' · ');
-    let rows=s.ab.slice().sort((a,b)=>String(b.d.emissao||'').localeCompare(String(a.d.emissao||''))).map(x=>{let fin=abFinal(x),n=s.fun[x.d.matricula];
-      return `<tr><td>${fmtD(x.d.emissao)}</td><td><div style="font-weight:600">${esc(x.d.nome||'(sem nome)')}${n>1?` <span style="color:#b45309;font-size:11px">· ${n} abonos</span>`:''}</div><div class="cz">${esc(x.d.matricula)} · ${esc(x.d.funcao||'')}</div></td>
-        <td><div>${esc(x.d.descricao||'')}</div><div class="cz">${esc(x.d.produto)}</div></td>
-        <td>${esc(x.d.cc||'')}<div class="cz">${esc(NOME_CC[x.d.cc]||x.d.desc_cc||'')}</div></td>
-        <td>${esc(MOTIVO[x.d.motivo]||x.d.motivo||'')}</td><td class="n" style="font-weight:700">${fmtR(x.d.valor_desconto)}</td>
-        <td style="max-width:260px;font-size:11.5px">${String(x.dc.gerente_obs||'').trim()?'“'+esc(x.dc.gerente_obs)+'”':'<span style="color:#b91c1c">sem justificativa</span>'}</td>
-        <td>${fmtD(x.dc.gerente_em)}</td>
-        <td><b style="color:${fin==='descontar'?'#b91c1c':'#16a34a'}">${fin==='descontar'?'Revertido: descontado':'Abonado'}</b></td></tr>`}).join('');
+    let rows=s.ab.slice().sort((a,b)=>String(b.emissao||'').localeCompare(String(a.emissao||''))).map(d=>{let x=dc(d),n=s.fun[d.matricula],j=String(x.gerente_obs||x.obs||'').trim();
+      return `<tr><td>${fmtD(d.emissao)}</td><td><div style="font-weight:600">${esc(d.nome||'(sem nome)')}${n>1?` <span style="color:#b45309;font-size:11px">· ${n} abonos</span>`:''}</div><div class="cz">${esc(d.matricula)} · ${esc(d.funcao||'')}</div></td>
+        <td><div>${esc(d.descricao||'')}</div><div class="cz">${esc(d.produto)}</div></td>
+        <td>${esc(d.cc||'')}<div class="cz">${esc(NOME_CC[d.cc]||d.desc_cc||'')}</div></td>
+        <td>${esc(MOTIVO[d.motivo]||d.motivo||'')}</td><td class="n" style="font-weight:700">${fmtR(d.valor_desconto)}</td>
+        <td style="max-width:260px;font-size:11.5px">${j?'“'+esc(j)+'”':abFech(d)?'<span class="cz">abonado na folha (Protheus)</span>':'<span style="color:#b91c1c">sem justificativa</span>'}</td>
+        <td>${x.gerente_decisao?esc(String(x.gerente_por||'').split('@')[0])+' · '+fmtD(x.gerente_em):x.decidido_por?'almox. · '+fmtD(x.decidido_em):'<span class="cz">–</span>'}</td></tr>`}).join('');
     return `<details style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;margin-bottom:8px">
-      <summary style="cursor:pointer;padding:10px 14px;font-size:13.5px"><b>${esc(e.split('@')[0])}</b> — abonou <b style="color:#16a34a">${s.ab.length}</b> item(ns), <b>${fmtR(soma(s.ab))}</b> · ${pct(s.ab.length,s.a.length)} das respostas<span class="cz" style="margin-left:8px">${motTxt}</span></summary>
-      <div style="overflow:auto;padding:0 6px 8px"><table><thead><tr><th>Emissão</th><th>Funcionário</th><th>Produto</th><th>Centro de custo</th><th>Motivo</th><th class="n">Desconto</th><th>Justificativa do gerente</th><th>Respondeu em</th><th>Decisão final</th></tr></thead><tbody>${rows}</tbody></table></div></details>`}).join('');
+      <summary style="cursor:pointer;padding:10px 14px;font-size:13.5px"><b>${esc(e.split('@')[0])}</b> — <b style="color:#16a34a">${s.ab.length}</b> abono(s), <b>${fmtR(soma(s.ab))}</b> · ${pct(soma(s.ab),soma(s.ab)+soma(s.de))} do decidido<span class="cz" style="margin-left:8px">${motTxt}</span></summary>
+      <div style="overflow:auto;padding:0 6px 8px"><table><thead><tr><th>Emissão</th><th>Funcionário</th><th>Produto</th><th>Centro de custo</th><th>Motivo</th><th class="n">Desconto</th><th>Justificativa</th><th>Quem respondeu</th></tr></thead><tbody>${rows}</tbody></table></div></details>`}).join('');
   el.innerHTML=topo+kp+resumo+graf+`<h3 style="font-size:14px;margin:4px 0 8px">Abonos de cada gerente <span class="cz">(clique no nome para abrir a lista)</span></h3>`+(det||'<div class="cz">Nenhum abono.</div>')+
-    `<div class="cz" style="margin-top:8px">Gerente = quem respondeu na tela do gerente. "Decisão final" = o que foi para a folha (período fechado) ou a decisão do almoxarifado; "revertido" = o gerente abonou mas ficou descontado.</div>`;
-  let gs=ges.map(p=>p[0]).slice(0,20);
+    `<div class="cz" style="margin-top:8px">Gerente = cadastro da aba Gerentes (quem é só visualizador não entra). Um CC com mais de um gerente conta para cada um. Período fechado: o que foi para a folha (S = descontado, N = abonado); em aberto: decisão do almoxarifado ou resposta do gerente.</div>`;
+  let gs=ges.map(p=>p[0]).slice(0,25);
   $('cv-abon').style.height=Math.max(160,gs.length*30+40)+'px';
-  barras('g-abon',gs.map(e=>corta(e.split('@')[0],28)),[{label:'Abonou',data:gs.map(e=>soma(G[e].filter(x=>x.dc.gerente_decisao==='abonar'))),cor:C_AB},{label:'Descontou',data:gs.map(e=>soma(G[e].filter(x=>x.dc.gerente_decisao==='descontar'))),cor:C_DE}],{titulos:gs});
+  let v=k=>gs.map(e=>soma(G[e].filter(d=>abFin(d)===k)));
+  barras('g-abon',gs.map(e=>corta(e.split('@')[0],28)),[{label:'Abonado',data:v('abonar'),cor:C_AB},{label:'Descontado',data:v('descontar'),cor:C_DE},{label:'Sem decisão',data:v(''),cor:C_PE}],{titulos:gs});
 }
 
 // ── Gráficos da análise (cores: abonado = verde-água, descontado = laranja, sem decisão = cinza; valores sempre em R$ do desconto) ──
