@@ -63,7 +63,7 @@ tr.abonar td{background:#f0fdf4}tr.descontar td{background:#fff7ed}
 
 <div class="bq-topo">
   <a class="bq-marca" href="/los.html" title="Voltar ao menu">B<b>&amp;</b>Q</a>
-  <div><h1>Descontos de EPI</h1><div class="bq-sub">Material retirado antes do fim da vida útil — abonar ou descontar, por período da folha (21 a 20)</div></div>
+  <div><h1>Descontos de EPI</h1><div class="bq-sub">Material retirado antes do fim da vida útil — abonar ou descontar, por período da folha (dia 16 ao dia 15)</div></div>
   <div class="topo-dir"><span id="user-email"></span><button class="btn-sair" onclick="sair()">Sair</button></div>
 </div>
 
@@ -134,16 +134,25 @@ const MOTIVO={'1':'Perda','2':'Roubo','3':'Desgaste','4':'Defeito','5':'Admissio
 // Período fechado = já foi integrado na folha: no Protheus, ZZA_INTEG = S (descontado) ou N (abonado).
 // O último dia com desconto integrado (S) marca o fim dos fechados; o período em aberto é o seguinte.
 
-// períodos da folha: do dia 21 de um mês ao dia 20 do seguinte (o atual primeiro)
+// períodos da folha (o atual primeiro):
+//   até 20/10/2026: do dia 21 de um mês ao dia 20 do seguinte;
+//   transição: 21/10/2026 a 15/12/2026 (um período só);
+//   depois: do dia 16 de um mês ao dia 15 do seguinte (o envio para o RH é no dia 20).
+const CORTE_NOVO='2026-12-15',CORTE_VELHO='2026-10-20';
 function periodos(){
-  let h=new Date(),y=h.getFullYear(),m=h.getMonth();   // fim do período atual: dia 20 deste mês (até o dia 20) ou do próximo
-  if(h.getDate()>20){m++;if(m>11){m=0;y++}}
-  let out=[];
-  for(let k=0;k<14;k++){
+  let h=new Date(),y=h.getFullYear(),m=h.getMonth();
+  if(h.getDate()>15){m++;if(m>11){m=0;y++}}
+  let fins=[];
+  for(let k=0;fins.length<15&&k<40;k++){
     let fy=y,fm=m-k;while(fm<0){fm+=12;fy--}
-    let iy=fy,im=fm-1;if(im<0){im=11;iy--}
-    let ini=`${iy}-${String(im+1).padStart(2,'0')}-21`,fim=`${fy}-${String(fm+1).padStart(2,'0')}-20`;
-    out.push({ini,fim,rot:`21 ${MESES[im]}/${String(iy).slice(2)} a 20 ${MESES[fm]}/${String(fy).slice(2)}`});
+    let mm=String(fm+1).padStart(2,'0'),d15=`${fy}-${mm}-15`,d20=`${fy}-${mm}-20`;
+    if(d15>=CORTE_NOVO)fins.push(d15);else if(d20<=CORTE_VELHO)fins.push(d20);
+  }
+  let out=[],rot=d=>`${Number(d.slice(8))} ${MESES[Number(d.slice(5,7))-1]}/${d.slice(2,4)}`;
+  for(let k=0;k<fins.length-1;k++){
+    let a=new Date(fins[k+1]+'T12:00');a.setDate(a.getDate()+1);
+    let ini=a.toISOString().slice(0,10),fim=fins[k];
+    out.push({ini,fim,rot:`${rot(ini)} a ${rot(fim)}`});
   }
   return out;
 }
@@ -692,7 +701,7 @@ async function liberar(email){
   document.body.classList.remove('bq-trancado');$('tela-login').style.display='none';
   try{let{data}=await db.from('descontos_epi').select('datinc').eq('integrado','S').order('datinc',{ascending:false}).limit(1);ULT_FECHADO=data&&data[0]?data[0].datinc:null}catch(e){}
   let pers=periodos(),aberto=pers.slice().reverse().find(p=>!ULT_FECHADO||p.fim>ULT_FECHADO);
-  // o período que contém o último dia integrado também é fechado: fecha até o dia 20 dele
+  // o período que contém o último dia integrado também é fechado: fecha até o fim dele
   if(ULT_FECHADO){let f=pers.find(p=>p.ini<=ULT_FECHADO&&ULT_FECHADO<=p.fim);if(f)ULT_FECHADO=f.fim;aberto=pers.slice().reverse().find(p=>p.fim>ULT_FECHADO)}
   $('f-per').innerHTML=pers.map(p=>`<option value="${p.ini}|${p.fim}"${aberto&&p.ini===aberto.ini?' selected':''}>${p.rot}${ULT_FECHADO&&p.fim<=ULT_FECHADO?' · fechado':aberto&&p.ini===aberto.ini?' · EM ABERTO':''}</option>`).join('');
   carregar();
