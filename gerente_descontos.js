@@ -35,6 +35,7 @@
     for(let k=0;k<ch.length;k+=200){let{data}=await db.from('descontos_decisao').select('*').in('chave',ch.slice(k,k+200));(data||[]).forEach(x=>DGD[x.chave]=x)}
     dgDesenhar();
   };
+  const SOVER=()=>!!(window.BQ_ACESSO&&window.BQ_ACESSO.nivel==='ver');
   const resp=d=>FECH?(d.integrado==='S'?'descontar':'abonar'):((DGD[d.chave]||{}).gerente_decisao||'');
   window.dgDesenhar=function(){
     let fl=$('dg-filtro').value,q=$('dg-busca').value.toLowerCase().trim();
@@ -42,9 +43,9 @@
       if(q&&![d.nome,d.matricula,d.produto,d.descricao,d.sa].some(x=>String(x||'').toLowerCase().includes(q)))return false;return true});
     let soma=a=>a.reduce((s,d)=>s+(Number(d.valor_desconto)||0),0),pe=DG.filter(d=>!resp(d)),ab=DG.filter(d=>resp(d)==='abonar'),de=DG.filter(d=>resp(d)==='descontar');
     let box=(t,v,c,sub)=>`<div style="background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:8px 14px;font-size:12px;color:#64748b;min-width:150px">${t}<div style="font-size:18px;font-weight:800;color:${c}">${v}</div>${sub||''}</div>`;
-    $('dg-resumo').innerHTML=(FECH?'<div style="width:100%;background:#f1f5f9;color:#475569;border-radius:8px;padding:8px 12px;font-size:12.5px">🔒 Período fechado: já foi para a folha. Só consulta.</div>':'')+
+    $('dg-resumo').innerHTML=(SOVER()?'<div style="width:100%;background:#eff6ff;color:#1e3a8a;border-radius:8px;padding:8px 12px;font-size:12.5px;margin-bottom:6px">👁 <b>Somente visualização</b>: você acompanha os descontos dos seus centros de custo; quem responde é o gerente.</div>':'')+(FECH?'<div style="width:100%;background:#f1f5f9;color:#475569;border-radius:8px;padding:8px 12px;font-size:12.5px">🔒 Período fechado: já foi para a folha. Só consulta.</div>':'')+
       box('Descontos',DG.length,'#0f172a',R(soma(DG)))+box('Sem resposta',pe.length,'#b45309',R(soma(pe)))+
-      box(FECH?'Abonados':'Você abonou',ab.length,'#16a34a',R(soma(ab)))+box(FECH?'Descontados':'Você descontou',de.length,'#ea580c',R(soma(de)));
+      box(FECH?'Abonados':(SOVER()?'Gerente abonou':'Você abonou'),ab.length,'#16a34a',R(soma(ab)))+box(FECH?'Descontados':(SOVER()?'Gerente descontou':'Você descontou'),de.length,'#ea580c',R(soma(de)));
     const bt=(k,dec,r,txt,cor)=>`<button onclick="dgResp('${k}','${dec}')" style="border:1px solid ${r===dec?cor:'#e2e8f0'};background:${r===dec?cor:'#fff'};color:${r===dec?'#fff':'#64748b'};border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer">${txt}</button>`;
     $('dg-lista').innerHTML=L.length?`<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="background:#f8fafc;color:#64748b;font-size:11px;text-align:left">
       <th style="padding:8px">Emissão / SA</th><th>Funcionário</th><th>Produto</th><th style="text-align:right">Vida útil</th><th style="text-align:right">Faltava</th><th style="text-align:right">Custo</th><th style="text-align:right">Desconto</th><th style="padding-left:8px">Motivo / observação</th><th>Sua resposta</th></tr></thead><tbody>`+
@@ -57,12 +58,13 @@
           <td style="text-align:right;white-space:nowrap">${fal!=null?fal+' d ('+Math.round(p*100)+'%)':'–'}</td>
           <td style="text-align:right;white-space:nowrap">${R(d.valor)}</td><td style="text-align:right;font-weight:700;white-space:nowrap">${R(d.valor_desconto)}</td>
           <td style="max-width:200px;font-size:11.5px;padding-left:8px">${E(MOT[d.motivo]||d.motivo||'')}<div style="color:#475569">${E(d.observacao||'')}</div></td>
-          <td style="padding:6px 8px">${FECH?`<b style="color:${r==='abonar'?'#16a34a':'#ea580c'}">${r==='abonar'?'Abonado':'Descontado'}</b>`:
+          <td style="padding:6px 8px">${!FECH&&SOVER()?(r?`<b style="color:${r==='abonar'?'#16a34a':'#ea580c'}">${r==='abonar'?'Abonar':'Descontar'}</b>${x.gerente_obs?`<div style="color:#475569;font-size:11.5px">“${E(x.gerente_obs)}”</div>`:''}<div style="color:#94a3b8;font-size:11px">${E(String(x.gerente_por||'').split('@')[0])}</div>`:'<span style="color:#94a3b8">aguardando gerente</span>'):FECH?`<b style="color:${r==='abonar'?'#16a34a':'#ea580c'}">${r==='abonar'?'Abonado':'Descontado'}</b>`:
             `<div style="display:flex;gap:4px">${bt(k,'abonar',r,'Abonar','#16a34a')}${bt(k,'descontar',r,'Descontar','#ea580c')}</div>
              <input placeholder="${r==='abonar'?'Justificativa (obrigatória)':'Justificativa (opcional)'}" value="${E(x.gerente_obs||'')}" data-obs="${E(d.chave)}" onchange="dgObs('${k}',this.value)" style="margin-top:4px;width:180px;border:1px solid #e2e8f0;border-radius:6px;padding:4px 6px;font-size:11.5px">`}</td></tr>`}).join('')+'</tbody></table></div>'
       :'<div style="padding:20px;color:#64748b;font-size:13px;background:#fff;border:1px dashed #e2e8f0;border-radius:12px;text-align:center">Nenhum desconto com esse filtro.</div>';
   };
   async function salvar(chave,campos){
+    if(SOVER()){alert('Você tem acesso somente de visualização.');return false}
     let reg=Object.assign({chave},campos);
     let{error}=await db.from('descontos_decisao').upsert(reg,{onConflict:'chave'});
     if(error){alert('Não consegui salvar: '+error.message);return false}
