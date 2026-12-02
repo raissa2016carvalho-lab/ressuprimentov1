@@ -10,6 +10,7 @@
   // visual no padrão das outras telas (mesmo do painel de Descontos), só dentro desta aba
   (function(){let st=document.createElement('style');st.textContent=`
 #tab-descontos{font-family:var(--bq-fonte,system-ui,-apple-system,sans-serif)}
+.corpo:has(#tab-descontos[style*="block"]){max-width:1500px}
 #tab-descontos .dg-intro{font-size:13px;color:#64748b;margin-bottom:10px}
 #tab-descontos .dg-filtros{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}
 #tab-descontos .dg-f{display:flex;flex-direction:column;gap:4px}
@@ -85,14 +86,14 @@
       box(FECH?'Abonados':(SOVER()?'Gerente abonou':'Você abonou'),ab.length,'#16a34a',R(soma(ab)))+box(FECH?'Descontados':(SOVER()?'Gerente descontou':'Você descontou'),de.length,'#ea580c',R(soma(de)));
     const bt=(k,dec,r,txt)=>`<button class="${r===dec?(dec==='abonar'?'on-ab':'on-de'):''}" onclick="dgResp('${k}','${dec}')">${txt}</button>`;
     $('dg-lista').innerHTML=L.length?`<div class="dg-tab" style="max-height:calc(100vh - 330px)"><table><thead><tr>
-      <th>Emissão / SA</th><th>Funcionário</th><th>Produto</th><th class="n">Vida útil</th><th class="n">Faltava</th><th class="n">Custo</th><th class="n">Desconto</th><th>Motivo / observação</th><th>${SOVER()?'Resposta do gerente':'Sua resposta'}</th></tr></thead><tbody>`+
+      <th>Emissão / SA</th><th title="Centro de custo e quem fez a SA no Protheus (solicitante)">CC / Solicitante</th><th>Funcionário</th><th>Produto</th><th class="n" title="Vida útil do material e quanto faltava quando trocou">Vida útil / faltava</th><th class="n">Custo</th><th class="n">Desconto</th><th>Motivo / observação</th><th>${SOVER()?'Resposta do gerente':'Sua resposta'}</th></tr></thead><tbody>`+
       L.map(d=>{let r=resp(d),x=DGD[d.chave]||{},p=Number(d.valor)>0?Math.min(1,(Number(d.valor_desconto)||0)/Number(d.valor)):null,fal=p!=null&&d.vida_util!=null?Math.round(p*Number(d.vida_util)):null,k=E(d.chave);
         return `<tr class="${r}">
           <td style="white-space:nowrap">${D(d.emissao)}<div class="cz">SA ${E(d.sa)}</div></td>
+          <td style="max-width:150px">${E(d.cc||'')}<div class="cz">${E(d.desc_cc||'')}</div>${d.solicitante?`<div style="font-size:11.5px;color:#475569;margin-top:2px">👤 ${E(d.solicitante)}</div>`:''}</td>
           <td><div style="font-weight:600">${E(d.nome||'(sem nome)')}</div><div class="cz">${E(d.matricula)}${d.funcao?' · '+E(d.funcao):''}</div></td>
           <td>${E(d.descricao||'')}<div class="cz">${E(d.produto)}${Number(d.quantidade)>1?' · qtd '+Number(d.quantidade):''}</div></td>
-          <td class="n">${d.vida_util!=null?Number(d.vida_util)+' d':'–'}</td>
-          <td class="n">${fal!=null?fal+' d ('+Math.round(p*100)+'%)':'–'}</td>
+          <td class="n">${d.vida_util!=null?Number(d.vida_util)+' d':'–'}<div class="cz">${fal!=null?'faltava '+fal+' d ('+Math.round(p*100)+'%)':''}</div></td>
           <td class="n">${R(d.valor)}</td><td class="n" style="font-weight:700">${R(d.valor_desconto)}</td>
           <td style="max-width:220px;font-size:11.5px">${E(MOT[d.motivo]||d.motivo||'')}<div style="color:#475569">${E(d.observacao||'')}</div></td>
           <td>${!FECH&&SOVER()?(r?`<b style="color:${r==='abonar'?'#16a34a':'#ea580c'}">${r==='abonar'?'Abonar':'Descontar'}</b>${x.gerente_obs?`<div style="color:#475569;font-size:11.5px">“${E(x.gerente_obs)}”</div>`:''}<div class="cz">${E(String(x.gerente_por||'').split('@')[0])}</div>`:'<span class="cz">aguardando gerente</span>'):FECH?`<b style="color:${r==='abonar'?'#16a34a':'#ea580c'}">${r==='abonar'?'Abonado':'Descontado'}</b>`:

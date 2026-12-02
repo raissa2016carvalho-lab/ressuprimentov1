@@ -97,12 +97,12 @@ tr.abonar td{background:#f0fdf4}tr.descontar td{background:#fff7ed}
   <div id="abon" style="display:none"></div>
   <div class="tab" id="caixa-lista"><table>
     <thead><tr>
-      <th>Emissão</th><th>SA</th><th>Fil.</th><th>Matrícula</th><th>Nome</th><th>Produto</th>
+      <th>Emissão</th><th>SA</th><th>Fil.</th><th>Centro de custo</th><th title="Quem fez a SA no Protheus (CP_SOLICIT)">Solicitante</th><th>Matrícula</th><th>Nome</th><th>Produto</th>
       <th class="n" title="Vida útil do material, em dias">Vida útil</th><th class="n" title="Quanto faltava da vida útil quando trocou">Faltava</th>
       <th title="Quanto da vida útil ainda faltava">% faltava</th><th class="n">Custo do material</th><th class="n">Desconto</th>
       <th>Observação da SA</th><th>Resposta do gerente</th><th>Decisão final</th>
     </tr></thead>
-    <tbody id="tb"><tr><td colspan="14" class="vazio">Carregando...</td></tr></tbody>
+    <tbody id="tb"><tr><td colspan="16" class="vazio">Carregando...</td></tr></tbody>
   </table></div>
 </div>
 
@@ -150,7 +150,7 @@ function periodos(){
 async function todas(q){let out=[];for(let o=0;;o+=1000){let{data,error}=await q().range(o,o+999);if(error)throw error;out=out.concat(data||[]);if(!data||data.length<1000)break}return out}
 
 async function carregar(){
-  $('tb').innerHTML='<tr><td colspan="14" class="vazio">Carregando os descontos...</td></tr>';
+  $('tb').innerHTML='<tr><td colspan="16" class="vazio">Carregando os descontos...</td></tr>';
   let [ini,fim]=$('f-per').value.split('|');
   FECHADO=!!(ULT_FECHADO&&fim<=ULT_FECHADO);
   if($('btns-massa'))$('btns-massa').style.display=FECHADO?'none':'flex';
@@ -158,7 +158,7 @@ async function carregar(){
     DADOS=await todas(()=>{let q=db.from('descontos_epi').select('*').gte('datinc',ini).lte('datinc',fim).order('datinc').order('nome');if(MEUS_CC)q=q.in('cc',MEUS_CC);return q});
     DEC={};let ch=DADOS.map(d=>d.chave);
     for(let i=0;i<ch.length;i+=200){let{data}=await db.from('descontos_decisao').select('*').in('chave',ch.slice(i,i+200));(data||[]).forEach(x=>DEC[x.chave]=x)}
-  }catch(e){$('tb').innerHTML='<tr><td colspan="14" class="vazio">Não consegui carregar: '+esc(e.message||e)+'</td></tr>';return}
+  }catch(e){$('tb').innerHTML='<tr><td colspan="16" class="vazio">Não consegui carregar: '+esc(e.message||e)+'</td></tr>';return}
   // filtros de filial e CC com o que veio no período
   let fs=$('f-fil'),fc=$('f-cc'),vf=fs.value,vc=fc.value;
   fs.innerHTML='<option value="">Todas</option>'+[...new Set(DADOS.map(d=>d.filial))].sort().map(f=>`<option>${esc(f)}</option>`).join('');
@@ -211,6 +211,8 @@ function desenharLista(L){
     let dc=DEC[d.chave]||{},de=decDe(d),p=faltaPct(d),falta=p!=null&&d.vida_util!=null?Math.round(p*Number(d.vida_util)):null;
     return `<tr class="${de}" id="l-${esc(d.chave)}">
       <td>${fmtD(d.emissao)}</td><td style="font-family:ui-monospace,monospace">${esc(d.sa)}</td><td>${esc(d.filial)}</td>
+      <td style="white-space:nowrap"><span style="font-family:ui-monospace,monospace">${esc(d.cc||'')}</span><div class="cz" style="max-width:170px;white-space:normal">${esc(NOME_CC[d.cc]||d.desc_cc||'')}</div></td>
+      <td style="font-size:12px;max-width:140px">${esc(d.solicitante||'')}</td>
       <td style="font-family:ui-monospace,monospace">${esc(d.matricula)}</td>
       <td><div style="font-weight:600">${esc(d.nome||'(sem nome)')}</div><div class="cz">${esc(d.funcao||'')}</div></td>
       <td><div>${esc(d.descricao||'')}</div><div class="cz">${esc(d.produto)}${Number(d.quantidade)>1?' · qtd '+Number(d.quantidade).toLocaleString('pt-BR'):''}</div></td>
@@ -225,7 +227,7 @@ function desenharLista(L){
         ${!FECHADO&&!dc.decisao&&dc.gerente_decisao?'<div class="cz">pela resposta do gerente</div>':''}
         ${!FECHADO&&dc.decidido_por&&dc.decisao?`<div class="cz" title="${esc(dc.decidido_por)}">${esc(String(dc.decidido_por).split('@')[0])} · ${fmtD(dc.decidido_em)}</div>`:''}
         ${!FECHADO&&dc.decisao==='abonar'&&dc.obs?`<div style="color:#475569;font-size:11.5px">“${esc(dc.obs)}”</div>`:''}</td>
-    </tr>`}).join('')||'<tr><td colspan="14" class="vazio">Nenhum desconto com esses filtros.</td></tr>';
+    </tr>`}).join('')||'<tr><td colspan="16" class="vazio">Nenhum desconto com esses filtros.</td></tr>';
 }
 // ── Análise: por gerente (pelo cadastro de gerentes × CC) e por centro de custo ──
 function desenharAnalise(L){
