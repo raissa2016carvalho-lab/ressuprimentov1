@@ -129,7 +129,7 @@ const fmtR=v=>'R$ '+(Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits
 const fmtD=d=>d?new Date(String(d).slice(0,10)+'T12:00').toLocaleDateString('pt-BR'):'–';
 const MESES=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 let ULT_LOTE=null,ULT_EXP=null,HIST=[];
-let userEmail='',isAdmin=false,MEUS_CC=null,DADOS=[],DEC={},NOME_CC={},ULT_FECHADO=null,FECHADO=false,VISAO='lista',GER_CC={};
+let userEmail='',isAdmin=false,MEUS_CC=null,DADOS=[],DEC={},NOME_CC={},ULT_FECHADO=null,FECHADO=false,VISAO='lista',GER_CC={},NAO_GER=new Set();
 const MOTIVO={'1':'Perda','2':'Roubo','3':'Desgaste','4':'Defeito','5':'Admissional','6':'Mal uso','7':'Manutenção','8':'Transferência','9':'Consumo','A':'Mobilização','C':'Complementação'};
 // Período fechado = já foi integrado na folha: no Protheus, ZZA_INTEG = S (descontado) ou N (abonado).
 // O último dia com desconto integrado (S) marca o fim dos fechados; o período em aberto é o seguinte.
@@ -238,7 +238,7 @@ function desenharAnalise(L){
       <td class="n">${g.length?Math.round(ab.length/g.length*100)+'%':'–'}</td><td class="n">${a.length-g.length}</td>
       <td class="n" style="color:#16a34a">${fmtR(soma(fa))}</td><td class="n" style="color:#ea580c">${fmtR(soma(fd))}</td></tr>`};
   let cab=`<tr><th></th><th class="n">Descontos</th><th class="n">Valor</th><th class="n">Gerente respondeu</th><th class="n">Gerente abonou</th><th class="n">Gerente descontou</th><th class="n">% abono</th><th class="n">Sem resposta</th><th class="n">Final: abonado</th><th class="n">Final: descontado</th></tr>`;
-  let porGer={};L.forEach(d=>{(GER_CC[_ccNorm(d.cc)]||['(sem gerente no cadastro)']).forEach(e=>{(porGer[e]=porGer[e]||[]).push(d)})});
+  let porGer={};L.forEach(d=>{abGer(d.cc).forEach(e=>{(porGer[e]=porGer[e]||[]).push(d)})});
   let porCC={};L.forEach(d=>{(porCC[d.cc||'—']=porCC[d.cc||'—']||[]).push(d)});
   $('analise').innerHTML=GRAF_HTML+`<div class="tab" style="max-height:none;margin-bottom:12px"><table><thead>${cab.replace('<th></th>','<th>Gerente</th>')}</thead><tbody>${
       Object.keys(porGer).sort((a,b)=>soma(porGer[b])-soma(porGer[a])).map(e=>lin(esc(e),porGer[e])).join('')}</tbody></table></div>
@@ -281,9 +281,11 @@ function abTopo(R){
     <label style="font-size:13px;font-weight:600;padding-bottom:8px"><input type="checkbox" ${AB_TODOS?'checked':''} onchange="AB_TODOS=this.checked;carregarAbonos()"> Todos os períodos</label>
     <span class="cz" style="padding-bottom:9px">${AB_TODOS?'Todos os períodos que estão no painel.':'Só o período escolhido no filtro lá em cima.'} O filtro de filial lá de cima também vale aqui.</span></div>`;
 }
-// gerentes do CC (sem quem é só visualizador)
+// administrador ou "somente visualizar": acompanha, mas não é gerente (não entra nas análises)
+function ehObservador(e){e=String(e||'').toLowerCase();let a=typeof GD_ACE!=='undefined'?GD_ACE[e]:null;return NAO_GER.has(e)||!!(a&&(a.ver||a.admin))}
+// gerentes do CC (sem quem só observa)
 function abGer(cc){
-  let gs=(GER_CC[_ccNorm(cc)]||[]).filter(e=>!(typeof GD_ACE!=='undefined'&&GD_ACE[e]&&GD_ACE[e].ver));
+  let gs=(GER_CC[_ccNorm(cc)]||[]).filter(e=>!ehObservador(e));
   return gs.length?gs:['(sem gerente no cadastro)'];
 }
 function desenharAbonos(){
@@ -326,7 +328,7 @@ function desenharAbonos(){
       <summary style="cursor:pointer;padding:10px 14px;font-size:13.5px"><b>${esc(e.split('@')[0])}</b> — <b style="color:#16a34a">${s.ab.length}</b> abono(s), <b>${fmtR(soma(s.ab))}</b> · ${pct(soma(s.ab),soma(s.ab)+soma(s.de))} do decidido<span class="cz" style="margin-left:8px">${motTxt}</span></summary>
       <div style="overflow:auto;padding:0 6px 8px"><table><thead><tr><th>Emissão</th><th>Funcionário</th><th>Produto</th><th>Centro de custo</th><th>Motivo</th><th class="n">Desconto</th><th>Justificativa</th><th>Quem respondeu</th></tr></thead><tbody>${rows}</tbody></table></div></details>`}).join('');
   el.innerHTML=topo+kp+resumo+graf+`<h3 style="font-size:14px;margin:4px 0 8px">Abonos de cada gerente <span class="cz">(clique no nome para abrir a lista)</span></h3>`+(det||'<div class="cz">Nenhum abono.</div>')+
-    `<div class="cz" style="margin-top:8px">Gerente = cadastro da aba Gerentes (quem é só visualizador não entra). Um CC com mais de um gerente conta para cada um. Período fechado: o que foi para a folha (S = descontado, N = abonado); em aberto: decisão do almoxarifado ou resposta do gerente.</div>`;
+    `<div class="cz" style="margin-top:8px">Gerente = cadastro da aba Gerentes (administradores e quem é só visualizador não entram). Um CC com mais de um gerente conta para cada um. Período fechado: o que foi para a folha (S = descontado, N = abonado); em aberto: decisão do almoxarifado ou resposta do gerente.</div>`;
   let gs=ges.map(p=>p[0]).slice(0,25);
   $('cv-abon').style.height=Math.max(160,gs.length*30+40)+'px';
   let v=k=>gs.map(e=>soma(G[e].filter(d=>abFin(d)===k)));
@@ -676,6 +678,8 @@ async function liberar(email){
   try{let{data}=await db.from('perfis_usuario').select('role').eq('email',userEmail.toLowerCase().trim()).maybeSingle();isAdmin=data&&data.role==='admin'}catch(e){}
   try{let{data}=await db.from('centros_custo').select('cc,nome');(data||[]).forEach(c=>NOME_CC[String(c.cc).trim()]=String(c.nome||'').replace(/\s+/g,' ').trim())}catch(e){}
   try{let{data}=await db.from('gerentes_cc_desconto').select('cc,email');(data||[]).forEach(g=>{let c=_ccNorm(g.cc);(GER_CC[c]=GER_CC[c]||[]);let e=String(g.email||'').trim().toLowerCase();if(e&&!GER_CC[c].includes(e))GER_CC[c].push(e)})}catch(e){}
+  // quem só observa (administradores e "somente visualizar") não conta como gerente nas análises
+  try{let{data,error}=await db.rpc('descontos_nao_gerentes');if(!error)(data||[]).forEach(x=>NAO_GER.add(String(typeof x==='string'?x:(x.descontos_nao_gerentes||x.email||'')).trim().toLowerCase()))}catch(e){}
   if(!isAdmin){
     let{data}=await db.from('gerentes_cc_desconto').select('cc').ilike('email',userEmail.trim());
     MEUS_CC=[...new Set((data||[]).map(x=>_ccNorm(x.cc)))];
