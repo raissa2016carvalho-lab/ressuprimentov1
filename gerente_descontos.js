@@ -133,19 +133,22 @@
   };
 
   // ── Análise dos abonos: todos os gerentes (cada desconto conta para o gerente do CC; decisão final) ──
-  let AN=false,AN_TODOS=false,AN_SEQ=0;
+  let AN=false,AN_PERS=[],AN_SEQ=0;   // AN_PERS vazio = só o período do filtro
+  const anSel=()=>AN_PERS.length?AN_PERS.slice():[$('dg-per').value];
+  window.dgAnPerAplicar=function(){AN_PERS=[...document.querySelectorAll('#an-per-lista input:checked')].map(i=>i.value);anCarregar()};
+  window.dgAnPerMarcar=function(v){document.querySelectorAll('#an-per-lista input').forEach(i=>i.checked=v===true?true:i.value===$('dg-per').value)};
   const ccN=c=>{c=String(c||'').trim();return /^\d{1,5}$/.test(c)?c.padStart(6,'0'):c};
   window.dgAnalise=function(){AN=!AN;$('dg-analise').style.display=AN?'block':'none';['dg-lista','dg-resumo','dg-avisos','dg-f-filtro','dg-f-busca'].forEach(id=>{let x=$(id);if(x)x.style.display=AN?'none':''});
     let b=$('dg-bt-anal');b.classList.toggle('on',AN);b.textContent=AN?'📋 Voltar para a lista':'📊 Análise dos abonos';
     if(AN)anCarregar()};
-  window.dgAnTodos=function(v){AN_TODOS=v;anCarregar()};
   async function todasQ(q){let o=[];for(let k=0;;k+=1000){let{data,error}=await q().range(k,k+999);if(error)throw error;o=o.concat(data||[]);if(!data||data.length<1000)break}return o}
   async function anCarregar(){
-    await iniciar();let seq=++AN_SEQ,el=$('dg-analise'),[i,f]=$('dg-per').value.split('|');
+    await iniciar();let seq=++AN_SEQ,el=$('dg-analise'),rs=anSel().map(v=>v.split('|')),i=rs.map(r=>r[0]).sort()[0],f=rs.map(r=>r[1]).sort().pop();
     el.innerHTML='<div style="padding:20px;color:#64748b;font-size:13px">Carregando a análise...</div>';
     let L,dec={},ger={},ver=new Set();
     try{
-      L=await todasQ(()=>{let q=db.from('descontos_epi').select('chave,cc,desc_cc,datinc,emissao,matricula,nome,funcao,produto,descricao,motivo,valor_desconto,integrado').order('chave');if(!AN_TODOS)q=q.gte('datinc',i).lte('datinc',f);return q});
+      L=await todasQ(()=>{let q=db.from('descontos_epi').select('chave,cc,desc_cc,datinc,emissao,matricula,nome,funcao,produto,descricao,motivo,valor_desconto,integrado').order('chave');q=q.gte('datinc',i).lte('datinc',f);return q});
+      L=L.filter(d=>rs.some(([a,b])=>d.datinc>=a&&d.datinc<=b));
       (await todasQ(()=>db.from('descontos_decisao').select('chave,decisao,gerente_decisao,gerente_por,gerente_obs,obs').order('chave'))).forEach(x=>dec[x.chave]=x);
       (await todasQ(()=>db.from('gerentes_cc_desconto').select('cc,email').order('id'))).forEach(g=>{let c=ccN(g.cc),e=String(g.email||'').trim().toLowerCase();if(!e)return;(ger[c]=ger[c]||[]);if(!ger[c].includes(e))ger[c].push(e)});
       // administradores e "somente visualizar" acompanham, mas não são gerentes: ficam fora da análise
@@ -177,8 +180,17 @@
     let T=rows.length?L.filter(d=>(ger[ccN(d.cc)]||[]).some(e=>!ver.has(e))):[];
     let tAb=T.filter(d=>fin(d)==='abonar'),tDe=T.filter(d=>fin(d)==='descontar'),tPe=T.filter(d=>!fin(d));
     let box=(t,v,c,sub)=>`<div>${t}<b style="color:${c}">${v}</b>${sub}</div>`;
-    el.innerHTML=`<div class="dg-filtros" style="padding:10px 14px"><label class="dg-lbl" style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#0f172a"><input type="checkbox" ${AN_TODOS?'checked':''} onchange="dgAnTodos(this.checked)"> Todos os períodos</label>
-      <span class="cz" style="padding-bottom:1px">${AN_TODOS?'Todos os períodos do painel.':'Período escolhido no filtro acima.'} Período fechado = o que foi para a folha; em aberto = decisão atual.</span></div>
+    let ps=pers(),sel=anSel(),rot=v=>(ps.find(p=>p.ini+'|'+p.fim===v)||{rot:v}).rot;
+    let txt=sel.length===1?rot(sel[0]):sel.length===ps.length?'Todos os períodos ('+sel.length+')':sel.length+' períodos';
+    el.innerHTML=`<div class="dg-filtros" style="padding:10px 14px;align-items:center"><span class="dg-lbl" style="font-size:12px">Períodos da análise</span>
+      <details style="position:relative"><summary class="dg-inp" style="cursor:pointer;list-style:none;min-width:230px;display:flex;justify-content:space-between;gap:8px"><span>${E(txt)}</span><span>▾</span></summary>
+        <div style="position:absolute;z-index:30;top:38px;left:0;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:10px;box-shadow:0 10px 30px #0f172a22;min-width:290px">
+          <div style="display:flex;gap:6px;margin-bottom:8px"><button class="dg-btn" onclick="dgAnPerMarcar(true)">Marcar todos</button><button class="dg-btn" onclick="dgAnPerMarcar(false)">Só o do filtro</button></div>
+          <div id="an-per-lista" style="max-height:280px;overflow:auto">${ps.map(p=>{let v=p.ini+'|'+p.fim,fe=ULT&&p.fim<=ULT;
+            return `<label class="dg-lbl" style="display:flex;gap:8px;align-items:center;font-size:12.5px;color:#0f172a;padding:4px 2px;cursor:pointer;font-weight:500"><input type="checkbox" value="${v}" ${sel.includes(v)?'checked':''}> ${E(p.rot)} <span class="cz">${fe?'fechado':'em aberto'}</span></label>`}).join('')}</div>
+          <button class="dg-btn" style="width:100%;margin-top:8px;background:#1e40af;color:#fff;border-color:#1e40af" onclick="dgAnPerAplicar()">Aplicar</button>
+        </div></details>
+      <span class="cz">Marque um ou mais períodos e clique em Aplicar. Período fechado = o que foi para a folha; em aberto = decisão atual.</span></div>
       <div class="dg-kpis">${box('Descontos',T.length.toLocaleString('pt-BR'),'#0f172a',R(soma(T)))+box('Abonado',R(soma(tAb)),'#16a34a',tAb.length+' item(ns) · '+pct(soma(tAb),soma(tAb)+soma(tDe))+' do decidido')+box('Descontado',R(soma(tDe)),'#ea580c',tDe.length+' item(ns)')+box('Sem decisão',tPe.length,'#0f172a',R(soma(tPe)))}</div>`+
       (rows.length?tab+graf+det:'<div class="dg-vazio">Nenhum desconto neste período.</div>');
   }

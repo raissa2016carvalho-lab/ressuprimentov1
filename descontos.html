@@ -263,7 +263,10 @@ function desenharAnalise(L){
 
 // ── Abonos por gerente: descontos dos CCs de cada gerente (cadastro da aba Gerentes) e o que foi abonado ──
 // Fechado = o que foi para a folha (S descontado / N abonado). Em aberto = decisão do almoxarifado ou resposta do gerente.
-let AB_TODOS=false,AB_SEQ=0,AB_CC='',AB_RAW=[],AB_DEC={};
+let AB_PERS=[],AB_SEQ=0,AB_CC='',AB_RAW=[],AB_DEC={};   // AB_PERS vazio = só o período do filtro lá de cima
+const abSel=()=>AB_PERS.length?AB_PERS.slice():[$('f-per').value];
+function abPerAplicar(){AB_PERS=[...document.querySelectorAll('#ab-per-lista input:checked')].map(i=>i.value);carregarAbonos()}
+function abPerMarcar(v){document.querySelectorAll('#ab-per-lista input').forEach(i=>i.checked=v===true?true:i.value===$('f-per').value)}
 const abFech=d=>!!(ULT_FECHADO&&String(d.datinc||'')<=ULT_FECHADO);
 const abFin=d=>abFech(d)?(d.integrado==='S'?'descontar':'abonar'):((AB_DEC[d.chave]||{}).decisao||(AB_DEC[d.chave]||{}).gerente_decisao||'');
 async function carregarAbonos(){
@@ -272,9 +275,12 @@ async function carregarAbonos(){
   let L;
   try{
     if(typeof gdAcessos==='function'&&(typeof GD_ACE==='undefined'||!Object.keys(GD_ACE).length))await gdAcessos();
-    if(!AB_TODOS){L=DADOS.slice();AB_DEC=Object.assign({},DEC)}
+    let sel=abSel();
+    if(sel.length===1&&sel[0]===$('f-per').value){L=DADOS.slice();AB_DEC=Object.assign({},DEC)}
     else{
-      L=await todas(()=>{let q=db.from('descontos_epi').select('*').order('chave');if(MEUS_CC)q=q.in('cc',MEUS_CC);return q});
+      let rs=sel.map(v=>v.split('|')),ini=rs.map(r=>r[0]).sort()[0],fim=rs.map(r=>r[1]).sort().pop();
+      L=await todas(()=>{let q=db.from('descontos_epi').select('*').gte('datinc',ini).lte('datinc',fim).order('chave');if(MEUS_CC)q=q.in('cc',MEUS_CC);return q});
+      L=L.filter(d=>rs.some(([a,b])=>d.datinc>=a&&d.datinc<=b));
       let decs=await todas(()=>db.from('descontos_decisao').select('*').order('chave'));AB_DEC={};decs.forEach(x=>AB_DEC[x.chave]=x);
     }
   }catch(e){if(seq===AB_SEQ)el.innerHTML=abTopo([])+'<div class="aviso">Não consegui carregar: '+esc(e.message||e)+'</div>';return}
@@ -289,8 +295,20 @@ function abTopo(R){
   return `<div style="display:flex;gap:14px;align-items:flex-end;margin-bottom:10px;flex-wrap:wrap">
     <div class="f"><label>Centro de custo</label><select class="inp" style="max-width:340px" onchange="AB_CC=this.value;desenharAbonos()"><option value="">Todos</option>${
       Object.keys(ccs).sort().map(c=>`<option value="${esc(c)}" ${c===AB_CC?'selected':''}>${esc(c)}${ccs[c]?' — '+esc(ccs[c]):''}</option>`).join('')}</select></div>
-    <label style="font-size:13px;font-weight:600;padding-bottom:8px"><input type="checkbox" ${AB_TODOS?'checked':''} onchange="AB_TODOS=this.checked;carregarAbonos()"> Todos os períodos</label>
-    <span class="cz" style="padding-bottom:9px">${AB_TODOS?'Todos os períodos que estão no painel.':'Só o período escolhido no filtro lá em cima.'} O filtro de filial lá de cima também vale aqui.</span></div>`;
+    ${abPerHtml()}
+    <span class="cz" style="padding-bottom:9px">Marque um ou mais períodos e clique em Aplicar. O filtro de filial lá de cima também vale aqui.</span></div>`;
+}
+// seletor de vários períodos (abre uma lista com caixinhas)
+function abPerHtml(){
+  let sel=abSel(),ps=periodos(),rot=v=>(ps.find(p=>p.ini+'|'+p.fim===v)||{rot:v}).rot;
+  let txt=sel.length===1?rot(sel[0]):sel.length===ps.length?'Todos os períodos ('+sel.length+')':sel.length+' períodos';
+  return `<div class="f"><label>Períodos</label><details style="position:relative"><summary class="inp" style="cursor:pointer;list-style:none;min-width:230px;display:flex;justify-content:space-between;gap:8px"><span>${esc(txt)}</span><span>▾</span></summary>
+    <div style="position:absolute;z-index:30;top:38px;left:0;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:10px;box-shadow:0 10px 30px #0f172a22;min-width:290px">
+      <div style="display:flex;gap:6px;margin-bottom:8px"><button class="btn" onclick="abPerMarcar(true)">Marcar todos</button><button class="btn" onclick="abPerMarcar(false)">Só o do filtro</button></div>
+      <div id="ab-per-lista" style="max-height:280px;overflow:auto">${ps.map(p=>{let v=p.ini+'|'+p.fim,fe=ULT_FECHADO&&p.fim<=ULT_FECHADO;
+        return `<label style="display:flex;gap:8px;align-items:center;font-size:12.5px;padding:4px 2px;cursor:pointer"><input type="checkbox" value="${v}" ${sel.includes(v)?'checked':''}> ${esc(p.rot)} <span class="cz">${fe?'fechado':'em aberto'}</span></label>`}).join('')}</div>
+      <button class="btn" style="width:100%;margin-top:8px;background:#1e40af;color:#fff;border-color:#1e40af" onclick="abPerAplicar()">Aplicar</button>
+    </div></details></div>`;
 }
 // administrador ou "somente visualizar": acompanha, mas não é gerente (não entra nas análises)
 function ehObservador(e){e=String(e||'').toLowerCase();let a=typeof GD_ACE!=='undefined'?GD_ACE[e]:null;return NAO_GER.has(e)||!!(a&&(a.ver||a.admin))}
