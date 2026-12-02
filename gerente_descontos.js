@@ -45,10 +45,13 @@
 #tab-descontos .dg-h{font-size:14px;font-weight:700;margin:4px 0 8px;color:#0f172a}
 #tab-descontos input[type=checkbox]{width:auto;margin:0}`;document.head.appendChild(st)})();
 
-  // períodos da folha: dia 21 de um mês ao dia 20 do seguinte
-  function pers(){let h=new Date(),y=h.getFullYear(),m=h.getMonth();if(h.getDate()>20){m++;if(m>11){m=0;y++}}let o=[];
-    for(let k=0;k<14;k++){let fy=y,fm=m-k;while(fm<0){fm+=12;fy--}let iy=fy,im=fm-1;if(im<0){im=11;iy--}
-      o.push({ini:`${iy}-${String(im+1).padStart(2,'0')}-21`,fim:`${fy}-${String(fm+1).padStart(2,'0')}-20`,rot:`21 ${MES[im]}/${String(iy).slice(2)} a 20 ${MES[fm]}/${String(fy).slice(2)}`})}return o}
+  // períodos da folha: até 20/10/2026 do dia 21 ao 20; transição 21/10 a 15/12/2026; depois do dia 16 ao dia 15
+  function pers(){let h=new Date(),y=h.getFullYear(),m=h.getMonth();if(h.getDate()>15){m++;if(m>11){m=0;y++}}let f=[];
+    for(let k=0;f.length<15&&k<40;k++){let fy=y,fm=m-k;while(fm<0){fm+=12;fy--}let mm=String(fm+1).padStart(2,'0'),d15=`${fy}-${mm}-15`,d20=`${fy}-${mm}-20`;
+      if(d15>='2026-12-15')f.push(d15);else if(d20<='2026-10-20')f.push(d20)}
+    let rot=d=>`${Number(d.slice(8))} ${MES[Number(d.slice(5,7))-1]}/${d.slice(2,4)}`,o=[];
+    for(let k=0;k<f.length-1;k++){let a=new Date(f[k+1]+'T12:00');a.setDate(a.getDate()+1);let ini=a.toISOString().slice(0,10);o.push({ini,fim:f[k],rot:`${rot(ini)} a ${rot(f[k])}`})}
+    return o}
   // período fechado = já integrado na folha (ZZA_INTEG = S em algum desconto); abre no período em aberto
   async function iniciar(){
     if(ini)return;ini=true;
