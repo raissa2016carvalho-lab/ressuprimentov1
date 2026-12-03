@@ -101,9 +101,51 @@
           <td style="max-width:220px;font-size:11.5px">${E(MOT[d.motivo]||d.motivo||'')}<div style="color:#475569">${E(d.observacao||'')}</div></td>
           <td>${!FECH&&SOVER()?(r?`<b style="color:${r==='abonar'?'#16a34a':'#ea580c'}">${r==='abonar'?'Abonar':'Descontar'}</b>${x.gerente_obs?`<div style="color:#475569;font-size:11.5px">“${E(x.gerente_obs)}”</div>`:''}<div class="cz">${E(String(x.gerente_por||'').split('@')[0])}</div>`:'<span class="cz">aguardando gerente</span>'):FECH?`<b style="color:${r==='abonar'?'#16a34a':'#ea580c'}">${r==='abonar'?'Abonado':'Descontado'}</b>`:
             `<div class="dg-dec">${bt(k,'abonar',r,'Abonar')}${bt(k,'descontar',r,'Descontar')}</div>
-             <input class="dg-obs" placeholder="${r==='abonar'?'Justificativa (obrigatória)':'Justificativa (opcional)'}" value="${E(x.gerente_obs||'')}" data-obs="${E(d.chave)}" onchange="dgObs('${k}',this.value)">`}</td></tr>`}).join('')+'</tbody></table></div>'
+             <input class="dg-obs" placeholder="${r==='abonar'?'Justificativa (obrigatória)':'Justificativa (opcional)'}" value="${E(x.gerente_obs||'')}" data-obs="${E(d.chave)}" onchange="dgObs('${k}',this.value)">`}${fotoHtml(d,x)}</td></tr>`}).join('')+'</tbody></table></div>'
       :'<div class="dg-vazio">Nenhum desconto com esse filtro.</div>';
   };;
+
+  // ── Foto do EPI (opcional, 1 por desconto): o gerente envia; quem vê o desconto vê a foto ──
+  // Fica na pasta privada "descontos-fotos" do Supabase, em <CC>/<chave>.jpg; a foto é reduzida antes de enviar (~200–300 KB).
+  const BUCKET='descontos-fotos';
+  const fotoPath=d=>`${String(d.cc||'sem-cc').trim()}/${String(d.chave).replace(/[^\w.-]+/g,'_')}.jpg`;
+  function fotoHtml(d,x){
+    let k=E(d.chave),pode=!FECH&&!SOVER();
+    let ver=x.foto_path?`<a href="#" onclick="dgVerFoto('${k}');return false" title="Enviada por ${E(String(x.foto_por||'').split('@')[0])}${x.foto_em?' em '+D(x.foto_em):''}">🖼 Ver foto</a>`:'';
+    let env=pode?`<a href="#" onclick="dgFoto('${k}');return false">${x.foto_path?'trocar foto':'📷 Foto (opcional)'}</a>`:'';
+    return ver||env?`<div style="margin-top:5px;font-size:11.5px">${ver}${ver&&env?' · ':''}${env}</div>`:'';
+  }
+  async function reduzir(f){
+    let url=URL.createObjectURL(f);
+    try{
+      let img=await new Promise((ok,er)=>{let i=new Image();i.onload=()=>ok(i);i.onerror=()=>er(new Error('arquivo não é uma imagem'));i.src=url});
+      let w=img.naturalWidth,h=img.naturalHeight,esc=Math.min(1,1280/Math.max(w,h)),c=document.createElement('canvas');
+      c.width=Math.round(w*esc);c.height=Math.round(h*esc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+      return await new Promise(ok=>c.toBlob(ok,'image/jpeg',0.75));
+    }finally{URL.revokeObjectURL(url)}
+  }
+  window.dgFoto=function(chave){
+    if(SOVER()){alert('Você tem acesso somente de visualização.');return}
+    let d=DG.find(z=>z.chave===chave);if(!d)return;
+    let inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.setAttribute('capture','environment');
+    inp.onchange=async()=>{
+      let f=inp.files&&inp.files[0];if(!f)return;
+      try{
+        let blob=await reduzir(f),path=fotoPath(d);
+        let{error}=await db.storage.from(BUCKET).upload(path,blob,{upsert:true,contentType:'image/jpeg'});
+        if(error)throw error;
+        if(await salvar(chave,{foto_path:path,foto_por:userEmail||null,foto_em:new Date().toISOString()}))dgDesenhar();
+      }catch(e){alert('Não consegui enviar a foto: '+(e.message||e))}
+    };
+    inp.click();
+  };
+  window.dgVerFoto=async function(chave){
+    let x=DGD[chave]||{};if(!x.foto_path)return;
+    let w=window.open('','_blank');
+    let{data,error}=await db.storage.from(BUCKET).createSignedUrl(x.foto_path,600);
+    if(error||!data){if(w)w.close();alert('Não consegui abrir a foto: '+((error&&error.message)||''));return}
+    if(w)w.location=data.signedUrl;else location.href=data.signedUrl;
+  };
   async function salvar(chave,campos){
     if(SOVER()){alert('Você tem acesso somente de visualização.');return false}
     let reg=Object.assign({chave},campos);
