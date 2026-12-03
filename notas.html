@@ -83,6 +83,8 @@ body.bq-trancado>*:not(#tela-login){display:none!important}
 .lg-inp{width:100%;border:1px solid #e2e8f0;border-radius:9px;padding:10px 12px;font-size:14px;margin-bottom:14px;font-family:inherit;outline:none}
 .lg-inp:focus{border-color:#1e40af}
 @media(max-width:600px){.topo,.filtros-wrap,.resumo,.tabela-wrap,.paginador{padding-left:16px;padding-right:16px}.topo-right{margin-left:0;width:100%}.f-group{width:100%}.f-group select{width:100%}}
+th.ordenavel{cursor:pointer;user-select:none;white-space:nowrap}th.ordenavel:hover{color:#1e40af}
+th .seta{font-size:10px;color:#cbd5e1;margin-left:4px}th.ord-on .seta{color:#1e40af}
 </style>
 <body class="bq-trancado">
 
@@ -372,7 +374,66 @@ function resumoForn(){
     '<div class="resumo-card alerta"><div class="val">'+(tot-com).toLocaleString('pt-BR')+'</div><div class="lab">Sem setor</div><div class="sub">o setor do fornecedor vale para todas as notas dele que não tiverem setor próprio</div></div>';
 }
 
-function paginar(l){let pags=Math.max(1,Math.ceil(l.length/POR_PAG));if(pag>=pags)pag=pags-1;
+// ── Ordenar pelos cabeçalhos: 1º clique crescente, 2º decrescente, 3º volta à ordem original ──
+// Ordena a lista inteira (todas as páginas), não só a página que está na tela.
+let ORD={k:'',c:-1,d:1};
+const _tx=h=>String(h==null?'':h).replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
+const _fl=n=>(fluxo&&fluxo[n.id])||{};
+const _nnum=n=>{let v=Number(String(n.numero||'').replace(/\D/g,''));return isNaN(v)?n.numero:v};
+function tblKey(){return MODO_RECEB?'receb-'+abaReceb:aba}
+function chavesDe(k){
+  let rec=[n=>n.filial,n=>n.emissao,_nnum,n=>n.fornecedor_nome||n.fornecedor_fantasia,n=>setorDa(n).setor,n=>_fl(n).pedido||n.pedido_cliente||'',n=>_fl(n).obs_compras||'',n=>Number(n.valor_total)||0,null];
+  return {
+    notas:[null,n=>n.filial,n=>n.emissao,_nnum,n=>setorDa(n).setor,n=>n.fornecedor_nome||n.fornecedor_fantasia,n=>Number(n.valor_total)||0,n=>entregaDe(n),
+      n=>{let f=_fl(n);return f.entrega_real||(f.recebido_em?String(f.recebido_em).slice(0,10):'')},n=>_fl(n).pedido||'',
+      n=>{let m=typeof medicaoDa==='function'?medicaoDa(n):null;return m?m.medicao:''},n=>_fl(n).obs_compras||'',n=>_tx(statusUnico(n))],
+    sla:[n=>n.filial,_nnum,n=>n.fornecedor_nome||n.fornecedor_fantasia,n=>Number(n.valor_total)||0,n=>slaDa(n).emi,n=>slaDa(n).pre,
+      n=>{let x=slaDa(n);return x.dig||x.lanc},n=>{let x=slaDa(n);return x.almox!=null?x.almox:(x.lanc?null:x.aberto)},
+      n=>{let x=slaDa(n);return x.fiscal!=null?x.fiscal:x.aguardaFiscal},n=>{let x=slaDa(n);return x.total!=null?x.total:x.aberto},
+      n=>{let x=slaDa(n);return x.dig?'Lançada':x.pre?'Pré-nota':_tx(statusUnico(n))}],
+    forn:[f=>f.nome,f=>f.notas,f=>f.valor,f=>f.ultima,f=>(setForn[f.cnpj]||{}).setor||''],
+    'receb-chegar':[n=>entregaDe(n)].concat(rec),
+    'receb-recebidas':[n=>_fl(n).recebido_em].concat(rec),
+    'receb-recusadas':[n=>_fl(n).recusado_em].concat(rec)
+  }[k];
+}
+function _cmp(a,b){
+  if(a instanceof Date)a=a.getTime();if(b instanceof Date)b=b.getTime();
+  let va=a==null||a==='',vb=b==null||b==='';if(va||vb)return va&&vb?0:va?1:-1;   // vazio sempre no fim
+  if(typeof a==='number'&&typeof b==='number')return a-b;
+  return String(a).localeCompare(String(b),'pt-BR',{numeric:true,sensitivity:'base'});
+}
+function ordenar(l){
+  let k=tblKey();if(ORD.k!==k)return l;let fs=chavesDe(k),fn=fs&&fs[ORD.c];if(!fn)return l;
+  return l.map((x,i)=>({x,i,v:fn(x)})).sort((p,q)=>{let c=_cmp(p.v,q.v);if(p.v==null||p.v===''||q.v==null||q.v==='')return c||p.i-q.i;return c*ORD.d||p.i-q.i}).map(o=>o.x);
+}
+document.addEventListener('click',e=>{
+  let th=e.target.closest('#tabela th');if(!th||e.target.closest('input,select,button,a'))return;
+  let i=[...th.parentNode.children].indexOf(th),k=tblKey(),fs=chavesDe(k);if(!fs||!fs[i])return;
+  if(ORD.k===k&&ORD.c===i){if(ORD.d===1)ORD.d=-1;else ORD={k:'',c:-1,d:1}}else ORD={k,c:i,d:1};
+  pag=0;render();
+});
+// marca os cabeçalhos que ordenam e mostra a seta
+function marcarCabecalhos(){
+  let t=document.querySelector('#tabela table');if(!t)return;let k=tblKey(),fs=chavesDe(k)||[];
+  t.querySelectorAll('thead th').forEach((th,i)=>{if(!fs[i]||th.dataset.ord)return;th.dataset.ord=1;th.classList.add('ordenavel');
+    let on=ORD.k===k&&ORD.c===i;th.classList.toggle('ord-on',on);th.title=(th.title?th.title+' · ':'')+'Clique para ordenar';
+    th.insertAdjacentHTML('beforeend','<span class="seta">'+(on?(ORD.d===1?'▲':'▼'):'⇅')+'</span>')});
+}
+new MutationObserver(marcarCabecalhos).observe(document.getElementById('tabela'),{childList:true});
+// janela de itens da nota: ordena as linhas que estão na tela
+document.addEventListener('click',e=>{
+  let th=e.target.closest('#pop-corpo th');if(!th)return;
+  let tb=th.closest('table').tBodies[0];if(!tb)return;let i=[...th.parentNode.children].indexOf(th),d=th.dataset.d==='1'?-1:1;
+  th.parentNode.querySelectorAll('th').forEach(x=>{x.dataset.d='';let s=x.querySelector('.seta');if(s)s.textContent='⇅';x.classList.remove('ord-on')});
+  th.dataset.d=d===1?'1':'-1';th.classList.add('ord-on');let s=th.querySelector('.seta');if(s)s.textContent=d===1?'▲':'▼';
+  let val=td=>{let t=_tx(td?td.innerHTML:''),n=t.replace(/R\$|\s/g,'');if(/^-?[\d.]+(,\d+)?$/.test(n))return Number(n.replace(/\./g,'').replace(',','.'));
+    let m=t.match(/^(\d{2})\/(\d{2})\/(\d{4})/);return m?m[3]+m[2]+m[1]:t};
+  [...tb.rows].map(r=>({r,v:val(r.cells[i])})).sort((a,b)=>_cmp(a.v,b.v)*d).forEach(o=>tb.appendChild(o.r));
+});
+new MutationObserver(()=>{let t=document.querySelector('#pop-corpo table');if(!t)return;t.querySelectorAll('thead th').forEach(th=>{if(th.dataset.ord)return;th.dataset.ord=1;th.classList.add('ordenavel');th.insertAdjacentHTML('beforeend','<span class="seta">⇅</span>')})}).observe(document.getElementById('pop-corpo'),{childList:true});
+
+function paginar(l){l=ordenar(l);let pags=Math.max(1,Math.ceil(l.length/POR_PAG));if(pag>=pags)pag=pags-1;
   $('paginador').innerHTML=pags>1?'<button onclick="pag--;render();scrollTo(0,0)" '+(pag?'':'disabled')+'>← Anterior</button> Página '+(pag+1)+' de '+pags+' ('+l.length.toLocaleString('pt-BR')+') <button onclick="pag++;render();scrollTo(0,0)" '+(pag<pags-1?'':'disabled')+'>Próxima →</button>':l.length+' registros';
   return l.slice(pag*POR_PAG,(pag+1)*POR_PAG)}
 
