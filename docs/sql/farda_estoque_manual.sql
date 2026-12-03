@@ -5,6 +5,12 @@
 -- 1ª carga: inventário da Matriz (filial 01), 15 itens ENEL, contado em 18/11/2026.
 -- Em 19/11/2026 passou a valer para TODOS os armazéns da Matriz (armazem = '*'): o SB2 da Matriz
 -- desses itens (inclusive armazéns 0011 e 10) é ignorado e vale só a contagem. Itens não contados seguem pelo SB2.
+-- 2ª carga (02/12/2026): inventário da Matriz, armazém 01, 44 itens de fardamento (obs 'inventário Matriz arm 01 (02/12/2026)').
+--   No mesmo dia passou a valer para TODOS os armazéns da Matriz (armazem = '*', obs 'inventário Matriz (todos os armazéns) 02/12/2026'):
+--   o SB2 dos armazéns 10 e 11 desses itens (1.661 peças) deixa de contar. A carga de 18/11 não foi tocada.
+--   Voltar a valer só o armazém 01: update farda_estoque_manual set armazem='01', obs='inventário Matriz arm 01 (02/12/2026)'
+--     where filial='01' and armazem='*' and obs='inventário Matriz (todos os armazéns) 02/12/2026';
+--   Desfazer a carga toda: delete from farda_estoque_manual where filial='01' and obs='inventário Matriz (todos os armazéns) 02/12/2026';
 --
 -- Lançar / corrigir uma contagem:
 --   insert into farda_estoque_manual (filial, codigo, armazem, qtd, contado_em, obs)
