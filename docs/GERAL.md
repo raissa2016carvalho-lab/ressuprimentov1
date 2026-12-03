@@ -30,6 +30,7 @@ meu computador (`C:\painel-protheus`) usando a chave `service_role`.
 | `notas.html` / `recebimento.html` | Notas Fiscais do NFe Master (setor, entrega prevista, cruzamento SD1 pela `mv_nfe_sd1`) e Recebimento do almoxarifado | Sim (publicado; `mv_nfe_sd1` desde 04/11) |
 | `notas.html?aba=sla` | SLA de lançamento (emissão → pré-nota → lançamento) | Sim (publicado) |
 | `separacao.html` | Separação de mobilização: equipe confere Tem/Não tem, qtd e patrimônios; grava em `mobilizacao_estoque` (coluna Estoque do card) | Sim — **no Preview, esperando "pode"** |
+| `plano.html` | Plano de implementação — Gerir ativos próprios e consignados (03/12/2026): ações por OM, status, prazo calculado com a data de hoje, responsáveis. Dados embutidos da planilha do plano (para atualizar, mandar a planilha nova) | Sim (acesso do painel `index`) |
 | `los.html` | Menu de sistemas (portal) — inclui link externo "Consulta de bens" (não é nosso, não mexer) | Não |
 
 Visual padrão (29/10): `padrao.css` + logo `logo-bq.png` / `logo-bq-branco.png` em todas as telas.
