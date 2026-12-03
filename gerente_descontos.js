@@ -112,8 +112,9 @@
   function fotoHtml(d,x){
     let k=E(d.chave),pode=!FECH&&!SOVER();
     let ver=x.foto_path?`<a href="#" onclick="dgVerFoto('${k}');return false" title="Enviada por ${E(String(x.foto_por||'').split('@')[0])}${x.foto_em?' em '+D(x.foto_em):''}">🖼 Ver foto</a>`:'';
-    let env=pode?`<a href="#" onclick="dgFoto('${k}');return false">${x.foto_path?'trocar foto':'📷 Foto (opcional)'}</a>`:'';
-    return ver||env?`<div style="margin-top:5px;font-size:11.5px">${ver}${ver&&env?' · ':''}${env}</div>`:'';
+    let env=pode?`<a href="#" onclick="dgFoto('${k}');return false">${x.foto_path?'trocar':'📷 Foto (opcional)'}</a>`:'';
+    let lix=pode&&x.foto_path?`<a href="#" onclick="dgApagarFoto('${k}');return false" title="Apagar a foto" style="text-decoration:none">🗑️</a>`:'';
+    return ver||env?`<div style="margin-top:5px;font-size:11.5px">${[ver,env,lix].filter(Boolean).join(' · ')}</div>`:'';
   }
   async function reduzir(f){
     let url=URL.createObjectURL(f);
@@ -138,6 +139,13 @@
       }catch(e){alert('Não consegui enviar a foto: '+(e.message||e))}
     };
     inp.click();
+  };
+  window.dgApagarFoto=async function(chave){
+    if(SOVER()){alert('Você tem acesso somente de visualização.');return}
+    let x=DGD[chave]||{};if(!x.foto_path||!confirm('Apagar a foto deste desconto?'))return;
+    let{error}=await db.storage.from(BUCKET).remove([x.foto_path]);
+    if(error){alert('Não consegui apagar a foto: '+error.message);return}
+    if(await salvar(chave,{foto_path:null,foto_por:null,foto_em:null}))dgDesenhar();
   };
   window.dgVerFoto=async function(chave){
     let x=DGD[chave]||{};if(!x.foto_path)return;
