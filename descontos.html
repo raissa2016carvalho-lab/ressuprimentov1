@@ -90,6 +90,7 @@ tr.abonar td{background:#f0fdf4}tr.descontar td{background:#fff7ed}
     <button class="btn so-admin" onclick="abrirEmail()" title="Texto pronto para mandar aos gerentes: linhas de desconto e quanto já foi tratado, por gerente">📧 E-mail de acompanhamento</button>
     <button class="btn so-admin" onclick="exportar()" title="Arquivo para importar no Protheus: um CSV por centro de custo (com um CC escolhido no filtro, baixa só o dele)">⬇ Arquivo para o Protheus</button>
   </div>
+  <div id="uso" class="so-admin" style="display:none"></div>
   <div id="aviso"></div>
   <div class="kpis" id="kpis"></div>
   <div id="analise" style="display:none"></div>
@@ -243,7 +244,7 @@ function desenharLista(L){
       <td style="white-space:nowrap">${p!=null?Math.round(p*100)+'%':'–'}${p!=null?`<span class="barra"><i style="width:${Math.round(p*100)}%"></i></span>`:''}</td>
       <td class="n">${fmtR(d.valor)}</td><td class="n" style="font-weight:700">${fmtR(d.valor_desconto)}</td>
       <td style="max-width:220px;font-size:11.5px">${esc(d.observacao||'')}${d.motivo?`<div class="cz">${esc(MOTIVO[d.motivo]||'motivo '+d.motivo)}</div>`:''}</td>
-      <td style="font-size:11.5px;max-width:170px">${dc.gerente_decisao?`<b style="color:${dc.gerente_decisao==='abonar'?'#16a34a':'#ea580c'}">${dc.gerente_decisao==='abonar'?'Abonar':'Descontar'}</b><div class="cz">${esc(String(dc.gerente_por||'').split('@')[0])} · ${fmtD(dc.gerente_em)}</div>${dc.gerente_obs?`<div style="color:#475569">“${esc(dc.gerente_obs)}”</div>`:''}`:'<span class="cz">aguardando</span>'}</td>
+      <td style="font-size:11.5px;max-width:170px">${dc.foto_path?`<div><a href="#" onclick="verFoto('${esc(d.chave)}');return false" title="Foto enviada por ${esc(String(dc.foto_por||'').split('@')[0])}${dc.foto_em?' em '+fmtD(dc.foto_em):''}">🖼 Ver foto</a></div>`:''}${dc.gerente_decisao?`<b style="color:${dc.gerente_decisao==='abonar'?'#16a34a':'#ea580c'}">${dc.gerente_decisao==='abonar'?'Abonar':'Descontar'}</b><div class="cz">${esc(String(dc.gerente_por||'').split('@')[0])} · ${fmtD(dc.gerente_em)}</div>${dc.gerente_obs?`<div style="color:#475569">“${esc(dc.gerente_obs)}”</div>`:''}`:'<span class="cz">aguardando</span>'}</td>
       <td>${FECHADO?`<span class="dec"><button class="${de==='abonar'?'on-ab':'on-de'}" disabled title="Período fechado: ${d.integrado==='S'?'descontado e integrado na folha (S)':'abonado (N)'}">${de==='abonar'?'Abonado':'Descontado'}</button></span>`:
         `<div class="dec"><button class="${de==='abonar'?'on-ab':''}" onclick="decidir('${esc(d.chave)}','abonar')">Abonar</button><button class="${de==='descontar'?'on-de':''}" onclick="decidir('${esc(d.chave)}','descontar')">Descontar</button></div>`}
         ${!FECHADO&&!dc.decisao&&dc.gerente_decisao?'<div class="cz">pela resposta do gerente</div>':''}
@@ -715,6 +716,31 @@ async function copiarEmail(){
   catch(e){let r=document.createRange();r.selectNodeContents($('em-corpo'));let s=getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('copy');s.removeAllRanges();alert('E-mail copiado.')}
 }
 
+
+// ── Foto do EPI enviada pelo gerente (pasta privada "descontos-fotos"): abre com link temporário de 10 min ──
+async function verFoto(chave){
+  let x=DEC[chave]||AB_DEC[chave]||{};if(!x.foto_path)return;
+  let w=window.open('','_blank');
+  let{data,error}=await db.storage.from('descontos-fotos').createSignedUrl(x.foto_path,600);
+  if(error||!data){if(w)w.close();return alert('Não consegui abrir a foto: '+((error&&error.message)||''))}
+  if(w)w.location=data.signedUrl;else location.href=data.signedUrl;
+}
+// ── Card de espaço (só administrador): fotos no Storage (plano Pro: 100 GB) e banco (8 GB); alerta a partir de 80% ──
+const LIM_STORAGE=100*1024**3,LIM_BANCO=8*1024**3;
+async function carregarUso(){
+  let el=$('uso');if(!el||!isAdmin)return;
+  let{data,error}=await db.rpc('storage_uso');if(error||!data){el.style.display='none';return}
+  let tam=b=>b>=1024**3?(b/1024**3).toLocaleString('pt-BR',{maximumFractionDigits:2})+' GB':(b/1024**2).toLocaleString('pt-BR',{maximumFractionDigits:1})+' MB';
+  let pS=data.storage_bytes/LIM_STORAGE,pB=data.banco_bytes/LIM_BANCO,alerta=pS>=.8||pB>=.8;
+  let barra=(p,c)=>`<span style="display:inline-block;width:90px;height:7px;background:#e2e8f0;border-radius:99px;overflow:hidden;vertical-align:middle;margin:0 6px"><i style="display:block;height:100%;width:${Math.min(100,p*100)}%;background:${c}"></i></span>`;
+  let cor=p=>p>=.9?'#dc2626':p>=.8?'#ea580c':'#16a34a';
+  el.style.display='';
+  el.innerHTML=`<div class="aviso" style="background:${alerta?'#fff7ed':'#f8fafc'};color:${alerta?'#9a3412':'#475569'};display:flex;gap:18px;flex-wrap:wrap;align-items:center;border:1px solid ${alerta?'#fdba74':'#e2e8f0'}">
+    <span>📷 <b>Fotos dos descontos:</b> ${Number(data.fotos).toLocaleString('pt-BR')} foto(s) · ${tam(data.fotos_bytes)}</span>
+    <span><b>Espaço de arquivos:</b>${barra(pS,cor(pS))}${tam(data.storage_bytes)} de 100 GB (${Math.round(pS*100)}%)</span>
+    <span><b>Banco:</b>${barra(pB,cor(pB))}${tam(data.banco_bytes)} de 8 GB (${Math.round(pB*100)}%)</span>
+    ${alerta?'<b>⚠ Espaço passando de 80%: hora de baixar e apagar fotos antigas ou aumentar o plano.</b>':''}</div>`;
+}
 // ── Login: mesmo usuário do Painel principal. Administrador vê tudo; gerente vê só os CCs dele ──
 async function liberar(email){
   userEmail=email||'';$('user-email').textContent=userEmail;
@@ -729,6 +755,7 @@ async function liberar(email){
     if(!MEUS_CC.length)MEUS_CC=['__nenhum__'];
   }
   document.querySelectorAll('.so-admin').forEach(b=>b.style.display=isAdmin?'':'none');if(!isAdmin)$('btns-massa').remove();
+  carregarUso();
   try{ULT_LOTE=JSON.parse(sessionStorage.getItem('desc_ult_lote')||'null')}catch(e){}mostrarDesfazer();
   document.body.classList.remove('bq-trancado');$('tela-login').style.display='none';
   try{let{data}=await db.from('descontos_epi').select('datinc').eq('integrado','S').order('datinc',{ascending:false}).limit(1);ULT_FECHADO=data&&data[0]?data[0].datinc:null}catch(e){}
