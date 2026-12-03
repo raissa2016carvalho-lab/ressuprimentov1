@@ -239,7 +239,7 @@ function desenharLista(L){
       <td class="n">${d.vida_util!=null?Number(d.vida_util).toLocaleString('pt-BR')+' d':'–'}<div class="cz">${falta!=null?'faltava '+falta+' d ('+Math.round(p*100)+'%)':''}</div></td>
       <td class="n">${fmtR(d.valor)}</td><td class="n" style="font-weight:700">${fmtR(d.valor_desconto)}</td>
       <td style="max-width:190px;font-size:11.5px">${esc(d.observacao||'')}${d.motivo?`<div class="cz">${esc(MOTIVO[d.motivo]||'motivo '+d.motivo)}</div>`:''}</td>
-      <td style="font-size:11.5px;max-width:170px">${dc.foto_path?`<div><a href="#" onclick="verFoto('${esc(d.chave)}');return false" title="Foto enviada por ${esc(String(dc.foto_por||'').split('@')[0])}${dc.foto_em?' em '+fmtD(dc.foto_em):''}">🖼 Ver foto</a></div>`:''}${dc.gerente_decisao?`<b style="color:${dc.gerente_decisao==='abonar'?'#16a34a':'#ea580c'}">${dc.gerente_decisao==='abonar'?'Abonar':'Descontar'}</b><div class="cz">${esc(String(dc.gerente_por||'').split('@')[0])} · ${fmtD(dc.gerente_em)}</div>${dc.gerente_obs?`<div style="color:#475569">“${esc(dc.gerente_obs)}”</div>`:''}`:'<span class="cz">aguardando</span>'}</td>
+      <td style="font-size:11.5px;max-width:170px">${dc.foto_path?`<div><a href="#" onclick="verFoto('${esc(d.chave)}');return false" title="Foto enviada por ${esc(String(dc.foto_por||'').split('@')[0])}${dc.foto_em?' em '+fmtD(dc.foto_em):''}">🖼 Ver foto</a> · <a href="#" onclick="apagarFoto('${esc(d.chave)}');return false" title="Apagar a foto" style="text-decoration:none">🗑️</a></div>`:''}${dc.gerente_decisao?`<b style="color:${dc.gerente_decisao==='abonar'?'#16a34a':'#ea580c'}">${dc.gerente_decisao==='abonar'?'Abonar':'Descontar'}</b><div class="cz">${esc(String(dc.gerente_por||'').split('@')[0])} · ${fmtD(dc.gerente_em)}</div>${dc.gerente_obs?`<div style="color:#475569">“${esc(dc.gerente_obs)}”</div>`:''}`:'<span class="cz">aguardando</span>'}</td>
       <td>${FECHADO?`<span class="dec"><button class="${de==='abonar'?'on-ab':'on-de'}" disabled title="Período fechado: ${d.integrado==='S'?'descontado e integrado na folha (S)':'abonado (N)'}">${de==='abonar'?'Abonado':'Descontado'}</button></span>`:
         `<div class="dec"><button class="${de==='abonar'?'on-ab':''}" onclick="decidir('${esc(d.chave)}','abonar')">Abonar</button><button class="${de==='descontar'?'on-de':''}" onclick="decidir('${esc(d.chave)}','descontar')">Descontar</button></div>`}
         ${!FECHADO&&!dc.decisao&&dc.gerente_decisao?'<div class="cz">pela resposta do gerente</div>':''}
@@ -719,6 +719,14 @@ async function verFoto(chave){
   let{data,error}=await db.storage.from('descontos-fotos').createSignedUrl(x.foto_path,600);
   if(error||!data){if(w)w.close();return alert('Não consegui abrir a foto: '+((error&&error.message)||''))}
   if(w)w.location=data.signedUrl;else location.href=data.signedUrl;
+}
+async function apagarFoto(chave){
+  let x=DEC[chave]||{};if(!x.foto_path||!confirm('Apagar a foto deste desconto?'))return;
+  let{error}=await db.storage.from('descontos-fotos').remove([x.foto_path]);
+  if(error)return alert('Não consegui apagar a foto: '+error.message);
+  let r=await db.from('descontos_decisao').update({foto_path:null,foto_por:null,foto_em:null}).eq('chave',chave);
+  if(r.error)return alert('A foto saiu, mas não consegui limpar o registro: '+r.error.message);
+  DEC[chave]=Object.assign({},x,{foto_path:null,foto_por:null,foto_em:null});desenhar();carregarUso();
 }
 // ── Card de espaço (só administrador): fotos no Storage (plano Pro: 100 GB) e banco (8 GB); alerta a partir de 80% ──
 const LIM_STORAGE=100*1024**3,LIM_BANCO=8*1024**3;
