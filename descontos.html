@@ -157,6 +157,9 @@ function periodos(){
   }
   return out;
 }
+// lançamento sem SA (ex.: ".") ou sem matrícula (ex.: "0") não é de nenhum funcionário: fica fora do painel
+// (a base do Protheus e a tabela descontos_epi continuam intactas; caso de 24/11/2026, filial 01)
+const descValido=d=>String(d.sa||'').replace(/[\s.\-]/g,'')!==''&&String(d.matricula||'').trim().replace(/^0+/,'')!=='';
 async function todas(q){let out=[];for(let o=0;;o+=1000){let{data,error}=await q().range(o,o+999);if(error)throw error;out=out.concat(data||[]);if(!data||data.length<1000)break}return out}
 
 async function carregar(){
@@ -166,6 +169,7 @@ async function carregar(){
   if($('btns-massa'))$('btns-massa').style.display=FECHADO?'none':'flex';
   try{
     DADOS=await todas(()=>{let q=db.from('descontos_epi').select('*').gte('datinc',ini).lte('datinc',fim).order('datinc').order('nome');if(MEUS_CC)q=q.in('cc',MEUS_CC);return q});
+    DADOS=DADOS.filter(descValido);
     DEC={};let ch=DADOS.map(d=>d.chave);
     for(let i=0;i<ch.length;i+=200){let{data}=await db.from('descontos_decisao').select('*').in('chave',ch.slice(i,i+200));(data||[]).forEach(x=>DEC[x.chave]=x)}
   }catch(e){$('tb').innerHTML='<tr><td colspan="16" class="vazio">Não consegui carregar: '+esc(e.message||e)+'</td></tr>';return}
@@ -289,7 +293,7 @@ async function carregarAbonos(){
     else{
       let rs=sel.map(v=>v.split('|')),ini=rs.map(r=>r[0]).sort()[0],fim=rs.map(r=>r[1]).sort().pop();
       L=await todas(()=>{let q=db.from('descontos_epi').select('*').gte('datinc',ini).lte('datinc',fim).order('chave');if(MEUS_CC)q=q.in('cc',MEUS_CC);return q});
-      L=L.filter(d=>rs.some(([a,b])=>d.datinc>=a&&d.datinc<=b));
+      L=L.filter(d=>descValido(d)&&rs.some(([a,b])=>d.datinc>=a&&d.datinc<=b));
       let decs=await todas(()=>db.from('descontos_decisao').select('*').order('chave'));AB_DEC={};decs.forEach(x=>AB_DEC[x.chave]=x);
     }
   }catch(e){if(seq===AB_SEQ)el.innerHTML=abTopo([])+'<div class="aviso">Não consegui carregar: '+esc(e.message||e)+'</div>';return}
@@ -450,14 +454,14 @@ async function desenharEvolucao(){
   let pers=periodos().slice(0,8).reverse(),f=$('f-fil').value,c=$('f-cc').value,chave=[f,c,pers[0].ini].join('|');
   if(EVOL_CHAVE!==chave){
     EVOL_CHAVE=chave;EVOL=null;
-    try{EVOL=await todas(()=>{let q=db.from('descontos_epi').select('chave,cc,datinc,valor_desconto,integrado').gte('datinc',pers[0].ini).lte('datinc',pers[pers.length-1].fim).order('chave');
+    try{EVOL=await todas(()=>{let q=db.from('descontos_epi').select('chave,cc,sa,matricula,datinc,valor_desconto,integrado').gte('datinc',pers[0].ini).lte('datinc',pers[pers.length-1].fim).order('chave');
       if(MEUS_CC)q=q.in('cc',MEUS_CC);if(f)q=q.eq('filial',f);if(c)q=q.eq('cc',c);return q})}catch(e){EVOL=[]}
     if(EVOL_CHAVE!==chave)return;
   }
   if(!EVOL||!$('g-evol'))return;
   let de=[],ab=[],pe=[];
   let g=$('f-ger').value;
-  pers.forEach(p=>{let a=EVOL.filter(d=>d.datinc>=p.ini&&d.datinc<=p.fim&&doGerente(d,g)),fech=ULT_FECHADO&&p.fim<=ULT_FECHADO;
+  pers.forEach(p=>{let a=EVOL.filter(d=>d.datinc>=p.ini&&d.datinc<=p.fim&&descValido(d)&&doGerente(d,g)),fech=ULT_FECHADO&&p.fim<=ULT_FECHADO;
     let k=d=>fech?(d.integrado==='S'?'descontar':'abonar'):((DEC[d.chave]||{}).decisao||(DEC[d.chave]||{}).gerente_decisao||'');
     let s=t=>a.filter(d=>k(d)===t).reduce((x,d)=>x+vDes(d),0);de.push(s('descontar'));ab.push(s('abonar'));pe.push(s(''))});
   barras('g-evol',pers.map(p=>p.rot.split(' a ')[1].replace(/^\d+ /,'')+(ULT_FECHADO&&p.fim<=ULT_FECHADO?'':' *')),[{label:'Descontado',data:de,cor:C_DE},{label:'Abonado',data:ab,cor:C_AB},{label:'Sem decisão',data:pe,cor:C_PE}],
