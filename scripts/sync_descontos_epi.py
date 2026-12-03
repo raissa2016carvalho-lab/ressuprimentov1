@@ -9,7 +9,6 @@ Salvar em: C:\\painel-protheus\\sync_descontos_epi.py
 1ª vez (carga completa):  py sync_descontos_epi.py --desde 20251221
 Depois (dia a dia):       py sync_descontos_epi.py          → refaz desde o dia 21 de dois meses atrás
 Correção 13/11/2026 (linhas repetidas da mesma SA): rodar 1 vez  py sync_descontos_epi.py --desde 20251221
-03/12/2026: lançamentos da ZZA sem SA (ex.: ".") ou sem matrícula (ex.: "0") são ignorados e listados no final do sync.
 """
 TABELA_ZZA = "LWHZZA010"
 TABELA_SCP = "LWHSCP001"
@@ -162,16 +161,9 @@ OUTER APPLY (SELECT TOP 1 R.NOME, R.CCUSTO, R.DESC_CC, R.DESFUNCAO
         except Exception:
             return None
 
-    regs, vistos, repetidos, sem_dono = [], set(), 0, []
+    regs, vistos, repetidos = [], set(), 0
     for _, r in df.iterrows():
         datinc = data_iso(r["datinc"])
-        # lançamento sem SA (ex.: ".") ou sem matrícula (ex.: "0") não é de nenhum funcionário: não entra no painel
-        # (caso de 24/11/2026: 3 linhas na ZZA com ZZA_TRANS "." e ZZA_MATR "0" — avisar quem lança para corrigir no Protheus)
-        sa_ok = txt(r["sa"]).strip(" .-") != ""
-        mat_ok = txt(r["matricula"]).strip().lstrip("0") != ""
-        if not sa_ok or not mat_ok:
-            sem_dono.append(f"{txt(r['filial'])} | SA '{txt(r['sa'])}' | matrícula '{txt(r['matricula'])}' | {txt(r['produto'])} | {datinc} | R$ {num(r['valdes'])}")
-            continue
         # chave = filial|SA|produto|matrícula|data + item da SA (ou nº da linha, se a SA não tiver item para ela)
         chave = "|".join([txt(r["filial"]), txt(r["sa"]), txt(r["produto"]), txt(r["matricula"]), txt(r["datinc"]),
                           txt(r["item"]) or f"L{int(float(txt(r['seq']) or 1))}"])
@@ -195,10 +187,6 @@ OUTER APPLY (SELECT TOP 1 R.NOME, R.CCUSTO, R.DESC_CC, R.DESFUNCAO
         })
     if repetidos:
         print(f"  ({repetidos} linhas repetidas ignoradas)")
-    if sem_dono:
-        print(f"  ⚠️  {len(sem_dono)} lançamento(s) da ZZA sem SA ou sem matrícula foram IGNORADOS (corrigir no Protheus):")
-        for l in sem_dono:
-            print("     - " + l)
 
     # refaz o período: apaga os descontos desde a data e grava de novo (as decisões ficam guardadas em outra tabela)
     print("  🗑️  Limpando o período no Supabase...")
