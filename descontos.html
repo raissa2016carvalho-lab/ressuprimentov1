@@ -693,25 +693,25 @@ function abrirEmail(){
       g.ccs.add(d.cc||'sem CC');g.n++;g.vtot+=Number(d.valor_desconto)||0;
       let r=(DEC[d.chave]||{}).gerente_decisao,f=decDe(d);
       if(r){g.resp++;r==='abonar'?g.ab++:g.de++}else if(f){g.resp++;f==='abonar'?g.ab++:g.de++}else{g.pend++;g.vpend+=Number(d.valor_desconto)||0}})});
-  let L=Object.entries(G).sort((a,b)=>(b[1].pend-a[1].pend)||(b[1].n-a[1].n));
+  let L=Object.entries(G).sort((a,b)=>(b[1].pend/b[1].n-a[1].pend/a[1].n)||(b[1].n-a[1].n));   // quem tem mais % sem tratar primeiro
   // total = cada desconto uma vez só (CC com dois gerentes aparece nas duas linhas, mas não soma em dobro)
   let T={n:0,resp:0,ab:0,de:0,pend:0,vpend:0,vtot:0};
   DADOS.forEach(d=>{let v=Number(d.valor_desconto)||0,r=(DEC[d.chave]||{}).gerente_decisao||decDe(d);T.n++;T.vtot+=v;
     if(r){T.resp++;r==='abonar'?T.ab++:T.de++}else{T.pend++;T.vpend+=v}});
-  let pct=g=>g.n?Math.round(g.resp/g.n*100)+'%':'–';
+  let pct=g=>g.n?Math.round(g.resp/g.n*100)+'%':'–',pctN=g=>g.n?(100-Math.round(g.resp/g.n*100))+'%':'–';
   let th='style="background:#1f3a68;color:#fff;padding:6px 10px;border:1px solid #cbd5e1;text-align:left;font-size:12px"',td='style="padding:5px 10px;border:1px solid #cbd5e1;font-size:12px"',tdn='style="padding:5px 10px;border:1px solid #cbd5e1;font-size:12px;text-align:right"';let tdp='style="padding:5px 10px;border:1px solid #cbd5e1;font-size:12px;text-align:right;color:#c2410c;font-weight:bold"';
   let html=`<p style="margin:0 0 10px">Olá, gerentes!</p><p style="margin:0 0 10px">Segue a situação dos <b>descontos de EPI</b> do período da folha <b>${esc(rot)}</b>, atualizada em ${hoje}.</p>
 <p style="margin:0 0 10px">Por favor, entrem na tela do gerente (aba <b>Descontos de EPI</b>) e respondam <b>Abonar</b> ou <b>Descontar</b> nas linhas pendentes. O que ficar sem resposta até o fechamento da folha (dia 20) será <b>descontado</b>.</p>
-<table style="border-collapse:collapse;font-family:Arial,sans-serif"><tr><th ${th}>Gerente</th><th ${th}>CCs</th><th ${th}>Linhas geradas</th><th ${th}>Tratadas</th><th ${th}>Abonar</th><th ${th}>Descontar</th><th ${th}>Pendentes</th><th ${th}>% tratado</th><th ${th}>Valor pendente</th></tr>
-${L.map(([e,g])=>`<tr><td ${td}>${esc(e==='(sem gerente)'?e:_nomeGer(e))}</td><td ${tdn}>${g.ccs.size}</td><td ${tdn}>${g.n}</td><td ${tdn}>${g.resp}</td><td ${tdn}>${g.ab}</td><td ${tdn}>${g.de}</td><td ${g.pend?tdp:tdn}>${g.pend}</td><td ${tdn}>${pct(g)}</td><td ${tdn}>${fmtR(g.vpend)}</td></tr>`).join('')}
-<tr><td ${td}><b>Total</b></td><td ${tdn}></td><td ${tdn}><b>${T.n}</b></td><td ${tdn}><b>${T.resp}</b></td><td ${tdn}><b>${T.ab}</b></td><td ${tdn}><b>${T.de}</b></td><td ${tdn}><b>${T.pend}</b></td><td ${tdn}><b>${pct(T)}</b></td><td ${tdn}><b>${fmtR(T.vpend)}</b></td></tr></table>
-<p style="margin:6px 0 10px;font-size:11px;color:#64748b">Tratada = já tem resposta do gerente ou decisão do almoxarifado. Centro de custo com dois gerentes aparece na linha dos dois; o total conta cada desconto uma vez só.${L.some(([e])=>e==='(sem gerente)')?' "(sem gerente)" = desconto sem centro de custo ou com CC sem gerente cadastrado.':''}</p>
+<table style="border-collapse:collapse;font-family:Arial,sans-serif"><tr><th ${th}>Gerente</th><th ${th}>% tratado</th><th ${th}>% não tratado</th></tr>
+${L.map(([e,g])=>`<tr><td ${td}>${esc(e==='(sem gerente)'?e:_nomeGer(e))}</td><td ${tdn}>${pct(g)}</td><td ${g.pend?tdp:tdn}>${pctN(g)}</td></tr>`).join('')}
+<tr><td ${td}><b>Total</b></td><td ${tdn}><b>${pct(T)}</b></td><td ${tdn}><b>${pctN(T)}</b></td></tr></table>
+<p style="margin:6px 0 10px;font-size:11px;color:#64748b">% sobre as linhas de desconto geradas nos centros de custo de cada gerente. Tratado = já tem resposta do gerente ou decisão do almoxarifado. Centro de custo com dois gerentes aparece na linha dos dois; o total conta cada desconto uma vez só.${L.some(([e])=>e==='(sem gerente)')?' "(sem gerente)" = desconto sem centro de custo ou com CC sem gerente cadastrado.':''}</p>
 <p style="margin:0 0 10px">Obrigada!</p>`;
   let para=L.map(([e])=>e).filter(e=>e.includes('@'));
-  let assunto=`Descontos de EPI – ${rot} – ${T.pend} pendente(s) (${pct(T)} tratado) – ${hoje}`;
+  let assunto=`Descontos de EPI – ${rot} – ${pct(T)} tratado – ${hoje}`;
   EMAIL_TXT=`Olá, gerentes!\n\nSituação dos descontos de EPI do período ${rot}, atualizada em ${hoje}.\nRespondam Abonar ou Descontar na tela do gerente (aba Descontos de EPI). O que ficar sem resposta até o dia 20 será descontado.\n\n`+
-    L.map(([e,g])=>`${e==='(sem gerente)'?e:_nomeGer(e)}: ${g.n} linhas, ${g.resp} tratadas (${pct(g)}), ${g.pend} pendentes (${fmtR(g.vpend)})`).join('\n')+
-    `\n\nTotal: ${T.n} linhas, ${T.resp} tratadas (${pct(T)}), ${T.pend} pendentes (${fmtR(T.vpend)}).\n\nObrigada!`;
+    L.map(([e,g])=>`${e==='(sem gerente)'?e:_nomeGer(e)}: ${pct(g)} tratado · ${pctN(g)} não tratado`).join('\n')+
+    `\n\nTotal: ${pct(T)} tratado · ${pctN(T)} não tratado.\n\nObrigada!`;
   $('em-para').textContent=para.join('; ');$('em-assunto').textContent=assunto;$('em-corpo').innerHTML=html;
   $('em-mailto').href='mailto:'+para.join(';')+'?subject='+encodeURIComponent(assunto)+'&body='+encodeURIComponent(EMAIL_TXT);
   $('m-email').style.display='block';
