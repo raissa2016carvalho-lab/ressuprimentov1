@@ -116,7 +116,12 @@ tr.abonar td{background:#f0fdf4}tr.descontar td{background:#fff7ed}
       <button class="btn" onclick="$('m-email').style.display='none'">Fechar</button>
     </div>
     <div class="cz" style="margin-bottom:8px">"Copiar e-mail" leva a tabela formatada: cole no Outlook/Gmail. "Abrir no e-mail" já preenche os destinatários e o assunto (o corpo vai em texto simples).</div>
-    <div style="font-size:12.5px;margin-bottom:6px"><b>Para:</b> <span id="em-para"></span></div>
+    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin-bottom:8px">
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><b style="font-size:12.5px;flex:1">📇 E-mails de todos os gerentes <span class="cz">(<span id="em-n">0</span>) — copie e cole no "Para" do e-mail</span></b>
+        <button class="btn" onclick="copiarEmails()" style="border-color:#1e40af;color:#1e40af">📋 Copiar e-mails</button></div>
+      <textarea id="em-para" readonly onclick="this.select()" style="width:100%;min-height:54px;border:1px solid #e2e8f0;border-radius:8px;padding:6px 8px;font-size:12px;font-family:inherit;resize:vertical;background:#fff"></textarea>
+      <div class="cz">Gerentes e coordenadores cadastrados na aba Gerentes (administradores e quem só visualiza não entram).</div>
+    </div>
     <div style="font-size:12.5px;margin-bottom:10px"><b>Assunto:</b> <span id="em-assunto"></span></div>
     <div id="em-corpo" style="border:1px solid #e2e8f0;border-radius:10px;padding:14px;font-family:Arial,sans-serif;font-size:13px;color:#0f172a"></div>
   </div>
@@ -688,7 +693,7 @@ const _nomeGer=e=>String(e).split('@')[0].split(/[._]/).filter(Boolean).map(p=>p
 function abrirEmail(){
   let per=$('f-per'),rot=per.options[per.selectedIndex].text.replace(/ · .*/,''),hoje=new Date().toLocaleDateString('pt-BR');
   let G={};
-  DADOS.forEach(d=>{let gs=GER_CC[_ccNorm(d.cc)]||['(sem gerente)'];
+  DADOS.forEach(d=>{let gs=abGer(d.cc).map(e=>e==='(sem gerente no cadastro)'?'(sem gerente)':e);
     gs.forEach(e=>{let g=G[e]=G[e]||{ccs:new Set(),n:0,resp:0,ab:0,de:0,pend:0,vpend:0,vtot:0};
       g.ccs.add(d.cc||'sem CC');g.n++;g.vtot+=Number(d.valor_desconto)||0;
       let r=(DEC[d.chave]||{}).gerente_decisao,f=decDe(d);
@@ -707,14 +712,21 @@ ${L.map(([e,g])=>`<tr><td ${td}>${esc(e==='(sem gerente)'?e:_nomeGer(e))}</td><t
 <tr><td ${td}><b>Total</b></td><td ${tdn}><b>${pct(T)}</b></td><td ${tdn}><b>${pctN(T)}</b></td></tr></table>
 <p style="margin:6px 0 10px;font-size:11px;color:#64748b">% sobre as linhas de desconto geradas nos centros de custo de cada gerente. Tratado = já tem resposta do gerente ou decisão do almoxarifado. Centro de custo com dois gerentes aparece na linha dos dois; o total conta cada desconto uma vez só.${L.some(([e])=>e==='(sem gerente)')?' "(sem gerente)" = desconto sem centro de custo ou com CC sem gerente cadastrado.':''}</p>
 <p style="margin:0 0 10px">Obrigada!</p>`;
-  let para=L.map(([e])=>e).filter(e=>e.includes('@'));
+  // nota de e-mails: todos os gerentes e coordenadores do cadastro (sem administradores e visualizadores)
+  let todos=new Set();Object.values(GER_CC).forEach(l=>l.forEach(e=>{let a=typeof GD_ACE!=='undefined'?GD_ACE[e]:null;
+    let soObs=(NAO_GER.has(e)&&!COORD.has(e))||!!(a&&(a.ver||a.admin));if(e.includes('@')&&!soObs)todos.add(e)}));
+  let para=[...todos].sort();
   let assunto=`Descontos de EPI – ${rot} – ${pct(T)} tratado – ${hoje}`;
   EMAIL_TXT=`Olá, gerentes!\n\nSituação dos descontos de EPI do período ${rot}, atualizada em ${hoje}.\nRespondam Abonar ou Descontar na tela do gerente (aba Descontos de EPI). O que ficar sem resposta até o dia 20 será descontado.\n\n`+
     L.map(([e,g])=>`${e==='(sem gerente)'?e:_nomeGer(e)}: ${pct(g)} tratado · ${pctN(g)} não tratado`).join('\n')+
     `\n\nTotal: ${pct(T)} tratado · ${pctN(T)} não tratado.\n\nObrigada!`;
-  $('em-para').textContent=para.join('; ');$('em-assunto').textContent=assunto;$('em-corpo').innerHTML=html;
+  $('em-para').value=para.join('; ');$('em-n').textContent=para.length;$('em-assunto').textContent=assunto;$('em-corpo').innerHTML=html;
   $('em-mailto').href='mailto:'+para.join(';')+'?subject='+encodeURIComponent(assunto)+'&body='+encodeURIComponent(EMAIL_TXT);
   $('m-email').style.display='block';
+}
+async function copiarEmails(){
+  let t=$('em-para');try{await navigator.clipboard.writeText(t.value);alert('E-mails copiados ('+$('em-n').textContent+'). Cole no "Para" do e-mail.')}
+  catch(e){t.focus();t.select();document.execCommand('copy');alert('E-mails copiados.')}
 }
 async function copiarEmail(){
   let html=$('em-corpo').innerHTML;
