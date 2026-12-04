@@ -130,7 +130,7 @@ const fmtR=v=>'R$ '+(Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits
 const fmtD=d=>d?new Date(String(d).slice(0,10)+'T12:00').toLocaleDateString('pt-BR'):'–';
 const MESES=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 let ULT_LOTE=null,ULT_EXP=null,HIST=[];
-let userEmail='',isAdmin=false,MEUS_CC=null,DADOS=[],DEC={},NOME_CC={},ULT_FECHADO=null,FECHADO=false,VISAO='lista',GER_CC={},NAO_GER=new Set();
+let userEmail='',isAdmin=false,MEUS_CC=null,DADOS=[],DEC={},NOME_CC={},ULT_FECHADO=null,FECHADO=false,VISAO='lista',GER_CC={},NAO_GER=new Set(),COORD=new Set();
 const MOTIVO={'1':'Perda','2':'Roubo','3':'Desgaste','4':'Defeito','5':'Admissional','6':'Mal uso','7':'Manutenção','8':'Transferência','9':'Consumo','A':'Mobilização','C':'Complementação'};
 // Período fechado = já foi integrado na folha: no Protheus, ZZA_INTEG = S (descontado) ou N (abonado).
 // O último dia com desconto integrado (S) marca o fim dos fechados; o período em aberto é o seguinte.
@@ -239,7 +239,7 @@ function desenharLista(L){
       <td class="n">${d.vida_util!=null?Number(d.vida_util).toLocaleString('pt-BR')+' d':'–'}<div class="cz">${falta!=null?'faltava '+falta+' d ('+Math.round(p*100)+'%)':''}</div></td>
       <td class="n">${fmtR(d.valor)}</td><td class="n" style="font-weight:700">${fmtR(d.valor_desconto)}</td>
       <td style="max-width:190px;font-size:11.5px">${esc(d.observacao||'')}${d.motivo?`<div class="cz">${esc(MOTIVO[d.motivo]||'motivo '+d.motivo)}</div>`:''}</td>
-      <td style="font-size:11.5px;max-width:170px">${dc.foto_path?`<div><a href="#" onclick="verFoto('${esc(d.chave)}');return false" title="Foto enviada por ${esc(String(dc.foto_por||'').split('@')[0])}${dc.foto_em?' em '+fmtD(dc.foto_em):''}">🖼 Ver foto</a> · <a href="#" onclick="apagarFoto('${esc(d.chave)}');return false" title="Apagar a foto" style="text-decoration:none">🗑️</a></div>`:''}${dc.gerente_decisao?`<b style="color:${dc.gerente_decisao==='abonar'?'#16a34a':'#ea580c'}">${dc.gerente_decisao==='abonar'?'Abonar':'Descontar'}</b><div class="cz">${esc(String(dc.gerente_por||'').split('@')[0])} · ${fmtD(dc.gerente_em)}</div>${dc.gerente_obs?`<div style="color:#475569">“${esc(dc.gerente_obs)}”</div>`:''}`:'<span class="cz">aguardando</span>'}</td>
+      <td style="font-size:11.5px;max-width:170px">${dc.foto_path?`<div><a href="#" onclick="verFoto('${esc(d.chave)}');return false" title="Foto enviada por ${esc(String(dc.foto_por||'').split('@')[0])}${dc.foto_em?' em '+fmtD(dc.foto_em):''}">🖼 Ver foto</a> · <a href="#" onclick="apagarFoto('${esc(d.chave)}');return false" title="Apagar a foto" style="text-decoration:none">🗑️</a></div>`:''}${dc.gerente_decisao?`<b style="color:${dc.gerente_decisao==='abonar'?'#16a34a':'#ea580c'}">${dc.gerente_decisao==='abonar'?'Abonar':'Descontar'}</b><div class="cz">${esc(String(dc.gerente_por||'').split('@')[0])}${COORD.has(String(dc.gerente_por||'').toLowerCase())?' <span title="Coordenador" style="color:#7c3aed">🧭 coord.</span>':''} · ${fmtD(dc.gerente_em)}</div>${dc.gerente_obs?`<div style="color:#475569">“${esc(dc.gerente_obs)}”</div>`:''}`:'<span class="cz">aguardando</span>'}</td>
       <td>${FECHADO?`<span class="dec"><button class="${de==='abonar'?'on-ab':'on-de'}" disabled title="Período fechado: ${d.integrado==='S'?'descontado e integrado na folha (S)':'abonado (N)'}">${de==='abonar'?'Abonado':'Descontado'}</button></span>`:
         `<div class="dec"><button class="${de==='abonar'?'on-ab':''}" onclick="decidir('${esc(d.chave)}','abonar')">Abonar</button><button class="${de==='descontar'?'on-de':''}" onclick="decidir('${esc(d.chave)}','descontar')">Descontar</button></div>`}
         ${!FECHADO&&!dc.decisao&&dc.gerente_decisao?'<div class="cz">pela resposta do gerente</div>':''}
@@ -320,7 +320,7 @@ function abPerHtml(){
     </div></details></div>`;
 }
 // administrador ou "somente visualizar": acompanha, mas não é gerente (não entra nas análises)
-function ehObservador(e){e=String(e||'').toLowerCase();let a=typeof GD_ACE!=='undefined'?GD_ACE[e]:null;return NAO_GER.has(e)||!!(a&&(a.ver||a.admin))}
+function ehObservador(e){e=String(e||'').toLowerCase();let a=typeof GD_ACE!=='undefined'?GD_ACE[e]:null;return NAO_GER.has(e)||COORD.has(e)||!!(a&&(a.ver||a.admin))}
 // gerentes do CC (sem quem só observa)
 function abGer(cc){
   let gs=(GER_CC[_ccNorm(cc)]||[]).filter(e=>!ehObservador(e));
@@ -366,7 +366,7 @@ function desenharAbonos(){
       <summary style="cursor:pointer;padding:10px 14px;font-size:13.5px"><b>${esc(e.split('@')[0])}</b> — <b style="color:#16a34a">${s.ab.length}</b> abono(s), <b>${fmtR(soma(s.ab))}</b> · ${pct(soma(s.ab),soma(s.ab)+soma(s.de))} do decidido<span class="cz" style="margin-left:8px">${motTxt}</span></summary>
       <div style="overflow:auto;padding:0 6px 8px"><table><thead><tr><th>Emissão</th><th>Funcionário</th><th>Produto</th><th>Centro de custo</th><th>Motivo</th><th class="n">Desconto</th><th>Justificativa</th><th>Quem respondeu</th></tr></thead><tbody>${rows}</tbody></table></div></details>`}).join('');
   el.innerHTML=topo+kp+resumo+graf+`<h3 style="font-size:14px;margin:4px 0 8px">Abonos de cada gerente <span class="cz">(clique no nome para abrir a lista)</span></h3>`+(det||'<div class="cz">Nenhum abono.</div>')+
-    `<div class="cz" style="margin-top:8px">Gerente = cadastro da aba Gerentes (administradores e quem é só visualizador não entram). Um CC com mais de um gerente conta para cada um. Período fechado: o que foi para a folha (S = descontado, N = abonado); em aberto: decisão do almoxarifado ou resposta do gerente.</div>`;
+    `<div class="cz" style="margin-top:8px">Gerente = cadastro da aba Gerentes (administradores, coordenadores e quem é só visualizador não entram). Um CC com mais de um gerente conta para cada um. Período fechado: o que foi para a folha (S = descontado, N = abonado); em aberto: decisão do almoxarifado ou resposta do gerente.</div>`;
   let gs=ges.map(p=>p[0]).slice(0,25);
   $('cv-abon').style.height=Math.max(160,gs.length*30+40)+'px';
   let v=k=>gs.map(e=>soma(G[e].filter(d=>abFin(d)===k)));
@@ -591,6 +591,7 @@ async function carregarGerDesc(){
     db.from('gerentes_cc_desconto').select('id,email,cc').order('email')]);
   if(e1||e2){el.innerHTML='<div class="vazio">Não consegui carregar: '+esc((e1||e2).message)+'</div>';return}
   GD_LIG=lig||[];
+  try{let{data}=await db.from('coordenadores_desconto').select('email');COORD=new Set((data||[]).map(x=>String(x.email||'').trim().toLowerCase()))}catch(e){}
   // CCs válidos (código completo) e desbloqueados + qualquer CC que já tenha gerente ou desconto no período
   let usados=new Set([...GD_LIG.map(g=>_ccNorm(g.cc)),...DADOS.map(d=>String(d.cc||'').trim())]);
   GD_CCS=(ccs||[]).map(c=>({cc:String(c.cc).trim(),nome:String(c.nome||'').replace(/\s+/g,' ').trim(),status:c.status||'Desbloqueado'}))
@@ -608,10 +609,12 @@ async function carregarGerDesc(){
       <b style="font-size:12.5px;color:#0f172a">Associar em lote:</b>
       <input id="gd-email" list="gd-emails" placeholder="e-mail do gerente" oninput="gdBtn()" style="border:1px solid #e2e8f0;border-radius:8px;padding:7px 10px;font-size:12.5px;min-width:260px;font-family:inherit">
       <datalist id="gd-emails">${ger.map(e=>`<option value="${esc(e)}">`).join('')}</datalist>
-      <label style="font-size:12.5px;color:#475569;display:flex;gap:5px;align-items:center" title="Vê os descontos dos CCs marcados, mas não abona nem desconta (ex.: engenheiro de segurança)"><input type="checkbox" id="gd-sover"> 👁 Somente visualizar</label>
+      <label style="font-size:12.5px;color:#475569;display:flex;gap:5px;align-items:center" title="Vê os descontos dos CCs marcados, mas não abona nem desconta (ex.: engenheiro de segurança)"><input type="checkbox" id="gd-sover" onchange="if(this.checked)$('gd-coord').checked=false"> 👁 Somente visualizar</label>
+      <label style="font-size:12.5px;color:#475569;display:flex;gap:5px;align-items:center" title="Avalia (abona/desconta) os descontos dos CCs marcados, mas não aparece como gerente nos gráficos e análises"><input type="checkbox" id="gd-coord" onchange="if(this.checked)$('gd-sover').checked=false"> 🧭 Coordenador</label>
       <button class="btn" id="gd-btn" onclick="gdLote()" disabled style="opacity:.4">Associar aos <span id="gd-n">0</span> CC(s) marcados</button>
       <span id="gd-msg" style="font-size:12.5px"></span>
     </div>
+    ${COORD.size?`<div style="font-size:12.5px;color:#475569;margin-bottom:10px">🧭 <b>Coordenadores</b> (avaliam, mas não entram como gerente nas análises): ${[...COORD].sort().map(e=>`<span style="display:inline-flex;align-items:center;gap:4px;background:#f5f3ff;color:#5b21b6;border-radius:999px;padding:2px 4px 2px 10px;margin:2px">${esc(e)}<button onclick="gdCoord('${esc(e)}',false)" title="Deixar de ser coordenador (volta a contar como gerente)" style="border:0;background:transparent;color:#7c3aed;cursor:pointer;font-size:13px">✕</button></span>`).join('')}</div>`:''}
     <div id="gd-lista"></div>`;
   gdDesenhar();
 }
@@ -636,6 +639,7 @@ const _emailOk=e=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 function _gdTag(e){e=String(e||'').toLowerCase();let a=GD_ACE[e];
   if(!a)return ' <span title="Este e-mail ainda não tem login: crie no Supabase (Authentication → Add user)" style="color:#b91c1c;font-size:11px">⚠ sem login</span>';
   if(a.admin)return '';
+  if(COORD.has(e))return ' <span title="Coordenador: avalia, mas não entra como gerente nas análises" style="color:#7c3aed;font-size:11px">🧭 coordenador</span>';
   return a.ver?' <span title="Só visualiza: vê os descontos, mas não abona nem desconta" style="color:#1d4ed8;font-size:11px">👁 só visualiza</span>':'';}
 // libera o painel do gerente para o e-mail: sover=true só visualizar, false responder, null = só cria se ainda não tiver
 async function _gdGarantirAcesso(email,sover){
@@ -651,15 +655,22 @@ async function gdAdd(cc,inp){
   await _gdGarantirAcesso(email,null);
   carregarGerDesc();
 }
+async function gdCoord(email,on){
+  if(!on&&!confirm(email+' deixa de ser coordenador e volta a contar como gerente nas análises. Confirma?'))return;
+  let r=on?await db.from('coordenadores_desconto').upsert({email,criado_por:userEmail||null},{onConflict:'email'}):await db.from('coordenadores_desconto').delete().eq('email',email);
+  if(r.error)return alert('Não consegui salvar: '+r.error.message);
+  on?COORD.add(email):COORD.delete(email);carregarGerDesc();
+}
 async function gdLote(){
   let email=$('gd-email').value.trim().toLowerCase(),ccs=[...document.querySelectorAll('.gd-cb:checked')].map(c=>c.dataset.cc);
   if(!email||!ccs.length)return;if(!_emailOk(email))return alert('E-mail inválido: '+email);
   $('gd-msg').innerHTML='<span class="cz">Salvando...</span>';
   let{error}=await db.from('gerentes_cc_desconto').upsert(ccs.map(cc=>({email,cc})),{onConflict:'email,cc',ignoreDuplicates:true});
   if(error){$('gd-msg').innerHTML='<span style="color:#b91c1c">Erro: '+esc(error.message)+'</span>';return}
-  let sover=!!($('gd-sover')&&$('gd-sover').checked);
+  let sover=!!($('gd-sover')&&$('gd-sover').checked),coord=!!($('gd-coord')&&$('gd-coord').checked);
   let ea=await _gdGarantirAcesso(email,sover);
-  $('gd-msg').innerHTML='<span style="color:#047857">✓ '+esc(email)+' associado a '+ccs.length+' CC(s)'+(sover?' · 👁 somente visualizar':'')+'</span>'+(ea?'<span style="color:#b91c1c"> · acesso: '+esc(ea)+'</span>':'');
+  if(coord){let r=await db.from('coordenadores_desconto').upsert({email,criado_por:userEmail||null},{onConflict:'email'});if(r.error)ea=(ea?ea+' · ':'')+'coordenador: '+r.error.message;else COORD.add(email)}
+  $('gd-msg').innerHTML='<span style="color:#047857">✓ '+esc(email)+' associado a '+ccs.length+' CC(s)'+(sover?' · 👁 somente visualizar':'')+(coord?' · 🧭 coordenador':'')+'</span>'+(ea?'<span style="color:#b91c1c"> · acesso: '+esc(ea)+'</span>':'');
   setTimeout(carregarGerDesc,900);
 }
 async function gdRemover(id){
@@ -750,6 +761,8 @@ async function liberar(email){
   try{let{data}=await db.from('perfis_usuario').select('role').eq('email',userEmail.toLowerCase().trim()).maybeSingle();isAdmin=data&&data.role==='admin'}catch(e){}
   try{let{data}=await db.from('centros_custo').select('cc,nome');(data||[]).forEach(c=>NOME_CC[String(c.cc).trim()]=String(c.nome||'').replace(/\s+/g,' ').trim())}catch(e){}
   try{let{data}=await db.from('gerentes_cc_desconto').select('cc,email');(data||[]).forEach(g=>{let c=_ccNorm(g.cc);(GER_CC[c]=GER_CC[c]||[]);let e=String(g.email||'').trim().toLowerCase();if(e&&!GER_CC[c].includes(e))GER_CC[c].push(e)})}catch(e){}
+  // coordenadores (avaliam os descontos, mas não contam como gerente nas análises)
+  try{let{data,error}=await db.from('coordenadores_desconto').select('email');if(!error)(data||[]).forEach(x=>COORD.add(String(x.email||'').trim().toLowerCase()))}catch(e){}
   // quem só observa (administradores e "somente visualizar") não conta como gerente nas análises
   try{let{data,error}=await db.rpc('descontos_nao_gerentes');if(!error)(data||[]).forEach(x=>NAO_GER.add(String(typeof x==='string'?x:(x.descontos_nao_gerentes||x.email||'')).trim().toLowerCase()))}catch(e){}
   if(!isAdmin){
