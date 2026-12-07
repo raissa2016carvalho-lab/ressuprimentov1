@@ -696,8 +696,9 @@ async function mtzBuscarPedidos(ns){
   ns.forEach(n=>{let x=mtzSla(n),k=String(n.filial||'').trim()+'|'+x.ped;if(x.ped&&PED_DT[k]===undefined)PED_DT[k]=''});
   return true}
 // SLA da nota no pop-up: pedido → medição → emissão → lançamento (dias corridos)
+// pedido: fluxo › NFe Master › medição › pedido do lançamento na SD1 (D1_PEDIDO)
 function mtzSla(n){let x=slaDa(n),m=medicaoDa(n),pe=ENT_PED[n.id]||{};
-  let ped=normPed((fluxo&&fluxo[n.id]||{}).pedido||n.pedido||n.pedido_cliente||(m&&(m.ped||m.pedido))||''),pedDt=_dt(pe.pc_emissao)||_dt(PED_DT[String(n.filial||'').trim()+'|'+ped]),medDt=m&&m.data?_dt(m.data):null;
+  let ped=normPed((fluxo&&fluxo[n.id]||{}).pedido||n.pedido||n.pedido_cliente||(m&&(m.ped||m.pedido))||(sd1&&sd1[n.id]||{}).sd1_pedido||''),pedDt=_dt(pe.pc_emissao)||_dt(PED_DT[String(n.filial||'').trim()+'|'+ped]),medDt=m&&m.data?_dt(m.data):null;
   let fim=x.lanc||_hoje0();
   return {ped,pedDt,medDt,lanc:x.lanc,total:x.lanc?_dias(x.emi,x.lanc):null,aberto:x.lanc?null:_dias(x.emi,fim),
     pedLanc:pedDt?_dias(pedDt,fim):null,medLanc:medDt?_dias(medDt,fim):null,medPed:medDt&&pedDt?_dias(medDt,pedDt):null,temMed:!!m}}
