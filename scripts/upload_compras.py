@@ -381,16 +381,17 @@ def sync_medicoes(conn):
                LTRIM(RTRIM(D.D1_FORNECE)) AS fornecedor,
                LTRIM(RTRIM(D.D1_LOJA))    AS loja,
                MIN(D.D1_EMISSAO)          AS emissao_nf,
-               MAX(C.DT)                  AS data_medicao,
+               MAX(C.DTMED)               AS data_medicao,
                SUM(D.D1_TOTAL)            AS valor_nf
         FROM (
-          SELECT FIL, PED, CONTRA, MED, MAX(DT) AS DT
+          SELECT FIL, PED, CONTRA, MED, MAX(DT) AS DT,
+                 COALESCE(NULLIF(MAX(CASE WHEN SRC = 1 THEN DI END), ''), NULLIF(MAX(CASE WHEN SRC = 1 THEN DT END), ''), MAX(DT)) AS DTMED
           FROM (
             SELECT LTRIM(RTRIM(E.CNE_FILIAL)) AS FIL, LTRIM(RTRIM(E.CNE_PEDIDO)) AS PED,
                    LTRIM(RTRIM(E.CNE_CONTRA)) AS CONTRA, LTRIM(RTRIM(E.CNE_NUMMED)) AS MED,
-                   ISNULL(MAX(M.DTFIM),'') AS DT
+                   ISNULL(MAX(M.DTFIM),'') AS DT, 1 AS SRC, ISNULL(MAX(M.DTINIC),'') AS DI
             FROM BEQ_LWH.dbo.LWHCNE010 E
-            LEFT JOIN (SELECT CND_FILIAL, CND_CONTRA, CND_NUMMED, MAX(CND_DTFIM) AS DTFIM
+            LEFT JOIN (SELECT CND_FILIAL, CND_CONTRA, CND_NUMMED, MAX(CND_DTFIM) AS DTFIM, MAX(CND_DTINIC) AS DTINIC
                        FROM BEQ_LWH.dbo.LWHCND010
                        GROUP BY CND_FILIAL, CND_CONTRA, CND_NUMMED) M
                    ON M.CND_FILIAL = E.CNE_FILIAL AND M.CND_CONTRA = E.CNE_CONTRA AND M.CND_NUMMED = E.CNE_NUMMED
@@ -399,7 +400,7 @@ def sync_medicoes(conn):
             UNION
             SELECT LTRIM(RTRIM(P.C7_FILIAL)), LTRIM(RTRIM(P.C7_NUM)),
                    LTRIM(RTRIM(P.C7_CONTRA)), LTRIM(RTRIM(P.C7_MEDICAO)),
-                   MAX(LEFT(REPLACE(P.C7_EMISSAO,'-',''),8))
+                   MAX(LEFT(REPLACE(P.C7_EMISSAO,'-',''),8)), 2, ''
             FROM BEQ_LWH.dbo.LWHSC7010 P
             WHERE LTRIM(RTRIM(ISNULL(P.C7_MEDICAO,''))) <> ''
             GROUP BY LTRIM(RTRIM(P.C7_FILIAL)), LTRIM(RTRIM(P.C7_NUM)), LTRIM(RTRIM(P.C7_CONTRA)), LTRIM(RTRIM(P.C7_MEDICAO))
@@ -432,7 +433,8 @@ def sync_medicoes(conn):
     df["fornecedor_cnpj"] = [cnpj.get((f, l)) if f else None for f, l in zip(df["fornecedor"], df["loja"])]
 
     df["emissao_nf"] = df["emissao_nf"].apply(fmt_date)
-    # data da medição: fim da medição (CND_DTFIM) ou, quando só vem do pedido, a emissão do pedido (C7_EMISSAO)
+    # data da medição: o INÍCIO da medição (CND_DTINIC); sem ele, o encerramento (CND_DTFIM, que é o mesmo dia em que
+    # o pedido é gerado); só quando a medição vem apenas pelo pedido (SC7) usa a emissão do pedido (C7_EMISSAO).
     df["data_medicao"] = df["data_medicao"].apply(fmt_date)
     df["valor_nf"] = df["valor_nf"].apply(to_float)
     for c in ["nota", "serie", "fornecedor", "loja"]:
