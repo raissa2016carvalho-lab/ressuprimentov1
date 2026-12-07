@@ -217,7 +217,7 @@ function montar(){
     LINHAS.push({chave:'P|'+k,filial:a.filial,tipo:'PEDIDO DE COMPRA',numero:a.num,emissao:a.emissao,cc,valor:total,
       fornecedor_cod:a.fornecedor_cod,fornecedor:a.fornecedor_nome,cnpj:a.fornecedor_cnpj,cond:a.cond_pag||'',
       data_pag:pag.baixa,tipo_pag:antecipado(a.cond_pag,tits,a.nf_dtdigit),forma:formaDe(aj,a.cond_pag,pag),
-      nfs:a.nf_doc?nz(a.nf_doc):'',
+      nfs:a.nf_doc?nz(a.nf_doc):'',nf_serie:a.nf_serie||'',nf_dt:a.nf_dtdigit,nf_valor:a.nf_valor,
       st_protheus:sp==='CANCELADO'||sp==='ESTORNO'?'CANCELADO':(a.nf_doc?'LANÇADA':'PENDENTE LANÇAMENTO'),
       chamados:ch,chamado_txt:aj.chamado||ch.join(' / '),tipo_glpi:tipos.length===1?tipos[0]:tipos.join(' + '),
       st_pedido:sp,atendimento:aj.atendimento||atendGlpi(ch),email:aj.email_enviado||'',obs:aj.obs||'',
@@ -229,7 +229,7 @@ function montar(){
     const cond=/CART/i.test(aj.forma_pag||'')?'CARTÃO DE CRÉDITO':'À VISTA';
     LINHAS.push({chave:kk,filial:a.filial,tipo:'SOLICITAÇÃO DE PAGAMENTO',numero:a.num,emissao:a.emissao,cc:a.cc||'',
       valor:pag.valor,fornecedor_cod:a.fornecedor_cod,fornecedor:a.fornecedor_nome,cnpj:a.fornecedor_cnpj,cond,
-      data_pag:pag.baixa,tipo_pag:'ANTECIPADO',forma:formaDe(aj,cond,pag),nfs:'SP',st_protheus:'LANÇADA',
+      data_pag:pag.baixa,tipo_pag:'ANTECIPADO',forma:formaDe(aj,cond,pag),nfs:'SP',nf_serie:'',nf_dt:null,nf_valor:null,st_protheus:'LANÇADA',
       chamados:ch,chamado_txt:aj.chamado||ch.join(' / '),tipo_glpi:tipoGlpiTxt(tits.map(t=>t.hist+' '+t.fornecedor_nome).join(' ')),
       st_pedido:pag.st==='PAGO'?'ENTREGA TOTAL':'APROVADO',atendimento:aj.atendimento||atendGlpi(ch),email:aj.email_enviado||'',obs:aj.obs||'',
       pag,itens:[],tits,aprovacao:null,obs_protheus:tits.map(t=>t.hist).filter(Boolean).join(' | ')});
@@ -359,7 +359,7 @@ function desenhar(){
   if(!R.length){$('tabela').innerHTML='<div class="vazio">'+(G.length?'Nenhum chamado com esses filtros.':'A planilha do GLPI ainda não foi carregada (upload_glpi.py).')+'</div>';return}
   let h=`<table><thead><tr><th>Chamado</th><th>Hóspede / passageiro</th><th>Data</th><th>Categoria</th><th>Status chamado</th><th>Requerente</th>
     <th>Filial</th><th>Tipo</th><th>Nº pedido</th><th>Emissão</th><th>Mês</th><th>CC</th><th>Descrição CC</th><th class="n">Valor</th><th>Fornecedor</th><th>CNPJ</th>
-    <th>Condição</th><th>Pagamento</th><th>Data pgto</th><th>Tipo pgto</th><th>Forma</th><th>NFS</th><th>Status Protheus</th><th>Status do pedido</th>
+    <th>Condição</th><th>Pagamento</th><th>Data pgto</th><th>Tipo pgto</th><th>Forma</th><th>Nota</th><th>Série</th><th>Lançada em</th><th class="n">Valor NF</th><th>Status Protheus</th><th>Status do pedido</th>
     <th>E-mail</th><th>Observação</th><th>Contrato</th></tr></thead><tbody>`;
   let ant=null;
   for(const {g,l} of R.slice(0,MAX)){
@@ -373,12 +373,12 @@ function desenhar(){
         <td><a class="lk" onclick="detalhe('${esc(l.chave)}')">${esc(l.numero)}</a>${PODE?` <a class="lk" title="Ligar mais um pedido a este chamado" onclick="digitar(${g.id})">+</a>`:''}</td>
         <td>${dt(l.emissao)}</td><td>${l.mes?MESES[+l.mes.slice(5,7)-1]:''}</td><td>${esc(l.cc)||'<span class="tag t-vm">sem CC</span>'}</td><td>${esc(l.cc_desc)}</td>
         <td class="n">${nfm(l.valor)}</td><td>${esc(l.fornecedor)}</td><td>${esc(l.cnpj)}</td><td>${esc(l.cond)}</td><td>${tagPag(l.pag.st)}</td><td>${dt(l.data_pag)}</td>
-        <td>${esc(l.tipo_pag)}</td><td>${sel(k,'forma_pag',FORMAS,l.forma)}</td><td>${esc(l.nfs)}</td><td>${tagSt(l.st_protheus)}</td><td>${tagSt(l.st_pedido)}</td>
+        <td>${esc(l.tipo_pag)}</td><td>${sel(k,'forma_pag',FORMAS,l.forma)}</td><td>${esc(l.nfs)||'<span class="tag t-am">sem nota</span>'}</td><td>${esc(l.nf_serie)}</td><td>${dt(l.nf_dt)}</td><td class="n">${l.nf_valor!=null?nfm(l.nf_valor):''}</td><td>${tagSt(l.st_protheus)}</td><td>${tagSt(l.st_pedido)}</td>
         <td>${sel(k,'email_enviado',SIMNAO,l.email)}</td><td>${inp(k,'obs',l.obs,'obs')}</td><td>${esc(l.contrato)||(l.cc?'<span class="tag t-am">sem contrato</span>':'')}</td>`;
     }else{
       const a=AJ[k]||{};
       h+=`<td></td><td></td><td>${PODE?`<input class="ed" data-k="${esc(k)}" data-c="pedido" value="${esc(a.pedido||'')}" placeholder="digite o pedido" title="Número do pedido ou da SP (ex.: 274685 ou 13/274685). Vários: separe por espaço." style="min-width:110px">`:'<span style="color:#cbd5e1">—</span>'}${a.pedido?' <span class="tag t-vm" title="Não achei esse número entre os pedidos/SP de hospedagem e passagem">não encontrado</span>':''}</td>
-        <td colspan="15" style="color:#cbd5e1">sem pedido ligado</td><td>${sel(k,'email_enviado',SIMNAO,a.email_enviado||'')}</td><td>${inp(k,'obs',a.obs||'','obs')}</td><td></td>`;
+        <td colspan="18" style="color:#cbd5e1">sem pedido ligado</td><td>${sel(k,'email_enviado',SIMNAO,a.email_enviado||'')}</td><td>${inp(k,'obs',a.obs||'','obs')}</td><td></td>`;
     }
     h+='</tr>';
   }
@@ -404,11 +404,12 @@ function exportar(){
     'FILIAL':l?filNome(a.filial):'','TIPO':a.tipo||'','NÚMERO DO PEDIDO':a.numero||'','DATA EMISSÃO':d(a.emissao),'MÊS':a.mes?MESES[+a.mes.slice(5,7)-1]:'',
     'CENTRO DE CUSTO':a.cc||'','DESCRIÇÃO CENTRO DE CUSTO':a.cc_desc||'','VALOR':l?a.valor:null,'CÓDIGO DO FORNECEDOR':a.fornecedor_cod||'','FORNECEDOR':a.fornecedor||'','CNPJ':a.cnpj||'',
     'CONDIÇÃO DE PAGAMENTO':a.cond||'','SITUAÇÃO DO PAGAMENTO':l?a.pag.st:'','DATA DE PAGAMENTO':d(a.data_pag),'TIPO DE PAGAMENTO':a.tipo_pag||'','FORMA DE PAGAMENTO':l?a.forma:'',
-    'NFS LANÇADA':a.nfs||'','STATUS DO PROTHEUS':a.st_protheus||'','STATUS DO PEDIDO':a.st_pedido||'',
+    'NOTA (NFS)':a.nfs||'','SÉRIE':a.nf_serie||'','LANÇADA EM':d(a.nf_dt),'VALOR DA NOTA':l&&a.nf_valor!=null?a.nf_valor:null,'STATUS DO PROTHEUS':a.st_protheus||'','STATUS DO PEDIDO':a.st_pedido||'',
     'ENVIADO NO E-MAIL':l?a.email:(aj.email_enviado||''),'OBSERVAÇÃO':l?a.obs:(aj.obs||''),'CONTRATO':a.contrato||''}});
   const ws=XLSX.utils.json_to_sheet(linhas,{cellDates:true,dateNF:'dd/mm/yyyy'});
   const rg=XLSX.utils.decode_range(ws['!ref']||'A1');
-  for(let r=1;r<=rg.e.r;r++){const x=ws[XLSX.utils.encode_cell({r,c:13})];if(x)x.z='#,##0.00'}
+  const cv=Object.keys(linhas[0]||{}).map((k,i)=>/^VALOR/.test(k)?i:-1).filter(i=>i>=0);
+  for(let r=1;r<=rg.e.r;r++)cv.forEach(c=>{const x=ws[XLSX.utils.encode_cell({r,c})];if(x)x.z='#,##0.00'});
   ws['!cols']=Object.keys(linhas[0]||{}).map(k=>({wch:Math.max(10,Math.min(40,k.length+2))}));
   ws['!autofilter']={ref:ws['!ref']||'A1'};
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'ACOMPANHAMENTO');

@@ -171,13 +171,15 @@ def ler_notas(conn, nums):
             "LTRIM(RTRIM(D1_SERIE)), LTRIM(RTRIM(D1_FORNECE))", conn)
         for r in df.itertuples():
             k = (s(r.fil), nz(r.ped))
-            atual = out.get(k)
-            if atual is None or s(r.dtdigit) > s(atual["dtdigit"]):
-                out[k] = dict(doc=s(r.doc), serie=s(r.serie), forn=s(r.forn), dtdigit=r.dtdigit,
-                              total=num(r.total), docs={nz(r.doc)}, cc=s(r.cc) or (atual or {}).get("cc", ""))
-            else:
-                atual["docs"].add(nz(r.doc))
-                atual["cc"] = atual.get("cc") or s(r.cc)
+            o = out.setdefault(k, dict(notas={}, cc=""))
+            o["notas"][(s(r.doc), s(r.serie))] = dict(doc=s(r.doc), serie=s(r.serie), forn=s(r.forn),
+                                                      dtdigit=r.dtdigit, total=num(r.total) or 0)
+            o["cc"] = o["cc"] or s(r.cc)
+    for k, o in out.items():          # todas as notas do pedido: a mais recente primeiro, valores somados
+        ns = sorted(o["notas"].values(), key=lambda n: s(n["dtdigit"]), reverse=True)
+        o.update(doc=" / ".join(nz(n["doc"]) for n in ns), serie=" / ".join(sorted({n["serie"] for n in ns if n["serie"]})),
+                 forn=ns[0]["forn"], dtdigit=ns[0]["dtdigit"], total=round(sum(n["total"] for n in ns), 2),
+                 docs={nz(n["doc"]) for n in ns})
     return out
 
 
