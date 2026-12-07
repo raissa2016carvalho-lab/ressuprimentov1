@@ -14,7 +14,8 @@ O que sobe:
                     PC          → histórico "PC: 274685" de um pedido acima (também fatura do cartão em outra filial)
                     PA          → pagamento antecipado (título PA com o número do pedido)
                     NF          → título da nota lançada para um pedido acima (mesma filial, fornecedor e número)
-                    SOLICITACAO → solicitação de pagamento: título que não veio de nota (E2_ORIGEM ≠ MATA100) de um
+                    SOLICITACAO → solicitação de pagamento: título que não veio de nota (E2_ORIGEM ≠ MATA100) nem é
+                                  fatura que agrupa outros títulos (FINA290: contaria em dobro), de um
                                   fornecedor de hospedagem/passagem, ou com HOTEL/HOSPED/POUSADA/PASSAG/GLPI no
                                   histórico, ou com natureza da lista NATUREZAS, ou já marcado no painel.
 Nada é apagado fora do período lido; dentro dele, o que sumiu do Protheus sai do painel.
@@ -31,7 +32,7 @@ PRODUTOS = {
 }
 DESDE = "20260101"                       # pedidos/títulos emitidos a partir desta data (AAAAMMDD)
 NATUREZAS = []                           # naturezas (E2_NATUREZ) que são sempre hospedagem/passagem, ex.: ["10300038"]
-PALAVRAS = r"HOSPED|HOTEL|POUSADA|PASSAG|GLPI|ESTADIA|DIARIA|DIÁRIA"
+PALAVRAS = r"HOSPED|HOTEL|POUSADA|PASSAG|GLPI|ESTADIA|\bDI[AÁ]RIAS?\b"     # \b: "SUBSIDIÁRIA" não conta
 TIPOS_IMPOSTO = {"TX", "TXA", "ISS", "INS", "IR-", "PI-", "CF-", "CS-", "AB-", "FU-", "IN-", "IS-"}
 LOTE = 500
 
@@ -334,7 +335,7 @@ def main():
             origem = s(r["E2_ORIGEM"]).upper()
             if (fil, nz(numt)) in marcados or (filorig, nz(numt)) in marcados:
                 vinc = "SOLICITACAO"
-            elif origem != "MATA100" and (cod in fornecedores_hosp or re_pal.search(hist)
+            elif origem != "MATA100" and not origem.startswith("FINA290") and (cod in fornecedores_hosp or re_pal.search(hist)
                                           or s(r["E2_NATUREZ"]) in NATUREZAS):
                 vinc = "SOLICITACAO"
         if not vinc:
