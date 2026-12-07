@@ -171,8 +171,8 @@ Substitui a "PLANILHA DE ACOMPANHAMENTO DE HOSPEDAGEM E PASSAGEM – SETOR DE CO
 (chamado com 2 pedidos = 2 linhas; sem pedido = 1 linha com "digite o pedido"). Ao lado vêm as colunas da planilha antiga, do Protheus.
 Ligação chamado → pedido: número do chamado em `hosp_ajuste.chamado` do pedido (carga da planilha antiga), na observação do pedido
 (C7_OBS) ou no histórico do título (E2_HIST); ou o pedido digitado na linha do chamado (`hosp_ajuste.pedido`, chave `G|id`;
-aceita "274685", "13/274685", vários separados por espaço). Forma de pagamento, e-mail e observação são editáveis. Filtro padrão:
-mês mais recente. Exporta para Excel.
+aceita "274685", "13/274685", vários separados por espaço). Forma de pagamento, e-mail e observação são editáveis. Período (De/Até,
+calendário) pela data de abertura do chamado; abre do dia 1 do mês do chamado mais recente até hoje. Exporta para Excel.
 - Banco: `docs/sql/hospedagem.sql` (hosp_pedidos, hosp_titulos, glpi_chamados, hosp_cc_contrato, hosp_ajuste; RLS por `tem_acesso('hospedagem')`).
 - `scripts/sync_hospedagem.py` (maestro: 08:40, 12:40, 17:40): SC7 dos produtos 700000010 hotelaria, 700000140 passagem rodoviária,
   700000139 passagem aérea + PEDIDOS_SCS + SD1 (D1_PEDIDO) + SA2; SE2 ligado por "PC: nº" no E2_HIST, pela nota do pedido, ou como

@@ -61,6 +61,7 @@ a.lk{color:#0369a1;cursor:pointer;text-decoration:none;font-weight:600}a.lk:hove
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:9px 16px;border-radius:8px;font-size:12.5px;display:none;z-index:60}
 .aviso{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:9px;padding:10px 12px;margin-bottom:12px;font-size:12.5px;line-height:1.5}
 tr.cont td{border-top-color:transparent}
+.filtros label.per{display:flex;align-items:center;gap:5px;font-size:12px;color:#475569;font-weight:600}
 </style>
 </head>
 <body>
@@ -70,7 +71,8 @@ tr.cont td{border-top-color:transparent}
   <div class="dir"><span id="atualizado"></span><span id="quem"></span><button onclick="sair()">Sair</button></div>
 </div>
 <div class="filtros">
-  <select id="f-mes" title="Mês de abertura do chamado"></select>
+  <label class="per" title="Data de abertura do chamado no GLPI">De <input type="date" id="f-de" min="2025-01-01"></label>
+  <label class="per" title="Data de abertura do chamado no GLPI">Até <input type="date" id="f-ate" min="2025-01-01"></label>
   <select id="f-cat"><option value="">Todas as categorias</option></select>
   <select id="f-st"><option value="">Todos os status</option><option value="ABERTOS">Só abertos</option></select>
   <select id="f-filial"><option value="">Todas as filiais</option></select>
@@ -312,9 +314,11 @@ function pedidosDigitados(id){             // "274685", "13/274685", "AB3006903"
   }
   return out;
 }
+const diaLocal=v=>{if(!v)return '';const d=new Date(v);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function montarRows(){
   ROWS=[];
   for(const g of G){
+    if(g._dia===undefined)g._dia=diaLocal(g.abertura);
     if((g.abertura||'')<DESDE_GLPI)continue;
     const ls=[...new Set((GLPI_LINHA[g.id]||[]).concat(pedidosDigitados(g.id)))];
     if(!ls.length)ROWS.push({g,l:null});
@@ -325,10 +329,10 @@ function montarRows(){
 const aberto=g=>!/Fechado|Solucionado/i.test(g.status||'');
 const catCurta=c=>(c||'').replace(/^HOSPEDAGEM > /,'');
 function preencherFiltros(){
-  const meses=[...new Set(ROWS.map(r=>(r.g.abertura||'').slice(0,7)).filter(Boolean))].sort().reverse();
-  const fm=$('f-mes'),v=fm.value;
-  fm.innerHTML='<option value="">Todos os meses (desde 2025)</option>'+meses.map(m=>`<option value="${m}">${mesNome(m)}</option>`).join('');
-  fm.value=v||(fm.dataset.ini?'':meses[0]||'');fm.dataset.ini='1';
+  if(!$('f-de').dataset.ini){            // abre no mês do chamado mais recente: dia 1 até hoje
+    const ult=ROWS.map(r=>r.g._dia).filter(Boolean).sort().pop()||HOJE;
+    $('f-de').value=ult.slice(0,8)+'01';$('f-ate').value=HOJE;$('f-de').dataset.ini='1';
+  }
   const cs=[...new Set(ROWS.map(r=>r.g.categoria).filter(Boolean))].sort(),fc=$('f-cat'),vc=fc.value;
   fc.innerHTML='<option value="">Todas as categorias</option>'+cs.map(c=>`<option value="${esc(c)}">${esc(catCurta(c))}</option>`).join('');fc.value=vc;
   const ss=[...new Set(ROWS.map(r=>r.g.status).filter(Boolean))].sort(),fs=$('f-st'),vs=fs.value;
@@ -337,13 +341,13 @@ function preencherFiltros(){
   ff.innerHTML='<option value="">Todas as filiais</option>'+fl.map(f=>`<option value="${esc(f)}">${esc(filNome(f))}</option>`).join('');ff.value=vf;
 }
 function filtradas(){
-  const mes=$('f-mes').value,cat=$('f-cat').value,st=$('f-st').value,fil=$('f-filial').value,pd=$('f-ped').value,b=$('f-busca').value.trim().toUpperCase();
-  return ROWS.filter(({g,l})=>(!mes||(g.abertura||'').startsWith(mes))&&(!cat||g.categoria===cat)&&(!st||(st==='ABERTOS'?aberto(g):g.status===st))
+  const de=$('f-de').value,ate=$('f-ate').value,cat=$('f-cat').value,st=$('f-st').value,fil=$('f-filial').value,pd=$('f-ped').value,b=$('f-busca').value.trim().toUpperCase();
+  return ROWS.filter(({g,l})=>(!de||g._dia>=de)&&(!ate||g._dia<=ate)&&(!cat||g.categoria===cat)&&(!st||(st==='ABERTOS'?aberto(g):g.status===st))
     &&(!fil||(l&&l.filial===fil))&&(!pd||(pd==='com'?!!l:!l))
     &&(!b||[g.id,g.titulo,g.pessoa,g.requerente,l&&l.numero,l&&l.fornecedor,l&&l.cnpj,l&&l.cc,l&&l.cc_desc,l&&l.contrato,l&&l.obs,l&&l.nfs].join(' ').toUpperCase().includes(b)));
 }
-function limpar(){['f-cat','f-st','f-filial','f-ped','f-busca'].forEach(i=>$(i).value='');$('f-mes').value='';desenhar()}
-['f-mes','f-cat','f-st','f-filial','f-ped'].forEach(i=>$(i).addEventListener('change',desenhar));
+function limpar(){['f-cat','f-st','f-filial','f-ped','f-busca'].forEach(i=>$(i).value='');$('f-de').value='';$('f-ate').value='';desenhar()}
+['f-de','f-ate','f-cat','f-st','f-filial','f-ped'].forEach(i=>$(i).addEventListener('change',desenhar));
 $('f-busca').addEventListener('input',()=>{clearTimeout(desenhar._t);desenhar._t=setTimeout(desenhar,250)});
 
 const MAX=800;
