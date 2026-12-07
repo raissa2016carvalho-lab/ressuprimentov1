@@ -12,9 +12,6 @@
 body{margin:0;font-family:var(--bq-fonte);background:var(--bq-fundo);color:var(--bq-texto);font-size:13px}
 .bq-topo .dir{margin-left:auto;display:flex;gap:10px;align-items:center;font-size:12px;color:#94a3b8;flex-wrap:wrap}
 .bq-topo .dir button{background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:7px;padding:6px 10px;font-size:12px;cursor:pointer;font-family:inherit}
-.abas{display:flex;gap:2px;background:#fff;border-bottom:1px solid var(--bq-borda);padding:0 20px;overflow-x:auto}
-.abas button{background:none;border:0;border-bottom:3px solid transparent;padding:12px 14px;font-size:13px;font-weight:600;color:#64748b;cursor:pointer;white-space:nowrap;font-family:inherit}
-.abas button.on{color:#0369a1;border-bottom-color:#0369a1}
 .filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 20px;background:#fff;border-bottom:1px solid var(--bq-borda)}
 .filtros select,.filtros input{border:1px solid #cbd5e1;border-radius:7px;padding:7px 9px;font-size:12.5px;font-family:inherit;background:#fff}
 .filtros input[type=search]{min-width:220px}
@@ -63,38 +60,28 @@ a.lk{color:#0369a1;cursor:pointer;text-decoration:none;font-weight:600}a.lk:hove
 #modal .fechar{float:right;background:none;border:0;font-size:20px;cursor:pointer;color:#64748b}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:9px 16px;border-radius:8px;font-size:12.5px;display:none;z-index:60}
 .aviso{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:9px;padding:10px 12px;margin-bottom:12px;font-size:12.5px;line-height:1.5}
+tr.cont td{border-top-color:transparent}
 </style>
 </head>
 <body>
 <div class="bq-topo">
   <a class="bq-marca" href="/los.html" title="Voltar ao menu">B<b>&amp;</b>Q</a>
-  <div><h1>Hospedagem e Passagem</h1><div class="bq-sub">Acompanhamento do setor de contratos — Protheus (pedidos e contas a pagar) + GLPI</div></div>
+  <div><h1>Hospedagem e Passagem</h1><div class="bq-sub">Acompanhamento do setor de contratos — cada linha é um chamado do GLPI, com o pedido do Protheus ao lado</div></div>
   <div class="dir"><span id="atualizado"></span><span id="quem"></span><button onclick="sair()">Sair</button></div>
 </div>
-<div class="abas" id="abas">
-  <button data-pg="resumo" class="on">Resumo</button>
-  <button data-pg="pedidos">Pedidos e solicitações</button>
-  <button data-pg="pagar">Contas a pagar</button>
-  <button data-pg="glpi">Chamados GLPI</button>
-  <button data-pg="cc">Centros de custo</button>
-</div>
 <div class="filtros">
-  <select id="f-mes" title="Mês de emissão"></select>
+  <select id="f-mes" title="Mês de abertura do chamado"></select>
+  <select id="f-cat"><option value="">Todas as categorias</option></select>
+  <select id="f-st"><option value="">Todos os status</option><option value="ABERTOS">Só abertos</option></select>
   <select id="f-filial"><option value="">Todas as filiais</option></select>
-  <select id="f-tipo"><option value="">Pedido e solicitação</option><option>PEDIDO DE COMPRA</option><option>SOLICITAÇÃO DE PAGAMENTO</option></select>
-  <select id="f-glpi"><option value="">Hospedagem e passagens</option><option>HOSPEDAGEM</option><option>PASSAGEM RODOVIÁRIA</option><option>PASSAGEM AÉREA</option></select>
-  <select id="f-pag"><option value="">Qualquer pagamento</option><option>PAGO</option><option>A VENCER</option><option>VENCIDO</option><option>PARCIAL</option><option>SEM TÍTULO</option></select>
-  <input type="search" id="f-busca" placeholder="Buscar pedido, fornecedor, CC, chamado…">
+  <select id="f-ped"><option value="">Com e sem pedido</option><option value="com">Só com pedido</option><option value="sem">Só sem pedido</option></select>
+  <input type="search" id="f-busca" placeholder="Buscar chamado, hóspede, pedido, fornecedor, CC…">
   <button class="btn" onclick="exportar()">⬇ Excel</button>
   <button class="btn sec" onclick="limpar()">Limpar</button>
   <span class="info" id="info">Carregando…</span>
 </div>
 <div class="wrap">
-  <div class="pg on" id="pg-resumo"></div>
-  <div class="pg" id="pg-pedidos"><div class="tab-l" id="tb-pedidos"></div></div>
-  <div class="pg" id="pg-pagar"></div>
-  <div class="pg" id="pg-glpi"></div>
-  <div class="pg" id="pg-cc"></div>
+  <div class="tab-l" id="tabela" style="max-height:calc(100vh - 175px)"></div>
 </div>
 <div id="modal" onclick="if(event.target===this)fecharModal()"><div class="m" id="modal-c"></div></div>
 <div id="toast"></div>
@@ -151,7 +138,7 @@ async function carregar(){
     cc.forEach(r=>CC[r.cc]=r);aj.forEach(r=>AJ[r.chave]=r);g.forEach(r=>GID[r.id]=r);
     const m={};(sl.data||[]).forEach(r=>m[r.chave]=r.atualizado_em);
     $('atualizado').textContent='Protheus: '+(dth(m['hospedagem'])||'—')+' · GLPI: '+(dth(m['glpi_chamados'])||'—');
-    montar();preencherFiltros();desenhar();
+    montar();montarRows();preencherFiltros();desenhar();
   }catch(e){$('info').textContent='Erro: '+e.message;console.error(e)}
 }
 
@@ -256,94 +243,7 @@ function atendGlpi(ch){
   return st.every(s=>/Fechado|Solucionado/i.test(s))?'ATENDIDO':'EM ATENDIMENTO';
 }
 
-function preencherFiltros(){
-  const meses=[...new Set(LINHAS.map(l=>l.mes))].sort().reverse();
-  const fm=$('f-mes'),v=fm.value;
-  fm.innerHTML='<option value="">Todos os meses</option>'+meses.map(m=>`<option value="${m}">${mesNome(m)}</option>`).join('');
-  fm.value=v;
-  const fs=[...new Set(LINHAS.map(l=>l.filial))].sort();
-  const ff=$('f-filial'),vf=ff.value;
-  ff.innerHTML='<option value="">Todas as filiais</option>'+fs.map(f=>`<option value="${esc(f)}">${esc(filNome(f))}</option>`).join('');
-  ff.value=vf;
-}
-function filtradas(semMes){
-  const mes=$('f-mes').value,fil=$('f-filial').value,tp=$('f-tipo').value,tg=$('f-glpi').value,pg=$('f-pag').value;
-  const b=$('f-busca').value.trim().toUpperCase();
-  return LINHAS.filter(l=>(semMes||!mes||l.mes===mes)&&(!fil||l.filial===fil)&&(!tp||l.tipo===tp)&&(!tg||l.tipo_glpi.includes(tg))
-    &&(!pg||l.pag.st===pg)
-    &&(!b||[l.numero,l.fornecedor,l.fornecedor_cod,l.cnpj,l.cc,l.cc_desc,l.contrato,l.chamado_txt,l.obs,l.nfs,l.obs_protheus].join(' ').toUpperCase().includes(b)));
-}
-function limpar(){FILTRO_EXTRA=null;['f-mes','f-filial','f-tipo','f-glpi','f-pag','f-busca'].forEach(i=>$(i).value='');desenhar()}
 
-let ABA='resumo';
-$('abas').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
-  ABA=b.dataset.pg;document.querySelectorAll('#abas button').forEach(x=>x.classList.toggle('on',x===b));
-  document.querySelectorAll('.pg').forEach(p=>p.classList.toggle('on',p.id==='pg-'+ABA));desenhar()});
-['f-mes','f-filial','f-tipo','f-glpi','f-pag'].forEach(i=>$(i).addEventListener('change',desenhar));
-$('f-busca').addEventListener('input',()=>{clearTimeout(desenhar._t);desenhar._t=setTimeout(desenhar,250)});
-
-function desenhar(){
-  const L=filtradas();
-  $('info').textContent=L.length+' de '+LINHAS.length+' pedidos/solicitações · '+brl(L.reduce((s,l)=>s+l.valor,0));
-  if(ABA==='resumo')resumo(L);
-  else if(ABA==='pedidos')pedidos(L);
-  else if(ABA==='pagar')pagar(L);
-  else if(ABA==='glpi')glpi();
-  else if(ABA==='cc')centros();
-}
-
-// ── RESUMO ───────────────────────────────────────────────────────────────────────────────────────────
-function agrupa(L,fn){const m={};L.forEach(l=>{const k=fn(l)||'(vazio)';(m[k]=m[k]||{q:0,v:0});m[k].q++;m[k].v+=l.valor});return m}
-function tabela(tit,m,rot,ordem){
-  let ks=Object.keys(m);
-  ks.sort(ordem||((a,b)=>m[b].v-m[a].v));
-  const tot=ks.reduce((s,k)=>s+m[k].v,0),tq=ks.reduce((s,k)=>s+m[k].q,0),mx=Math.max(1,...ks.map(k=>m[k].v));
-  return `<div class="caixa"><h3>${tit}</h3><table><tr><th>${rot}</th><th class="n">Qtd</th><th class="n">Valor</th><th class="n">%</th></tr>`+
-    ks.map(k=>`<tr><td>${esc(k)}<div class="barra"><i style="width:${(m[k].v/mx*100).toFixed(1)}%"></i></div></td><td class="n">${m[k].q}</td><td class="n">${brl(m[k].v)}</td><td class="n">${tot?(m[k].v/tot*100).toFixed(1):0}%</td></tr>`).join('')+
-    `<tr class="tot"><td>Total</td><td class="n">${tq}</td><td class="n">${brl(tot)}</td><td class="n">100%</td></tr></table></div>`;
-}
-function resumo(L){
-  const tot=L.reduce((s,l)=>s+l.valor,0);
-  const apr=L.filter(l=>l.st_pedido==='PENDENTE APROVAÇÃO'),pend=L.filter(l=>l.st_protheus==='PENDENTE LANÇAMENTO');
-  const semcc=L.filter(l=>!l.cc||!CC[l.cc]),pago=L.reduce((s,l)=>s+(l.pag.valor-l.pag.saldo),0),aberto=L.reduce((s,l)=>s+l.pag.saldo,0);
-  const venc=L.filter(l=>l.pag.st==='VENCIDO');
-  const k=(r,v,s,c,f)=>`<div class="kpi${f?' clic':''}" style="--c:${c}" ${f?`onclick="${f}"`:''}><div class="r">${r}</div><div class="v">${v}</div><div class="s">${s||''}</div></div>`;
-  let h=`<div class="kpis">`+
-    k('Valor total',brl(tot),L.length+' pedidos/solicitações','#0369a1')+
-    k('Pedidos de compra',L.filter(l=>l.tipo==='PEDIDO DE COMPRA').length,L.filter(l=>l.tipo!=='PEDIDO DE COMPRA').length+' solicitações de pagamento','#0369a1')+
-    k('Ticket médio',brl(L.length?tot/L.length:0),'','#0891b2')+
-    k('Aguardando aprovação',brl(apr.reduce((s,l)=>s+l.valor,0)),apr.length+' pedidos','#d97706',apr.length?"irPara('st_pedido','PENDENTE APROVAÇÃO')":'')+
-    k('Pendente no Protheus',pend.length,'pedidos sem nota lançada · '+brl(pend.reduce((s,l)=>s+l.valor,0)),'#dc2626',pend.length?"irPara('st_protheus','PENDENTE LANÇAMENTO')":'')+
-    k('Sem CC / sem contrato',brl(semcc.reduce((s,l)=>s+l.valor,0)),semcc.length+' pedidos','#7c3aed',semcc.length?"irPara('semcc',1)":'')+
-    k('Pago',brl(pago),'baixado no contas a pagar','#16a34a')+
-    k('A pagar',brl(aberto),venc.length?venc.length+' vencido(s)':'nenhum vencido',venc.length?'#dc2626':'#64748b',venc.length?"$('f-pag').value='VENCIDO';abrir('pedidos')":'')+
-    `</div>`;
-  h+='<div class="grade">';
-  h+=tabela('1 · Gastos por filial',agrupa(L,l=>filNome(l.filial)),'Filial');
-  const mf={};L.forEach(l=>{const f=filNome(l.filial);mf[f]=mf[f]||{a:0,f:0};mf[f][l.tipo_pag==='ANTECIPADO'?'a':'f']+=l.valor});
-  h+=`<div class="caixa"><h3>2 · Filial × tipo de pagamento</h3><table><tr><th>Filial</th><th class="n">Antecipado</th><th class="n">Faturado</th><th class="n">Total</th></tr>`+
-    Object.keys(mf).sort((a,b)=>(mf[b].a+mf[b].f)-(mf[a].a+mf[a].f)).map(f=>`<tr><td>${esc(f)}</td><td class="n">${brl(mf[f].a)}</td><td class="n">${brl(mf[f].f)}</td><td class="n">${brl(mf[f].a+mf[f].f)}</td></tr>`).join('')+
-    `<tr class="tot"><td>Total</td><td class="n">${brl(Object.values(mf).reduce((s,x)=>s+x.a,0))}</td><td class="n">${brl(Object.values(mf).reduce((s,x)=>s+x.f,0))}</td><td class="n">${brl(tot)}</td></tr></table></div>`;
-  h+=tabela('3 · Por centro de custo',agrupa(L,l=>l.cc?(l.cc+' — '+(l.cc_desc||'sem cadastro')):''),'Centro de custo');
-  h+=tabela('3b · Por contrato',agrupa(L,l=>l.contrato||(l.cc?'(CC sem contrato)':'')),'Contrato');
-  const LM=filtradas(true);
-  h+=tabela('4 · Por mês <small>(todos os meses)</small>',agrupa(LM,l=>mesNome(l.mes)),'Mês',(a,b)=>{const ix=x=>x==='(sem data)'?'0':('20'+x.slice(4)+String(MESES.indexOf(x.slice(0,3))).padStart(2,'0'));return ix(a).localeCompare(ix(b))});
-  h+=tabela('5 · Status do pedido',agrupa(L,l=>l.st_pedido),'Status');
-  h+=tabela('6 · Tipo (GLPI)',agrupa(L,l=>l.tipo_glpi),'Tipo');
-  h+=tabela('7 · Tipo de pagamento',agrupa(L,l=>l.tipo_pag),'Tipo');
-  h+=tabela('8 · Forma de pagamento',agrupa(L,l=>l.forma||'(não informada)'),'Forma');
-  h+=tabela('9 · Status no Protheus',agrupa(L,l=>l.st_protheus),'Status');
-  h+=tabela('10 · Tipo de solicitação',agrupa(L,l=>l.tipo),'Tipo');
-  h+=tabela('11 · Pagamento (contas a pagar)',agrupa(L,l=>l.pag.st),'Situação');
-  h+=tabela('12 · Maiores fornecedores',Object.fromEntries(Object.entries(agrupa(L,l=>l.fornecedor)).sort((a,b)=>b[1].v-a[1].v).slice(0,15)),'Fornecedor');
-  h+='</div>';
-  $('pg-resumo').innerHTML=h;
-}
-let FILTRO_EXTRA=null;
-function irPara(campo,valor){FILTRO_EXTRA={campo,valor};abrir('pedidos')}
-function abrir(pg){document.querySelector(`#abas button[data-pg="${pg}"]`).click()}
-
-// ── PEDIDOS ──────────────────────────────────────────────────────────────────────────────────────────
 const tagPag=s=>`<span class="tag ${s==='PAGO'?'t-ok':s==='VENCIDO'?'t-vm':s==='SEM TÍTULO'?'t-cz':'t-am'}">${s}</span>`;
 const tagSt=s=>`<span class="tag ${/ENTREGA TOTAL|LANÇADA|ATENDIDO/.test(s)?'t-ok':/CANCEL|ESTORNO/.test(s)?'t-vm':/PENDENTE/.test(s)?'t-am':'t-az'}">${esc(s)}</span>`;
 function sel(chave,campo,ops,v){
@@ -355,26 +255,6 @@ function inp(chave,campo,v,cls){
   if(!PODE)return esc(v);
   return `<input class="ed ${cls||''}" data-k="${esc(chave)}" data-c="${campo}" value="${esc(v)}">`;
 }
-function pedidos(L){
-  if(FILTRO_EXTRA){const{campo,valor}=FILTRO_EXTRA;L=L.filter(l=>campo==='semcc'?(!l.cc||!CC[l.cc]):l[campo]===valor)}
-  const aviso=FILTRO_EXTRA?`<div class="aviso" style="margin:10px">Mostrando só: <b>${esc(FILTRO_EXTRA.campo==='semcc'?'sem CC / sem contrato':FILTRO_EXTRA.valor)}</b> · <a class="lk" onclick="FILTRO_EXTRA=null;desenhar()">mostrar todos</a></div>`:'';
-  if(!L.length){$('tb-pedidos').innerHTML=aviso+'<div class="vazio">Nenhum pedido com esses filtros.</div>';return}
-  let h=aviso+`<table><thead><tr><th>Filial</th><th>Tipo</th><th>Número</th><th>Emissão</th><th>CC</th><th>Descrição CC</th><th class="n">Valor</th><th>Fornecedor</th><th>CNPJ</th>
-    <th>Condição</th><th>Pagamento</th><th>Data pgto</th><th>Tipo pgto</th><th>Forma</th><th>NFS</th><th>Status Protheus</th><th>Chamado GLPI</th><th>Tipo GLPI</th>
-    <th>Status do pedido</th><th>Atendimento</th><th>E-mail</th><th>Observação</th><th>Contrato</th></tr></thead><tbody>`;
-  for(const l of L){
-    h+=`<tr><td>${esc(l.filial)}</td><td>${l.tipo==='PEDIDO DE COMPRA'?'Pedido':'<b>Solicitação</b>'}</td>
-      <td><a class="lk" onclick="detalhe('${esc(l.chave)}')">${esc(l.numero)}</a></td><td>${dt(l.emissao)}</td>
-      <td>${esc(l.cc)||'<span class="tag t-vm">sem CC</span>'}</td><td>${esc(l.cc_desc)}</td><td class="n">${nfm(l.valor)}</td>
-      <td title="${esc(l.fornecedor_cod)}">${esc(l.fornecedor)}</td><td>${esc(l.cnpj)}</td><td>${esc(l.cond)}</td>
-      <td>${tagPag(l.pag.st)}</td><td>${dt(l.data_pag)}</td><td>${esc(l.tipo_pag)}</td><td>${sel(l.chave,'forma_pag',FORMAS,l.forma)}</td>
-      <td>${esc(l.nfs)}</td><td>${tagSt(l.st_protheus)}</td><td>${inp(l.chave,'chamado',l.chamado_txt)}</td><td>${esc(l.tipo_glpi)}</td>
-      <td>${tagSt(l.st_pedido)}</td><td>${sel(l.chave,'atendimento',ATEND,l.atendimento)}</td><td>${sel(l.chave,'email_enviado',SIMNAO,l.email)}</td>
-      <td>${inp(l.chave,'obs',l.obs,'obs')}</td><td>${esc(l.contrato)||(l.cc?'<span class="tag t-am">sem contrato</span>':'')}</td></tr>`;
-  }
-  h+=`</tbody><tfoot><tr class="tot"><td colspan="6">Total (${L.length})</td><td class="n">${nfm(L.reduce((s,l)=>s+l.valor,0))}</td><td colspan="16"></td></tr></tfoot></table>`;
-  $('tb-pedidos').innerHTML=h;
-}
 document.addEventListener('change',async e=>{
   const el=e.target;if(!el.classList||!el.classList.contains('ed')||!el.dataset.k)return;
   const chave=el.dataset.k,campo=el.dataset.c,valor=el.value.trim()||null;
@@ -384,7 +264,7 @@ document.addEventListener('change',async e=>{
   AJ[chave]=Object.assign(AJ[chave]||{chave},reg);
   el.classList.add('salvo');setTimeout(()=>el.classList.remove('salvo'),900);
   toast('Salvo');
-  if(campo==='chamado'||campo==='forma_pag'||campo==='atendimento'){const y=window.scrollY;montar();desenhar();window.scrollTo(0,y)}
+  if(campo==='chamado'||campo==='forma_pag'||campo==='pedido'){const y=$('tabela').scrollTop;montar();montarRows();desenhar();$('tabela').scrollTop=y}
 });
 
 function detalhe(chave){
@@ -419,109 +299,115 @@ function titulosTabela(ts){
 }
 
 // ── CONTAS A PAGAR ───────────────────────────────────────────────────────────────────────────────────
-function pagar(L){
-  const ts=L.flatMap(l=>l.tits.map(t=>Object.assign({linha:l},t)));
-  const soma=(arr,f)=>arr.reduce((s,t)=>s+(+t[f]||0),0);
-  const ab=ts.filter(t=>stTit(t)!=='PAGO'),vc=ts.filter(t=>stTit(t)==='VENCIDO');
-  const prox=ab.filter(t=>{const v=t.vencrea||t.vencto;if(!v||v<HOJE)return false;return (new Date(v)-new Date(HOJE))/864e5<=7});
-  const sem=L.filter(l=>l.pag.st==='SEM TÍTULO');
-  let h=`<div class="kpis">
-    <div class="kpi" style="--c:#0369a1"><div class="r">Títulos</div><div class="v">${ts.length}</div><div class="s">${brl(soma(ts,'valor'))}</div></div>
-    <div class="kpi" style="--c:#16a34a"><div class="r">Pago</div><div class="v">${brl(soma(ts,'valor')-soma(ts,'saldo'))}</div><div class="s">${ts.length-ab.length} títulos baixados</div></div>
-    <div class="kpi" style="--c:#d97706"><div class="r">Em aberto</div><div class="v">${brl(soma(ab,'saldo'))}</div><div class="s">${ab.length} títulos</div></div>
-    <div class="kpi" style="--c:#dc2626"><div class="r">Vencido</div><div class="v">${brl(soma(vc,'saldo'))}</div><div class="s">${vc.length} títulos</div></div>
-    <div class="kpi" style="--c:#0891b2"><div class="r">Vence em 7 dias</div><div class="v">${brl(soma(prox,'saldo'))}</div><div class="s">${prox.length} títulos</div></div>
-    <div class="kpi clic" style="--c:#64748b" onclick="$('f-pag').value='SEM TÍTULO';abrir('pedidos')"><div class="r">Pedidos sem título</div><div class="v">${sem.length}</div><div class="s">${brl(sem.reduce((s,l)=>s+l.valor,0))} — nota ainda não lançada</div></div>
-  </div>`;
-  const ord=ts.slice().sort((a,b)=>{const o={VENCIDO:0,'A VENCER':1,PARCIAL:1,PAGO:2};return (o[stTit(a)]-o[stTit(b)])||String(a.vencrea||a.vencto||'').localeCompare(String(b.vencrea||b.vencto||''))});
-  h+=`<div class="tab-l">${ts.length?`<table><thead><tr><th>Pedido / SP</th><th>Filial</th><th>Prefixo</th><th>Número</th><th>Parc.</th><th>Tipo</th><th>Fornecedor</th><th>CC</th><th>Emissão</th><th>Vencimento</th><th>Baixa</th><th class="n">Valor</th><th class="n">Saldo</th><th>Situação</th><th>Histórico</th><th>Natureza</th></tr></thead><tbody>`+
-    ord.map(t=>`<tr><td><a class="lk" onclick="detalhe('${esc(t.linha.chave)}')">${esc(t.linha.numero)}</a>${t.linha.tipo==='PEDIDO DE COMPRA'?'':' <span class="tag t-cz">SP</span>'}</td><td>${esc(t.filial)}</td><td>${esc(t.prefixo)}</td><td>${esc(t.num)}</td><td>${esc(t.parcela)}</td><td>${esc(t.tipo)}</td><td>${esc(t.fornecedor_nome)}</td><td>${esc(t.cc||t.linha.cc)}</td><td>${dt(t.emissao)}</td><td>${dt(t.vencrea||t.vencto)}</td><td>${dt(t.baixa)}</td><td class="n">${nfm(t.valor)}</td><td class="n">${nfm(t.saldo)}</td><td>${tagPag(stTit(t))}</td><td class="q">${esc(t.hist)}</td><td>${esc(t.natureza)}</td></tr>`).join('')+`</tbody></table>`:'<div class="vazio">Nenhum título com esses filtros.</div>'}</div>`;
-  $('pg-pagar').innerHTML=h;
-}
 
-// ── GLPI ─────────────────────────────────────────────────────────────────────────────────────────────
-let GF={st:'',cat:'',sem:false,b:''};
-function glpi(){
-  const mes=$('f-mes').value;
-  const aberto=g=>!/Fechado|Solucionado/i.test(g.status||'');
-  const base=G.filter(g=>!mes||(g.abertura||'').slice(0,7)===mes);
-  const L=base.filter(g=>(!GF.st||(GF.st==='ABERTOS'?aberto(g):g.status===GF.st))&&(!GF.cat||g.categoria===GF.cat)&&(!GF.sem||!GLPI_LINHA[g.id])
-    &&(!GF.b||[g.id,g.titulo,g.requerente,g.tecnico,g.pessoa].join(' ').toUpperCase().includes(GF.b.toUpperCase())));
-  const ab=base.filter(aberto),atr=ab.filter(g=>g.prazo&&new Date(g.prazo)<new Date());
-  const cats=[...new Set(G.map(g=>g.categoria).filter(Boolean))].sort(),sts=[...new Set(G.map(g=>g.status).filter(Boolean))].sort();
-  const porCat={};base.forEach(g=>{const c=(g.categoria||'(sem categoria)').replace(/^HOSPEDAGEM > /,'');porCat[c]=(porCat[c]||0)+1});
-  const lig=base.filter(g=>GLPI_LINHA[g.id]).length;
-  let h=`<div class="kpis">
-    <div class="kpi" style="--c:#0369a1"><div class="r">Chamados ${mes?mesNome(mes):'(todos)'}</div><div class="v">${base.length}</div><div class="s">${Object.entries(porCat).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([c,n])=>esc(c)+': '+n).join(' · ')}</div></div>
-    <div class="kpi clic" style="--c:#d97706" onclick="GF.st='ABERTOS';glpi()"><div class="r">Abertos</div><div class="v">${ab.length}</div><div class="s">novo, em atendimento ou pendente</div></div>
-    <div class="kpi" style="--c:#dc2626"><div class="r">Fora do prazo</div><div class="v">${atr.length}</div><div class="s">abertos com prazo de solução vencido</div></div>
-    <div class="kpi clic" style="--c:#16a34a" onclick="GF.sem=false;glpi()"><div class="r">Ligados a pedido/SP</div><div class="v">${lig}</div><div class="s">${base.length?Math.round(lig/base.length*100):0}% dos chamados</div></div>
-    <div class="kpi clic" style="--c:#7c3aed" onclick="GF.sem=true;glpi()"><div class="r">Sem pedido/SP ligado</div><div class="v">${base.length-lig}</div><div class="s">clique para listar</div></div>
-  </div>
-  <div class="filtros" style="border:1px solid var(--bq-borda);border-radius:10px;margin-bottom:10px">
-    <select onchange="GF.st=this.value;glpi()"><option value="">Todos os status</option><option value="ABERTOS"${GF.st==='ABERTOS'?' selected':''}>Só abertos</option>${sts.map(s=>`<option${GF.st===s?' selected':''}>${esc(s)}</option>`).join('')}</select>
-    <select onchange="GF.cat=this.value;glpi()"><option value="">Todas as categorias</option>${cats.map(c=>`<option${GF.cat===c?' selected':''}>${esc(c)}</option>`).join('')}</select>
-    <label style="font-size:12.5px"><input type="checkbox" ${GF.sem?'checked':''} onchange="GF.sem=this.checked;glpi()"> só sem pedido/SP ligado</label>
-    <input type="search" placeholder="Buscar ID, hóspede, requerente…" value="${esc(GF.b)}" oninput="GF.b=this.value;clearTimeout(glpi._t);glpi._t=setTimeout(glpi,300)" id="g-busca">
-    <span class="info">${L.length} chamados · o mês usa a data de abertura</span>
-  </div>`;
-  const ord=L.slice().sort((a,b)=>String(b.abertura||'').localeCompare(String(a.abertura||'')));
-  h+=`<div class="tab-l">${L.length?`<table><thead><tr><th>ID</th><th>Hóspede / passageiro</th><th>Data</th><th>Categoria</th><th>Status</th><th>Abertura</th><th>Prazo</th><th>Requerente</th><th>Técnico</th><th>Pedido / SP</th></tr></thead><tbody>`+
-    ord.slice(0,1500).map(g=>{const ls=GLPI_LINHA[g.id]||[];const fp=aberto(g)&&g.prazo&&new Date(g.prazo)<new Date();
-      return `<tr><td>${g.id}</td><td class="q" title="${esc(g.titulo)}">${esc(g.pessoa||g.titulo)}</td><td>${dt(g.data_ref)}</td><td>${esc((g.categoria||'').replace(/^HOSPEDAGEM > /,''))}</td>
-      <td><span class="tag ${/Fechado|Solucionado/i.test(g.status||'')?'t-ok':fp?'t-vm':'t-am'}">${esc(g.status)}</span></td><td>${dth(g.abertura)}</td>
-      <td>${dth(g.prazo)}${g.progresso!=null?' · '+g.progresso+'%':''}</td><td>${esc(g.requerente)}</td><td>${esc(g.tecnico)}</td>
-      <td>${ls.map(l=>`<a class="lk" onclick="detalhe('${esc(l.chave)}')">${esc(l.numero)}</a>`).join(', ')}</td></tr>`}).join('')+`</tbody></table>`+(ord.length>1500?'<div class="vazio">Mostrando os 1.500 mais recentes. Use os filtros para achar os outros.</div>':''):'<div class="vazio">'+(G.length?'Nenhum chamado com esses filtros.':'A planilha do GLPI ainda não foi carregada (upload_glpi.py).')+'</div>'}</div>`;
-  const foco=document.activeElement&&document.activeElement.id==='g-busca';
-  $('pg-glpi').innerHTML=h;
-  if(foco){const i=$('g-busca');i.focus();i.setSelectionRange(i.value.length,i.value.length)}
+// ── a planilha do GLPI é a mãe: uma linha por chamado × pedido ligado ─────────────────────────────────
+const DESDE_GLPI='2025-01-01';
+let ROWS=[];
+function pedidosDigitados(id){             // "274685", "13/274685", "AB3006903", vários separados por espaço/vírgula
+  const txt=(AJ['G|'+id]||{}).pedido||'';
+  const out=[];
+  for(const tok of txt.toUpperCase().split(/[\s,;]+/).filter(Boolean)){
+    let f='',n=tok;const m=tok.match(/^(\d{1,2})[\/|\-](.+)$/);if(m){f=m[1].padStart(2,'0');n=m[2]}
+    LINHAS.filter(l=>nz(l.numero)===nz(n)&&(!f||l.filial===f)).forEach(l=>out.push(l));
+  }
+  return out;
 }
+function montarRows(){
+  ROWS=[];
+  for(const g of G){
+    if((g.abertura||'')<DESDE_GLPI)continue;
+    const ls=[...new Set((GLPI_LINHA[g.id]||[]).concat(pedidosDigitados(g.id)))];
+    if(!ls.length)ROWS.push({g,l:null});
+    else ls.forEach(l=>ROWS.push({g,l}));
+  }
+  ROWS.sort((a,b)=>String(b.g.abertura||'').localeCompare(String(a.g.abertura||''))||(a.l&&b.l?a.l.numero.localeCompare(b.l.numero):0));
+}
+const aberto=g=>!/Fechado|Solucionado/i.test(g.status||'');
+const catCurta=c=>(c||'').replace(/^HOSPEDAGEM > /,'');
+function preencherFiltros(){
+  const meses=[...new Set(ROWS.map(r=>(r.g.abertura||'').slice(0,7)).filter(Boolean))].sort().reverse();
+  const fm=$('f-mes'),v=fm.value;
+  fm.innerHTML='<option value="">Todos os meses (desde 2025)</option>'+meses.map(m=>`<option value="${m}">${mesNome(m)}</option>`).join('');
+  fm.value=v||(fm.dataset.ini?'':meses[0]||'');fm.dataset.ini='1';
+  const cs=[...new Set(ROWS.map(r=>r.g.categoria).filter(Boolean))].sort(),fc=$('f-cat'),vc=fc.value;
+  fc.innerHTML='<option value="">Todas as categorias</option>'+cs.map(c=>`<option value="${esc(c)}">${esc(catCurta(c))}</option>`).join('');fc.value=vc;
+  const ss=[...new Set(ROWS.map(r=>r.g.status).filter(Boolean))].sort(),fs=$('f-st'),vs=fs.value;
+  fs.innerHTML='<option value="">Todos os status</option><option value="ABERTOS">Só abertos</option>'+ss.map(s=>`<option>${esc(s)}</option>`).join('');fs.value=vs;
+  const fl=[...new Set(ROWS.filter(r=>r.l).map(r=>r.l.filial))].sort(),ff=$('f-filial'),vf=ff.value;
+  ff.innerHTML='<option value="">Todas as filiais</option>'+fl.map(f=>`<option value="${esc(f)}">${esc(filNome(f))}</option>`).join('');ff.value=vf;
+}
+function filtradas(){
+  const mes=$('f-mes').value,cat=$('f-cat').value,st=$('f-st').value,fil=$('f-filial').value,pd=$('f-ped').value,b=$('f-busca').value.trim().toUpperCase();
+  return ROWS.filter(({g,l})=>(!mes||(g.abertura||'').startsWith(mes))&&(!cat||g.categoria===cat)&&(!st||(st==='ABERTOS'?aberto(g):g.status===st))
+    &&(!fil||(l&&l.filial===fil))&&(!pd||(pd==='com'?!!l:!l))
+    &&(!b||[g.id,g.titulo,g.pessoa,g.requerente,l&&l.numero,l&&l.fornecedor,l&&l.cnpj,l&&l.cc,l&&l.cc_desc,l&&l.contrato,l&&l.obs,l&&l.nfs].join(' ').toUpperCase().includes(b)));
+}
+function limpar(){['f-cat','f-st','f-filial','f-ped','f-busca'].forEach(i=>$(i).value='');$('f-mes').value='';desenhar()}
+['f-mes','f-cat','f-st','f-filial','f-ped'].forEach(i=>$(i).addEventListener('change',desenhar));
+$('f-busca').addEventListener('input',()=>{clearTimeout(desenhar._t);desenhar._t=setTimeout(desenhar,250)});
 
-// ── CENTROS DE CUSTO ─────────────────────────────────────────────────────────────────────────────────
-function centros(){
-  const usados={};LINHAS.forEach(l=>{if(l.cc){usados[l.cc]=usados[l.cc]||{q:0,v:0};usados[l.cc].q++;usados[l.cc].v+=l.valor}});
-  const falta=Object.keys(usados).filter(c=>!CC[c]||!CC[c].contrato);
-  const lista=[...new Set(Object.keys(CC).concat(Object.keys(usados)))].sort();
-  const ed=(cc,campo,v)=>PODE?`<input class="ed" data-cc="${esc(cc)}" data-c="${campo}" value="${esc(v)}">`:esc(v);
-  let h=falta.length?`<div class="aviso">${falta.length} centro(s) de custo usados em pedidos ainda sem contrato: <b>${falta.map(esc).join(', ')}</b>. Preencha abaixo.</div>`:'';
-  h+=`<div class="tab-l"><table><thead><tr><th>CC</th><th>Descrição</th><th>Contrato</th><th>Gestor</th><th>Cliente</th><th class="n">Pedidos</th><th class="n">Valor</th></tr></thead><tbody>`+
-    lista.sort((a,b)=>(falta.includes(b)-falta.includes(a))||a.localeCompare(b)).map(cc=>{const c=CC[cc]||{},u=usados[cc];
-      return `<tr${falta.includes(cc)?' style="background:#fffbeb"':''}><td>${esc(cc)}</td><td>${ed(cc,'descricao',c.descricao||'')}</td><td>${ed(cc,'contrato',c.contrato||'')}</td><td>${ed(cc,'gestor',c.gestor||'')}</td><td>${ed(cc,'cliente',c.cliente||'')}</td><td class="n">${u?u.q:''}</td><td class="n">${u?nfm(u.v):''}</td></tr>`}).join('')+
-    `</tbody></table></div>`;
-  if(PODE)h+=`<div style="margin-top:10px"><button class="btn" style="background:#0369a1;color:#fff;border:0;border-radius:7px;padding:8px 12px;font-weight:600;cursor:pointer" onclick="novoCC()">+ Novo centro de custo</button></div>`;
-  $('pg-cc').innerHTML=h;
+const MAX=800;
+function desenhar(){
+  const R=filtradas();
+  const peds=new Set(R.filter(r=>r.l).map(r=>r.l.chave)),cham=new Set(R.map(r=>r.g.id)),sem=new Set(R.filter(r=>!r.l).map(r=>r.g.id));
+  const tot=[...peds].reduce((s,k)=>s+(LINHAS.find(l=>l.chave===k)||{valor:0}).valor,0);
+  $('info').textContent=`${cham.size} chamados · ${peds.size} pedidos/SP (${brl(tot)}) · ${sem.size} sem pedido`;
+  if(!R.length){$('tabela').innerHTML='<div class="vazio">'+(G.length?'Nenhum chamado com esses filtros.':'A planilha do GLPI ainda não foi carregada (upload_glpi.py).')+'</div>';return}
+  let h=`<table><thead><tr><th>Chamado</th><th>Hóspede / passageiro</th><th>Data</th><th>Categoria</th><th>Status chamado</th><th>Requerente</th>
+    <th>Filial</th><th>Tipo</th><th>Nº pedido</th><th>Emissão</th><th>Mês</th><th>CC</th><th>Descrição CC</th><th class="n">Valor</th><th>Fornecedor</th><th>CNPJ</th>
+    <th>Condição</th><th>Pagamento</th><th>Data pgto</th><th>Tipo pgto</th><th>Forma</th><th>NFS</th><th>Status Protheus</th><th>Status do pedido</th>
+    <th>E-mail</th><th>Observação</th><th>Contrato</th></tr></thead><tbody>`;
+  let ant=null;
+  for(const {g,l} of R.slice(0,MAX)){
+    const novo=g.id!==ant;ant=g.id;
+    const k=l?l.chave:'G|'+g.id;
+    const cg=novo?'':' style="color:#94a3b8"';
+    h+=`<tr${novo?'':' class="cont"'}><td${cg}><b>${g.id}</b></td><td class="q"${cg} title="${esc(g.titulo)}">${esc(g.pessoa||g.titulo)}</td><td${cg}>${dt(g.data_ref)||dt(g.abertura)}</td>
+      <td${cg}>${esc(catCurta(g.categoria))}</td><td><span class="tag ${aberto(g)?'t-am':'t-ok'}">${esc(g.status)}</span></td><td${cg}>${esc(g.requerente)}</td>`;
+    if(l){
+      h+=`<td>${esc(l.filial)}</td><td>${l.tipo==='PEDIDO DE COMPRA'?'Pedido':'<b>Solicitação</b>'}</td>
+        <td><a class="lk" onclick="detalhe('${esc(l.chave)}')">${esc(l.numero)}</a>${PODE?` <a class="lk" title="Ligar mais um pedido a este chamado" onclick="digitar(${g.id})">+</a>`:''}</td>
+        <td>${dt(l.emissao)}</td><td>${l.mes?MESES[+l.mes.slice(5,7)-1]:''}</td><td>${esc(l.cc)||'<span class="tag t-vm">sem CC</span>'}</td><td>${esc(l.cc_desc)}</td>
+        <td class="n">${nfm(l.valor)}</td><td>${esc(l.fornecedor)}</td><td>${esc(l.cnpj)}</td><td>${esc(l.cond)}</td><td>${tagPag(l.pag.st)}</td><td>${dt(l.data_pag)}</td>
+        <td>${esc(l.tipo_pag)}</td><td>${sel(k,'forma_pag',FORMAS,l.forma)}</td><td>${esc(l.nfs)}</td><td>${tagSt(l.st_protheus)}</td><td>${tagSt(l.st_pedido)}</td>
+        <td>${sel(k,'email_enviado',SIMNAO,l.email)}</td><td>${inp(k,'obs',l.obs,'obs')}</td><td>${esc(l.contrato)||(l.cc?'<span class="tag t-am">sem contrato</span>':'')}</td>`;
+    }else{
+      const a=AJ[k]||{};
+      h+=`<td></td><td></td><td>${PODE?`<input class="ed" data-k="${esc(k)}" data-c="pedido" value="${esc(a.pedido||'')}" placeholder="digite o pedido" title="Número do pedido ou da SP (ex.: 274685 ou 13/274685). Vários: separe por espaço." style="min-width:110px">`:'<span style="color:#cbd5e1">—</span>'}${a.pedido?' <span class="tag t-vm" title="Não achei esse número entre os pedidos/SP de hospedagem e passagem">não encontrado</span>':''}</td>
+        <td colspan="15" style="color:#cbd5e1">sem pedido ligado</td><td>${sel(k,'email_enviado',SIMNAO,a.email_enviado||'')}</td><td>${inp(k,'obs',a.obs||'','obs')}</td><td></td>`;
+    }
+    h+='</tr>';
+  }
+  h+='</tbody></table>'+(R.length>MAX?`<div class="vazio">Mostrando ${MAX} de ${R.length} linhas. Escolha um mês ou use a busca para ver as outras.</div>`:'');
+  $('tabela').innerHTML=h;
 }
-document.addEventListener('change',async e=>{
-  const el=e.target;if(!el.dataset||!el.dataset.cc)return;
-  const cc=el.dataset.cc,campo=el.dataset.c,reg={cc,[campo]:el.value.trim()||null,atualizado_por:EU,atualizado_em:new Date().toISOString()};
-  const{error}=await db.from('hosp_cc_contrato').upsert(reg,{onConflict:'cc'});
-  if(error){toast('Não salvou: '+error.message);return}
-  CC[cc]=Object.assign(CC[cc]||{cc},reg);el.classList.add('salvo');setTimeout(()=>el.classList.remove('salvo'),900);toast('Salvo');
-  montar();
-});
-async function novoCC(){
-  const cc=(prompt('Código do centro de custo (ex.: 157010101):')||'').replace(/\D/g,'');if(!cc)return;
-  if(CC[cc])return toast('Esse CC já existe');
-  const{error}=await db.from('hosp_cc_contrato').upsert({cc,atualizado_por:EU},{onConflict:'cc'});
+async function digitar(id){
+  const k='G|'+id,atual=(AJ[k]||{}).pedido||'';
+  const v=prompt('Pedidos/SP ligados ao chamado '+id+' (além dos que já aparecem). Ex.: 274685 ou 13/274685. Vários: separe por espaço.',atual);
+  if(v===null)return;
+  const reg={chave:k,pedido:v.trim()||null,atualizado_por:EU,atualizado_em:new Date().toISOString()};
+  const{error}=await db.from('hosp_ajuste').upsert(reg,{onConflict:'chave'});
   if(error)return toast('Não salvou: '+error.message);
-  CC[cc]={cc};montar();centros();
+  AJ[k]=Object.assign(AJ[k]||{chave:k},reg);toast('Salvo');montar();montarRows();desenhar();
 }
 
-// ── EXCEL (mesmas colunas da planilha de acompanhamento) ──────────────────────────────────────────────
+// ── EXCEL (colunas da planilha de acompanhamento, com o GLPI na frente) ───────────────────────────────
 function exportar(){
   if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
-  const L=filtradas(),d=v=>v?new Date(v+'T12:00:00'):null;
-  const linhas=L.map(l=>({'FILIAL':filNome(l.filial),'TIPO':l.tipo,'NÚMERO DO PEDIDO':l.numero,'DATA EMISSÃO':d(l.emissao),'MÊS':l.mes?MESES[+l.mes.slice(5,7)-1]:'',
-    'CENTRO DE CUSTO':l.cc,'DESCRIÇÃO CENTRO DE CUSTO':l.cc_desc,'VALOR':l.valor,'CÓDIGO DO FORNECEDOR':l.fornecedor_cod,'FORNECEDOR':l.fornecedor,'CNPJ':l.cnpj,
-    'CONDIÇÃO DE PAGAMENTO':l.cond,'DATA DE PAGAMENTO':d(l.data_pag),'SITUAÇÃO NO CONTAS A PAGAR':l.pag.st,'SALDO A PAGAR':l.pag.saldo,'TIPO DE PAGAMENTO':l.tipo_pag,
-    'FORMA DE PAGAMENTO':l.forma,'NFS LANÇADA':l.nfs,'STATUS DO PROTHEUS':l.st_protheus,'CHAMADO DO GLPI':l.chamado_txt,'TIPO DE GLPI':l.tipo_glpi,
-    'STATUS DO PEDIDO':l.st_pedido,'ATENDIMENTO':l.atendimento,'ENVIADO NO E-MAIL':l.email,'OBSERVAÇÃO':l.obs,'CONTRATO':l.contrato}));
+  const d=v=>v?new Date(String(v).slice(0,10)+'T12:00:00'):null;
+  const linhas=filtradas().map(({g,l})=>{const a=l||{},aj=AJ['G|'+g.id]||{};return{
+    'CHAMADO DO GLPI':g.id,'HÓSPEDE / PASSAGEIRO':g.pessoa||g.titulo,'DATA':d(g.data_ref||g.abertura),'CATEGORIA':catCurta(g.categoria),'STATUS DO CHAMADO':g.status,'REQUERENTE':g.requerente,
+    'FILIAL':l?filNome(a.filial):'','TIPO':a.tipo||'','NÚMERO DO PEDIDO':a.numero||'','DATA EMISSÃO':d(a.emissao),'MÊS':a.mes?MESES[+a.mes.slice(5,7)-1]:'',
+    'CENTRO DE CUSTO':a.cc||'','DESCRIÇÃO CENTRO DE CUSTO':a.cc_desc||'','VALOR':l?a.valor:null,'CÓDIGO DO FORNECEDOR':a.fornecedor_cod||'','FORNECEDOR':a.fornecedor||'','CNPJ':a.cnpj||'',
+    'CONDIÇÃO DE PAGAMENTO':a.cond||'','SITUAÇÃO DO PAGAMENTO':l?a.pag.st:'','DATA DE PAGAMENTO':d(a.data_pag),'TIPO DE PAGAMENTO':a.tipo_pag||'','FORMA DE PAGAMENTO':l?a.forma:'',
+    'NFS LANÇADA':a.nfs||'','STATUS DO PROTHEUS':a.st_protheus||'','STATUS DO PEDIDO':a.st_pedido||'',
+    'ENVIADO NO E-MAIL':l?a.email:(aj.email_enviado||''),'OBSERVAÇÃO':l?a.obs:(aj.obs||''),'CONTRATO':a.contrato||''}});
   const ws=XLSX.utils.json_to_sheet(linhas,{cellDates:true,dateNF:'dd/mm/yyyy'});
   const rg=XLSX.utils.decode_range(ws['!ref']||'A1');
-  for(let r=1;r<=rg.e.r;r++)[7,14].forEach(c=>{const x=ws[XLSX.utils.encode_cell({r,c})];if(x)x.z='#,##0.00'});
+  for(let r=1;r<=rg.e.r;r++){const x=ws[XLSX.utils.encode_cell({r,c:13})];if(x)x.z='#,##0.00'}
   ws['!cols']=Object.keys(linhas[0]||{}).map(k=>({wch:Math.max(10,Math.min(40,k.length+2))}));
   ws['!autofilter']={ref:ws['!ref']||'A1'};
-  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'PEDIDOS');
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'ACOMPANHAMENTO');
   XLSX.writeFile(wb,'Acompanhamento_Hospedagem_Passagem_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 

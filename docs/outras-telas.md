@@ -166,10 +166,13 @@ agora amarra SC × pedido por **nº SC + filial**. "Top descrições" (campo ine
   direto na conta dele (Settings → General → Delete project).
 
 ## hospedagem.html — Hospedagem e Passagem (dez/2026, com login, painel "hospedagem")
-Substitui a "PLANILHA DE ACOMPANHAMENTO DE HOSPEDAGEM E PASSAGEM – SETOR DE CONTRATO". Abas: Resumo (os mesmos quadros da aba
-RESUMO, com filtro de mês de emissão), Pedidos e solicitações (as colunas da aba PEDIDOS; forma de pagamento, chamado, atendimento,
-e-mail e observação são editáveis e ficam em `hosp_ajuste`), Contas a pagar (títulos da LWHSE2010), Chamados GLPI e Centros de custo
-(CC → contrato/gestor/cliente, editável, em `hosp_cc_contrato`). Exporta para Excel no layout da planilha.
+Substitui a "PLANILHA DE ACOMPANHAMENTO DE HOSPEDAGEM E PASSAGEM – SETOR DE CONTRATO" (aposentada em 07/12/2026).
+**A planilha do GLPI é a mãe**: uma tabela só, sem abas; cada linha é um chamado do GLPI aberto desde 01/01/2025 × pedido/SP ligado
+(chamado com 2 pedidos = 2 linhas; sem pedido = 1 linha com "digite o pedido"). Ao lado vêm as colunas da planilha antiga, do Protheus.
+Ligação chamado → pedido: número do chamado em `hosp_ajuste.chamado` do pedido (carga da planilha antiga), na observação do pedido
+(C7_OBS) ou no histórico do título (E2_HIST); ou o pedido digitado na linha do chamado (`hosp_ajuste.pedido`, chave `G|id`;
+aceita "274685", "13/274685", vários separados por espaço). Forma de pagamento, e-mail e observação são editáveis. Filtro padrão:
+mês mais recente. Exporta para Excel.
 - Banco: `docs/sql/hospedagem.sql` (hosp_pedidos, hosp_titulos, glpi_chamados, hosp_cc_contrato, hosp_ajuste; RLS por `tem_acesso('hospedagem')`).
 - `scripts/sync_hospedagem.py` (maestro: 08:40, 12:40, 17:40): SC7 dos produtos 700000010 hotelaria, 700000140 passagem rodoviária,
   700000139 passagem aérea + PEDIDOS_SCS + SD1 (D1_PEDIDO) + SA2; SE2 ligado por "PC: nº" no E2_HIST, pela nota do pedido, ou como
