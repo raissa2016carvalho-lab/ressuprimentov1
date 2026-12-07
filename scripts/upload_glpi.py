@@ -16,7 +16,9 @@ Precisa: pip install openpyxl supabase
 import os, re, sys, glob, datetime
 
 # ── PASTA DA REDE ONDE A PLANILHA DO GLPI É SALVA ──────────────────────────────────────────────────────
-# Troque pelo caminho da pasta (pode ser \\servidor\pasta ou uma letra de unidade, ex.: r"G:\CONTRATOS\GLPI").
+# Troque pelo caminho da pasta (pode ser \\servidor\pasta ou uma letra de unidade, ex.: r"G:\CONTRATOS\GLPI"),
+# ou pelo caminho do próprio arquivo (se ele é sempre substituído com o mesmo nome).
+# Se a pasta não existir, usa a planilha *GLPI*.xlsx mais nova da pasta Downloads do usuário.
 PASTA_GLPI = r"\\servidor\pasta\GLPI"
 PADRAO = "*.xlsx"           # só arquivos .xlsx; o mais novo (pela data de modificação) é o que sobe
 LOTE = 500
@@ -153,9 +155,17 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1].lower().endswith(".xlsx"):
         arquivo = sys.argv[1]
     else:
-        arqs = [a for a in glob.glob(os.path.join(PASTA_GLPI, PADRAO)) if not os.path.basename(a).startswith("~$")]
+        if PASTA_GLPI.lower().endswith(".xlsx") and os.path.isfile(PASTA_GLPI):     # caminho do próprio arquivo
+            arqs = [PASTA_GLPI]
+        else:
+            arqs = [a for a in glob.glob(os.path.join(PASTA_GLPI, PADRAO)) if not os.path.basename(a).startswith("~$")]
+        if not arqs:                    # pasta não configurada / sem acesso: procura na pasta Downloads do usuário
+            down = os.path.join(os.path.expanduser("~"), "Downloads")
+            arqs = [a for a in glob.glob(os.path.join(down, "*GLPI*.xlsx")) if not os.path.basename(a).startswith("~$")]
+            if arqs:
+                print(f"   (não achei planilha em {PASTA_GLPI}; usando a mais nova de {down})")
         if not arqs:
-            raise SystemExit("❌ Nenhuma planilha .xlsx na pasta " + PASTA_GLPI +
+            raise SystemExit("❌ Nenhuma planilha .xlsx na pasta " + PASTA_GLPI + " nem planilha *GLPI*.xlsx em Downloads"
                              " (confira o caminho em PASTA_GLPI no começo do upload_glpi.py)")
         arquivo = max(arqs, key=os.path.getmtime)
     print(f"📥 Lendo {arquivo}")
