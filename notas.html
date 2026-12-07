@@ -705,7 +705,7 @@ function htmlBaixa(n){
   const dB=d=>String(d).slice(0,10).split('-').reverse().join('/');
   let b=BAIXA[n.id];if(b===undefined)return '<span class="herdado">buscando…</span>';
   if(!b||!b.baixa)return b&&b.baixa_parcial?'<span class="herdado" title="Ainda falta parcela: saldo '+fmtR(b.saldo)+' de '+fmtR(b.valor)+'">parcial em '+dB(b.baixa_parcial)+'</span>':'';
-  return '<span title="'+esc((b.parcelas>1?b.parcelas+' parcelas':'1 parcela')+' · '+fmtR(b.valor)+(b.fatura?' · paga pela fatura '+b.fatura:''))+'">'+dB(b.baixa)+'</span>'}
+  return '<span title="'+esc((b.parcelas>1?b.parcelas+' parcelas':'1 parcela')+' · '+fmtR(b.valor)+(b.fatura?' · paga pela fatura '+b.fatura:''))+'">✅ '+dB(b.baixa)+'</span>'}
 async function mtzBuscarPedidos(ns){
   let falta=new Set();ns.forEach(n=>{let x=mtzSla(n);if(x.ped&&!x.pedDt&&PED_DT[String(n.filial||'').trim()+'|'+x.ped]===undefined)falta.add(x.ped)});
   if(!falta.size)return false;let l=[...falta];
