@@ -164,3 +164,21 @@ agora amarra SC × pedido por **nº SC + filial**. "Top descrições" (campo ine
 ## manutencao.html — apagada em 24/11/2026
 - Usava outro projeto Supabase (`vvwtqbehfwrgcmbjdniu`, fora da conta do ressuprimento). Apagar esse projeto é feito
   direto na conta dele (Settings → General → Delete project).
+
+## hospedagem.html — Hospedagem e Passagem (dez/2026, com login, painel "hospedagem")
+Substitui a "PLANILHA DE ACOMPANHAMENTO DE HOSPEDAGEM E PASSAGEM – SETOR DE CONTRATO". Abas: Resumo (os mesmos quadros da aba
+RESUMO, com filtro de mês de emissão), Pedidos e solicitações (as colunas da aba PEDIDOS; forma de pagamento, chamado, atendimento,
+e-mail e observação são editáveis e ficam em `hosp_ajuste`), Contas a pagar (títulos da LWHSE2010), Chamados GLPI e Centros de custo
+(CC → contrato/gestor/cliente, editável, em `hosp_cc_contrato`). Exporta para Excel no layout da planilha.
+- Banco: `docs/sql/hospedagem.sql` (hosp_pedidos, hosp_titulos, glpi_chamados, hosp_cc_contrato, hosp_ajuste; RLS por `tem_acesso('hospedagem')`).
+- `scripts/sync_hospedagem.py` (maestro: 08:40, 12:40, 17:40): SC7 dos produtos 700000010 hotelaria, 700000140 passagem rodoviária,
+  700000139 passagem aérea + PEDIDOS_SCS + SD1 (D1_PEDIDO) + SA2; SE2 ligado por "PC: nº" no E2_HIST, pela nota do pedido, ou como
+  solicitação de pagamento (E2_ORIGEM ≠ MATA100 de fornecedor de hospedagem / palavra-chave no histórico / natureza em NATUREZAS /
+  número já marcado no painel). Impostos (TX, ISS, INS, IR-...) ficam de fora.
+- `scripts/upload_glpi.py` (maestro: 08:30, 12:30, 17:30): planilha mais nova da pasta `PASTA_GLPI` (configurar no começo do arquivo);
+  grava por ID ("64 186" → 64186), hóspede e data tirados do título, prazo e % de "Tempo para solução + Progresso".
+- Regras da tela: pagamento PAGO (saldo 0) / PARCIAL / VENCIDO / A VENCER / SEM TÍTULO; ANTECIPADO quando a condição tem
+  ANTECIP/VISTA/CARTÃO, há título PA ou a baixa foi antes da nota; status do Protheus LANÇADA (tem nota) / PENDENTE LANÇAMENTO /
+  CANCELADO; chamado = o digitado ou números de 5–6 dígitos da observação do pedido / histórico do título que existem no GLPI.
+- Carga inicial (07/12/2026): CC/contratos e os campos manuais da planilha de 30/11/2026 (175 linhas; chave `P|filial|pedido`
+  ou `T|filial|número do título`, sem zeros à esquerda).
