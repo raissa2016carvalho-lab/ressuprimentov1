@@ -150,7 +150,8 @@ def main():
 
     regs = []
     for n in notas.values():
-        ult = max(n.pop("_baixas")) if n["_baixas"] else None
+        bx = n.pop("_baixas")
+        ult = max(bx) if bx else None
         va, vt = n.pop("_venc_aberto"), n.pop("_venc")
         quitada = n["saldo"] <= 0.009
         n.update(baixa=ult if quitada else None, baixa_parcial=None if quitada else ult,
