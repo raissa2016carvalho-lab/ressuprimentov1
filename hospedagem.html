@@ -137,12 +137,14 @@ async function carregar(){
       db.from('sync_log').select('chave,atualizado_em').in('chave',['hospedagem','glpi_chamados','rodar:hospedagem','rodar:glpi'])
     ]);
     P=p;T=t;G=g;CC={};AJ={};GID={};
-    // NFS-e que chegaram no NFe Master (sem pedido): para achar a nota dos pedidos que ainda não têm nota lançada
+    // notas desses fornecedores no NFe Master (qualquer modelo): para trazer a nota de cada pedido (pelo número ou por CNPJ+filial+valor)
     const cnpjs=[...new Set(p.map(i=>(i.fornecedor_cnpj||'').replace(/\D/g,'')).filter(Boolean))];
+    const ini=p.map(i=>i.emissao).filter(Boolean).sort()[0];
+    const desde=ini?new Date(new Date(ini.slice(0,10)).getTime()-120*864e5).toISOString().slice(0,10):'2025-01-01';
     NFSE=[];
     for(let i=0;i<cnpjs.length;i+=60){
-      const{data,error}=await db.from('nfe_master').select('numero,filial,fornecedor_cnpj,valor_total,emissao,chegada').eq('modelo','NFSE')
-        .in('fornecedor_cnpj',cnpjs.slice(i,i+60)).gte('emissao','2025-11-01').limit(5000);
+      const{data,error}=await db.from('nfe_master').select('numero,serie,modelo,filial,fornecedor_cnpj,valor_total,emissao,chegada,status_nfe')
+        .in('fornecedor_cnpj',cnpjs.slice(i,i+60)).gte('emissao',desde).or('status_nfe.is.null,status_nfe.neq.C').limit(5000);
       if(!error)NFSE=NFSE.concat(data||[]);
     }
     cc.forEach(r=>CC[r.cc]=r);aj.forEach(r=>AJ[r.chave]=r);g.forEach(r=>GID[r.id]=r);
@@ -247,25 +249,44 @@ function montar(){
   GLPI_LINHA={};LINHAS.forEach(l=>l.chamados.forEach(c=>(GLPI_LINHA[c]=GLPI_LINHA[c]||[]).push(l)));
   casarNfse();
 }
-// pedido sem nota lançada × NFS-e recebida: mesmo CNPJ, mesma filial, mesmo valor, emitida de 15 dias antes a 90 dias depois do
-// pedido; nota já lançada em outro pedido não conta; cada nota vai para um pedido só (o de data mais próxima)
+// nota do NFe Master de cada pedido de compra:
+//  1) pedido com nota lançada (SD1): a mesma nota no NFe Master, pelo CNPJ + número (de preferência na mesma filial);
+//  2) se não achar pelo número, ou se o pedido ainda não tem nota: mesmo CNPJ, mesma filial, mesmo valor (do pedido ou da nota),
+//     emitida de 45 dias antes a 90 dias depois do pedido (há pedido feito depois da estadia). Cada nota vai para um pedido só
+//     (o de data mais próxima) e nota já lançada em outro pedido não conta.
 function casarNfse(){
   const so=c=>String(c||'').replace(/\D/g,''),dias=(a,b)=>(new Date(String(a).slice(0,10))-new Date(String(b).slice(0,10)))/864e5;
+  const chv=n=>n.fornecedor_cnpj+'|'+nz(String(n.numero));
   const usadas=new Set();
   P.forEach(i=>{if(i.nf_doc)String(i.nf_doc).split('/').forEach(d=>usadas.add(so(i.fornecedor_cnpj)+'|'+nz(d.trim())))});
-  const pares=[];
-  LINHAS.forEach(l=>{l.nfse=null;
-    if(l.tipo!=='PEDIDO DE COMPRA'||l.nfs||l.st_protheus==='CANCELADO'||!l.emissao)return;
-    const c=so(l.cnpj);
+  const nUsada=new Set(),pares=[];
+  LINHAS.forEach(l=>{l.nfse=null;l.nfm=[];l.nfm_via='';
+    if(l.tipo!=='PEDIDO DE COMPRA'||!l.emissao)return;
+    const c=so(l.cnpj);if(!c)return;
+    if(l.nfs){
+      for(const num of l.nfs.split('/').map(s=>nz(s.trim())).filter(Boolean)){
+        const ach=NFSE.filter(n=>n.fornecedor_cnpj===c&&nz(String(n.numero))===num);
+        const n=ach.find(n=>n.filial===l.filial)||ach[0];
+        if(n&&!nUsada.has(chv(n))){l.nfm.push(n);nUsada.add(chv(n))}
+      }
+      if(l.nfm.length){l.nfm_via='número';return}
+    }
+    if(l.st_protheus==='CANCELADO')return;
+    const vals=[l.valor,l.nf_valor].filter(v=>v!=null&&+v>0).map(Number);
     NFSE.forEach(n=>{
-      if(n.fornecedor_cnpj!==c||n.filial!==l.filial||Math.abs((+n.valor_total||0)-l.valor)>0.02||usadas.has(c+'|'+nz(n.numero)))return;
-      const d=dias(n.emissao,l.emissao);if(d<-15||d>90)return;
+      if(n.fornecedor_cnpj!==c||n.filial!==l.filial||!vals.some(v=>Math.abs((+n.valor_total||0)-v)<=0.02))return;
+      if(!l.nfs&&usadas.has(chv(n)))return;
+      const d=dias(n.emissao,l.emissao);if(d<-45||d>90)return;
       pares.push({l,n,d:Math.abs(d)});
     });
   });
   pares.sort((a,b)=>a.d-b.d);
-  const nUsada=new Set();
-  for(const {l,n} of pares){const k=n.fornecedor_cnpj+'|'+n.numero;if(l.nfse||nUsada.has(k))continue;l.nfse=n;nUsada.add(k)}
+  for(const {l,n} of pares){const k=chv(n);if(l.nfm.length||nUsada.has(k))continue;
+    l.nfm=[n];l.nfm_via='valor';nUsada.add(k);if(!l.nfs)l.nfse=n}
+}
+function notaMaster(l){
+  if(!l.nfm||!l.nfm.length)return l.tipo==='PEDIDO DE COMPRA'?'<span style="color:#cbd5e1">não achei</span>':'';
+  return l.nfm.map(n=>`<span class="tag ${l.nfm_via==='número'?'t-ok':'t-az'}" title="${esc((n.modelo||'')+' '+n.numero+(n.serie?' série '+n.serie:'')+' · filial '+n.filial+' · emitida em '+dt(n.emissao)+(n.chegada?' · chegou em '+dt(n.chegada):'')+' · R$ '+nfm(n.valor_total)+' · achada '+(l.nfm_via==='número'?'pelo número da nota lançada':'pelo mesmo CNPJ, filial e valor'))}">${esc(String(n.numero))} · ${dt(n.emissao)}</span>`).join(' ');
 }
 function atendGlpi(ch){
   if(!ch.length)return '';
@@ -388,7 +409,7 @@ function desenhar(){
   if(!R.length){$('tabela').innerHTML='<div class="vazio">'+(G.length?'Nenhum chamado com esses filtros.':'A planilha do GLPI ainda não foi carregada (upload_glpi.py).')+'</div>';return}
   let h=`<table><thead><tr><th>Chamado</th><th>Hóspede / passageiro</th><th>Data</th><th>Categoria</th><th>Status chamado</th><th>Requerente</th>
     <th>Filial</th><th>Tipo</th><th>Nº pedido</th><th>Emissão</th><th>Mês</th><th>CC</th><th>Descrição CC</th><th class="n">Valor</th><th>Fornecedor</th><th>CNPJ</th>
-    <th>Condição</th><th>Pagamento</th><th>Data pgto</th><th>Tipo pgto</th><th>Forma</th><th>Nota</th><th>Série</th><th>Lançada em</th><th class="n">Valor NF</th><th>Status Protheus</th><th>Status do pedido</th>
+    <th>Condição</th><th>Pagamento</th><th>Data pgto</th><th>Tipo pgto</th><th>Forma</th><th>Nota</th><th>Série</th><th>Lançada em</th><th class="n">Valor NF</th><th title="A nota no NFe Master: pelo número da nota lançada ou, sem número, pelo mesmo CNPJ, filial e valor">NFe Master</th><th>Status Protheus</th><th>Status do pedido</th>
     <th>E-mail</th><th>Observação</th><th>Contrato</th></tr></thead><tbody>`;
   let ant=null;
   for(const {g,l} of R.slice(0,MAX)){
@@ -402,12 +423,12 @@ function desenhar(){
         <td><a class="lk" onclick="detalhe('${esc(l.chave)}')">${esc(l.numero)}</a>${PODE?` <a class="lk" title="Ligar mais um pedido a este chamado" onclick="digitar(${g.id})">+</a>`:''}</td>
         <td>${dt(l.emissao)}</td><td>${l.mes?MESES[+l.mes.slice(5,7)-1]:''}</td><td>${esc(l.cc)||'<span class="tag t-vm">sem CC</span>'}</td><td>${esc(l.cc_desc)}</td>
         <td class="n">${nfm(l.valor)}</td><td>${esc(l.fornecedor)}</td><td>${esc(l.cnpj)}</td><td>${esc(l.cond)}</td><td>${tagPag(l.pag.st)}</td><td>${dt(l.data_pag)}</td>
-        <td>${esc(l.tipo_pag)}</td><td>${sel(k,'forma_pag',FORMAS,l.forma)}</td><td>${esc(l.nfs)||(l.nfse?`<span class="tag t-az" title="NFS-e recebida em ${dt(l.nfse.chegada||l.nfse.emissao)} (mesmo CNPJ, filial e valor), ainda não lançada no Protheus">NFS-e ${esc(l.nfse.numero)} chegou · falta lançar</span>`:'<span class="tag t-am">sem nota</span>')}</td><td>${esc(l.nf_serie)}</td><td>${dt(l.nf_dt)}</td><td class="n">${l.nf_valor!=null?nfm(l.nf_valor):''}</td><td>${tagSt(l.st_protheus)}</td><td>${tagSt(l.st_pedido)}</td>
+        <td>${esc(l.tipo_pag)}</td><td>${sel(k,'forma_pag',FORMAS,l.forma)}</td><td>${esc(l.nfs)||(l.nfse?`<span class="tag t-az" title="NFS-e recebida em ${dt(l.nfse.chegada||l.nfse.emissao)} (mesmo CNPJ, filial e valor), ainda não lançada no Protheus">${esc(l.nfse.modelo==='NFSE'?'NFS-e':l.nfse.modelo||'Nota')} ${esc(String(l.nfse.numero))} chegou · falta lançar</span>`:'<span class="tag t-am">sem nota</span>')}</td><td>${esc(l.nf_serie)}</td><td>${dt(l.nf_dt)}</td><td class="n">${l.nf_valor!=null?nfm(l.nf_valor):''}</td><td>${notaMaster(l)}</td><td>${tagSt(l.st_protheus)}</td><td>${tagSt(l.st_pedido)}</td>
         <td>${sel(k,'email_enviado',SIMNAO,l.email)}</td><td>${inp(k,'obs',l.obs,'obs')}</td><td>${esc(l.contrato)||(l.cc?'<span class="tag t-am">sem contrato</span>':'')}</td>`;
     }else{
       const a=AJ[k]||{};
       h+=`<td></td><td></td><td>${PODE?`<input class="ed" data-k="${esc(k)}" data-c="pedido" value="${esc(a.pedido||'')}" placeholder="digite o pedido" title="Número do pedido ou da SP (ex.: 274685 ou 13/274685). Vários: separe por espaço." style="min-width:110px">`:'<span style="color:#cbd5e1">—</span>'}${a.pedido?' <span class="tag t-vm" title="Não achei esse número entre os pedidos/SP de hospedagem e passagem">não encontrado</span>':''}</td>
-        <td colspan="18" style="color:#cbd5e1">sem pedido ligado</td><td>${sel(k,'email_enviado',SIMNAO,a.email_enviado||'')}</td><td>${inp(k,'obs',a.obs||'','obs')}</td><td></td>`;
+        <td colspan="19" style="color:#cbd5e1">sem pedido ligado</td><td>${sel(k,'email_enviado',SIMNAO,a.email_enviado||'')}</td><td>${inp(k,'obs',a.obs||'','obs')}</td><td></td>`;
     }
     h+='</tr>';
   }
@@ -433,7 +454,8 @@ function exportar(){
     'FILIAL':l?filNome(a.filial):'','TIPO':a.tipo||'','NÚMERO DO PEDIDO':a.numero||'','DATA EMISSÃO':d(a.emissao),'MÊS':a.mes?MESES[+a.mes.slice(5,7)-1]:'',
     'CENTRO DE CUSTO':a.cc||'','DESCRIÇÃO CENTRO DE CUSTO':a.cc_desc||'','VALOR':l?a.valor:null,'CÓDIGO DO FORNECEDOR':a.fornecedor_cod||'','FORNECEDOR':a.fornecedor||'','CNPJ':a.cnpj||'',
     'CONDIÇÃO DE PAGAMENTO':a.cond||'','SITUAÇÃO DO PAGAMENTO':l?a.pag.st:'','DATA DE PAGAMENTO':d(a.data_pag),'TIPO DE PAGAMENTO':a.tipo_pag||'','FORMA DE PAGAMENTO':l?a.forma:'',
-    'NOTA (NFS)':a.nfs||'','SÉRIE':a.nf_serie||'','LANÇADA EM':d(a.nf_dt),'NFS-E RECEBIDA (FALTA LANÇAR)':a.nfse?a.nfse.numero+' de '+dt(a.nfse.emissao):'','VALOR DA NOTA':l&&a.nf_valor!=null?a.nf_valor:null,'STATUS DO PROTHEUS':a.st_protheus||'','STATUS DO PEDIDO':a.st_pedido||'',
+    'NOTA (NFS)':a.nfs||'','SÉRIE':a.nf_serie||'','LANÇADA EM':d(a.nf_dt),'NFS-E RECEBIDA (FALTA LANÇAR)':a.nfse?a.nfse.numero+' de '+dt(a.nfse.emissao):'','VALOR DA NOTA':l&&a.nf_valor!=null?a.nf_valor:null,
+    'NOTA NO NFE MASTER':(a.nfm||[]).map(n=>n.numero+' de '+dt(n.emissao)).join(' / '),'ACHADA NO NFE MASTER POR':a.nfm_via==='valor'?'CNPJ + FILIAL + VALOR':a.nfm_via==='número'?'NÚMERO DA NOTA':'','STATUS DO PROTHEUS':a.st_protheus||'','STATUS DO PEDIDO':a.st_pedido||'',
     'ENVIADO NO E-MAIL':l?a.email:(aj.email_enviado||''),'OBSERVAÇÃO':l?a.obs:(aj.obs||''),'CONTRATO':a.contrato||''}});
   const ws=XLSX.utils.json_to_sheet(linhas,{cellDates:true,dateNF:'dd/mm/yyyy'});
   const rg=XLSX.utils.decode_range(ws['!ref']||'A1');
