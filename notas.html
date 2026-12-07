@@ -59,6 +59,10 @@ input.cb{width:16px;height:16px;cursor:pointer;accent-color:#1e40af}
 .gtrk{background:#f1f5f9;border-radius:4px;height:22px;position:relative}
 .gbar{height:100%;background:#1e40af;border-radius:0 4px 4px 0;min-width:2px}
 .gbar.sem{background:#94a3b8}
+.mtz td.cel{cursor:pointer;text-align:center;font-variant-numeric:tabular-nums;min-width:38px;padding:6px 4px}.mtz td.cel:hover{outline:2px solid #1e40af;outline-offset:-2px}
+.mtz td.zero{color:#cbd5e1;cursor:default;text-align:center}.mtz th.dt{text-align:center;white-space:nowrap;font-size:11.5px;padding:6px 4px}
+.mtz td.fn{position:sticky;left:0;background:#fff;z-index:1;min-width:220px;max-width:280px}.mtz th.fn{position:sticky;left:0;z-index:2}
+.mtz tr.tot td{background:#f1f5f9;font-weight:700}
 .gval{font-size:12.5px;color:#0f172a;font-variant-numeric:tabular-nums;white-space:nowrap}.gval span{color:#64748b}
 #gtip{position:fixed;pointer-events:none;background:#0f172a;color:#fff;border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.5;z-index:60;display:none;box-shadow:0 6px 18px #0004}
 @media(max-width:600px){.gl{grid-template-columns:1fr;gap:3px}.gl .gnm{text-align:left}}
@@ -114,6 +118,7 @@ th .seta{font-size:10px;color:#cbd5e1;margin-left:4px}th.ord-on .seta{color:#1e4
     <button class="aba-btn" id="aba-forn" onclick="setAba('forn')">🏢 Por fornecedor</button>
     <button class="aba-btn" id="aba-setor" onclick="setAba('setor')">📊 Por setor</button>
     <button class="aba-btn" id="aba-sla" onclick="setAba('sla')">⏱ SLA de lançamento</button>
+    <button class="aba-btn" id="aba-matriz" onclick="setAba('matriz')">🗓 Matriz top 30</button>
   </div>
   <div style="display:none;gap:6px" id="abas-receb">
     <button class="aba-btn ativo" id="aba-chegar" onclick="setAbaReceb('chegar')">📦 A chegar</button>
@@ -250,7 +255,7 @@ async function carregar(){
     ENT_PED={};((entr&&entr.data)||[]).forEach(x=>{ENT_PED[x[0]]={entrega:x[1],pc_emissao:x[2],pc_aprovacao:x[3]}});
     notas=ns;setForn={};sf.dados.forEach(x=>setForn[chaveCnpj(x.cnpj)]=x);setNota={};sn.dados.forEach(x=>setNota[x.nfe_id]=x);
     $('tag-sync').textContent=log&&log.atualizado_em?'NFe Master atualizado em '+new Date(log.atualizado_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'sem registro de sync';
-    montarFiltros();if(MODO_RECEB&&window._filialReceb&&(!FILIAIS_USUARIO||!FILIAIS_USUARIO.length||FILIAIS_USUARIO.includes(window._filialReceb))){msSet('f-filial',String(window._filialReceb).split(','))}agrupar();if(!MODO_RECEB&&!window._abaUrl){window._abaUrl=1;let a=new URLSearchParams(location.search).get('aba');if(a==='sla'||a==='forn'||a==='setor'){setAba(a);return}}render();
+    montarFiltros();if(MODO_RECEB&&window._filialReceb&&(!FILIAIS_USUARIO||!FILIAIS_USUARIO.length||FILIAIS_USUARIO.includes(window._filialReceb))){msSet('f-filial',String(window._filialReceb).split(','))}agrupar();if(!MODO_RECEB&&!window._abaUrl){window._abaUrl=1;let a=new URLSearchParams(location.search).get('aba');if(a==='sla'||a==='forn'||a==='setor'||a==='matriz'){setAba(a);return}}render();
   }catch(e){$('tabela').innerHTML='<div class="msg-vazio">Não consegui carregar (o banco pode estar ocupado com os syncs). Clique em ↻ Atualizar.<br><small>'+esc(e.message||e)+'</small></div>'}
 }
 
@@ -282,7 +287,7 @@ function montarFiltros(){
   ['f-filial','f-manif','f-status','f-setor'].forEach(msMontar);window._msIni=1;
   $('sel-setor-lote').innerHTML=opcSetor('').replace('— escolher —','— escolher setor —')+'<option value="__limpar">(tirar o setor)</option>';
 }
-function setAba(a){aba=a;pag=0;['notas','forn','setor','sla'].forEach(x=>$('aba-'+x).classList.toggle('ativo',a===x));
+function setAba(a){aba=a;pag=0;['notas','forn','setor','sla','matriz'].forEach(x=>$('aba-'+x).classList.toggle('ativo',a===x));
   // SLA: começa com todas as notas (todos os status e manifestações, menos canceladas)
   if(a==='sla'&&!window._slaIni){window._slaIni=1;msSet('f-status',[]);msSet('f-manif',[])}
   document.querySelectorAll('.so-notas').forEach(e=>e.style.display=a==='forn'?'none':'');$('paginador').innerHTML='';render()}
@@ -444,6 +449,7 @@ function render(){
   if(aba==='forn'){renderForn();$('barra-sel').style.display='none';return}
   if(aba==='setor'){renderSetor();$('barra-sel').style.display='none';return}
   if(aba==='sla'){renderSla();$('barra-sel').style.display='none';return}
+  if(aba==='matriz'){renderMatriz();$('barra-sel').style.display='none';return}
   resumoNotas();
   let l=notasFiltradas(),parte=paginar(l);
   if(!parte.length){$('tabela').innerHTML='<div class="msg-vazio">Nenhuma nota com esses filtros.</div>';$('paginador').innerHTML='';atualizarBarra();return}
@@ -625,6 +631,62 @@ function renderSetor(){
       '<div class="gval"><b>'+fmtR0(r.valor)+'</b> <span>· '+r.notas+' nota'+(r.notas>1?'s':'')+' · '+(tot?Math.round(r.valor/tot*100):0)+'%</span></div></div>').join('')+'</div>';
 }
 let _gRows=[],_gTot=0;
+
+// ===== Matriz top 30: fornecedores (linhas) × datas de emissão (colunas), qtd de notas em cada célula =====
+// Usa os mesmos filtros da tela (período, filial, status, manifestação, setor, medição...). Canceladas ficam de fora.
+let MTZ_GRAN='auto',MTZ_TOP=30,_mtz=null;
+const _MES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+function mtzChave(d,g){if(g==='dia')return d;if(g==='mes')return d.slice(0,7);
+  let dt=new Date(d+'T12:00:00'),w=(dt.getDay()+6)%7;dt.setDate(dt.getDate()-w);return _iso(dt)}   // semana começa na segunda
+function mtzRot(k,g){if(g==='mes'){let[a,m]=k.split('-');return _MES[+m-1]+'/'+a.slice(2)}let[a,m,d]=k.split('-');return (g==='semana'?'sem ':'')+d+'/'+m}
+function mtzPassos(ini,fim,g){let out=[],dt=new Date(ini+'T12:00:00'),f=new Date(fim+'T12:00:00');
+  if(g==='mes'){dt.setDate(1);while(dt<=f){out.push(_iso(dt).slice(0,7));dt.setMonth(dt.getMonth()+1)}return out}
+  while(dt<=f){out.push(_iso(dt));dt.setDate(dt.getDate()+(g==='semana'?7:1))}return out}
+function renderMatriz(){
+  let l=notasFiltradas(false).filter(n=>n.status_nfe!=='C'&&n.emissao&&chaveCnpj(n.fornecedor_cnpj));
+  let ds=l.map(n=>String(n.emissao).slice(0,10)).sort(),ini=$('f-de').value||ds[0],fim=$('f-ate').value||ds[ds.length-1];
+  let span=ini&&fim?Math.round((new Date(fim)-new Date(ini))/864e5)+1:0;
+  let g=MTZ_GRAN==='auto'?(span<=45?'dia':span<=200?'semana':'mes'):MTZ_GRAN;
+  // top 30 por quantidade de notas no período/filtros
+  let fs={};l.forEach(n=>{let k=chaveCnpj(n.fornecedor_cnpj),f=fs[k]||(fs[k]={cnpj:k,nome:n.fornecedor_nome||n.fornecedor_fantasia||'(sem nome)',notas:[],valor:0,cel:{}});
+    f.notas.push(n);f.valor+=Number(n.valor_total)||0;let c=mtzChave(String(n.emissao).slice(0,10),g);(f.cel[c]=f.cel[c]||[]).push(n)});
+  let top=Object.values(fs).sort((a,b)=>b.notas.length-a.notas.length||b.valor-a.valor).slice(0,MTZ_TOP);
+  let cols=ini&&fim?mtzPassos(mtzChave(ini,g)+(g==='mes'?'-01':''),fim,g):[];
+  if(cols.length>400)cols=cols.slice(-400);
+  _mtz={top,cols,g};
+  let totN=top.reduce((a,f)=>a+f.notas.length,0),totV=top.reduce((a,f)=>a+f.valor,0),totMed=top.reduce((a,f)=>a+f.notas.filter(n=>medicaoDa(n)).length,0);
+  $('resumo').innerHTML='<div class="resumo-card azul"><div class="val">'+totN.toLocaleString('pt-BR')+'</div><div class="lab">Notas dos top '+top.length+' fornecedores '+_rotPeriodo()+'</div><div class="sub">de '+l.length.toLocaleString('pt-BR')+' notas no total (sem canceladas)</div></div>'+
+    '<div class="resumo-card"><div class="val">'+fmtR0(totV)+'</div><div class="lab">Valor dessas notas</div></div>'+
+    '<div class="resumo-card verde"><div class="val">'+totMed.toLocaleString('pt-BR')+'</div><div class="lab">Notas com medição</div><div class="sub">'+(totN?Math.round(totMed/totN*100):0)+'% das notas do top '+top.length+'</div></div>';
+  $('paginador').innerHTML='';
+  if(!top.length){$('tabela').innerHTML='<div class="msg-vazio">Nenhuma nota com esses filtros.</div>';return}
+  let max=1;top.forEach(f=>cols.forEach(c=>{let q=(f.cel[c]||[]).length;if(q>max)max=q}));
+  let cor=q=>{let t=q/max;return 'background:rgba(30,64,175,'+(0.08+t*0.72).toFixed(2)+');color:'+(t>0.5?'#fff':'#0f172a')};
+  let sel=v=>MTZ_GRAN===v?' selected':'';
+  $('tabela').innerHTML='<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px;color:#475569">'+
+      '<b style="color:#0f172a">Colunas por</b><select onchange="MTZ_GRAN=this.value;render()" style="border:1px solid #cbd5e1;border-radius:7px;padding:5px 8px;font-family:inherit"><option value="auto"'+sel('auto')+'>Automático ('+({dia:'dia',semana:'semana',mes:'mês'})[g]+')</option><option value="dia"'+sel('dia')+'>Dia</option><option value="semana"'+sel('semana')+'>Semana</option><option value="mes"'+sel('mes')+'>Mês</option></select>'+
+      '<span>Data de emissão da nota · mesmos filtros da tela · clique numa célula para ver as notas, as com medição e o valor.</span></div>'+
+    '<table class="mtz"><thead><tr><th class="fn">Fornecedor</th><th class="num">Total</th>'+cols.map(c=>'<th class="dt">'+mtzRot(c,g)+'</th>').join('')+'</tr></thead><tbody>'+
+    top.map((f,i)=>'<tr><td class="fn"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="'+esc(f.nome)+'">'+(i+1)+'. '+esc(f.nome)+'</div><div class="cnpj">'+fmtCnpj(f.cnpj)+'</div></td>'+
+      '<td class="num cel" onclick="mtzPop('+i+',null)"><b>'+f.notas.length+'</b></td>'+
+      cols.map((c,j)=>{let q=(f.cel[c]||[]).length;return q?'<td class="cel" style="'+cor(q)+'" onclick="mtzPop('+i+','+j+')">'+q+'</td>':'<td class="zero">·</td>'}).join('')+'</tr>').join('')+
+    '<tr class="tot"><td class="fn">Total</td><td class="num">'+totN+'</td>'+cols.map(c=>{let q=top.reduce((a,f)=>a+(f.cel[c]||[]).length,0);return '<td style="text-align:center">'+(q||'·')+'</td>'}).join('')+'</tr>'+
+    '</tbody></table>';
+}
+function mtzPop(i,j){
+  let f=_mtz&&_mtz.top[i];if(!f)return;let c=j==null?null:_mtz.cols[j],ns=(c?f.cel[c]:f.notas)||[];
+  ns=ns.slice().sort((a,b)=>String(b.emissao||'').localeCompare(String(a.emissao||'')));
+  let med=ns.filter(n=>medicaoDa(n)),v=ns.reduce((a,n)=>a+(Number(n.valor_total)||0),0),vm=med.reduce((a,n)=>a+(Number(n.valor_total)||0),0);
+  let per=c?(_mtz.g==='dia'?'em '+c.split('-').reverse().join('/'):_mtz.g==='semana'?'na semana de '+c.split('-').reverse().join('/'):'em '+mtzRot(c,'mes')):_rotPeriodo();
+  let card=(val,lab,cl)=>'<div style="flex:1;min-width:150px;background:'+cl+';border-radius:10px;padding:10px 14px"><div style="font-size:20px;font-weight:800">'+val+'</div><div style="font-size:12px;color:#475569">'+lab+'</div></div>';
+  $('pop-cab').innerHTML='<div style="font-size:16px;font-weight:800">'+esc(f.nome)+'</div><div style="font-size:12.5px;color:#64748b;margin-top:3px"><span class="cnpj">'+fmtCnpj(f.cnpj)+'</span> · notas emitidas '+per+'</div>'+
+    '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">'+card(ns.length.toLocaleString('pt-BR'),'Notas geradas','#eff6ff')+card(med.length.toLocaleString('pt-BR'),'Notas com medição','#ecfdf5')+
+    card(fmtR(v),'Valor das notas','#f8fafc')+card(fmtR(vm),'Valor das notas com medição','#ecfdf5')+'</div>';
+  $('pop-corpo').innerHTML='<table><thead><tr><th>Emissão</th><th>Filial</th><th>Nº nota</th><th class="num">Valor</th><th>Medição</th><th>Status</th></tr></thead><tbody>'+
+    ns.map(n=>'<tr style="cursor:pointer" title="Clique para abrir a nota" onclick="abrirItens('+JSON.stringify(n.id).replace(/"/g,'&quot;')+')"><td>'+fmtData(n.emissao)+'</td><td>'+esc(n.filial||'—')+'</td><td>'+esc(n.numero)+'</td><td class="num">'+fmtR(n.valor_total)+'</td><td>'+htmlMedCol(n)+'</td><td>'+statusUnico(n)+'</td></tr>').join('')+
+    '</tbody></table>';
+  $('pop-itens').style.display='block';
+}
 function tipSetor(e,i){let r=_gRows[i],t=$('gtip');if(!r)return;
   t.innerHTML='<b>'+esc(r.setor)+'</b><br>'+fmtR(r.valor)+' ('+(_gTot?(r.valor/_gTot*100).toFixed(1):0)+'% do total)<br>'+r.notas+(r.notas>1?' notas':' nota')+' · '+r.forn.size+(r.forn.size>1?' fornecedores':' fornecedor');
   t.style.display='block';let x=e.clientX+14,y=e.clientY+14;if(x+240>innerWidth)x=e.clientX-250;t.style.left=x+'px';t.style.top=y+'px'}
