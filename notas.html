@@ -47,6 +47,8 @@ tr.cancelada td{background:#fef2f2!important;color:#991b1b}
 tr.cancelada td:first-child{box-shadow:inset 3px 0 0 #dc2626}
 tr.cancelada td .cnpj,tr.cancelada td .herdado{color:#b91c1c}
 .herdado{color:#94a3b8;font-size:11px}
+tr.paga td{background:#f0fdf4}
+tr.paga:hover td{background:#dcfce7}
 tr.sel td{background:#eff6ff!important}
 input.cb{width:16px;height:16px;cursor:pointer;accent-color:#1e40af}
 .lk-nota{color:#1e40af;text-decoration:none;font-family:ui-monospace,monospace;font-weight:700}.lk-nota:hover{text-decoration:underline}
@@ -455,17 +457,19 @@ function render(){
   let l=notasFiltradas(),parte=paginar(l);
   if(!parte.length){$('tabela').innerHTML='<div class="msg-vazio">Nenhuma nota com esses filtros.</div>';$('paginador').innerHTML='';atualizarBarra();return}
   let todasMarcadas=parte.every(n=>sel.has(n.id));
-  $('tabela').innerHTML='<table><thead><tr><th style="width:34px"><input type="checkbox" class="cb" title="Marcar todas desta página" '+(todasMarcadas?'checked':'')+' onclick="marcarPagina(this.checked)"></th><th>Filial</th><th>Emissão</th><th>Nº nota</th><th>Setor</th><th>Fornecedor</th><th class="num">Valor</th><th>Entrega prevista</th><th title="Data em que o material chegou de verdade. Lead time = da emissão do pedido até a entrega real">Entrega real</th><th>Pedido</th><th title="Medição de contrato que gerou o pedido desta nota">Medição</th><th>Observação</th><th>Status</th></tr></thead><tbody>'+
+  $('tabela').innerHTML='<table><thead><tr><th style="width:34px"><input type="checkbox" class="cb" title="Marcar todas desta página" '+(todasMarcadas?'checked':'')+' onclick="marcarPagina(this.checked)"></th><th>Filial</th><th>Emissão</th><th>Nº nota</th><th>Setor</th><th>Fornecedor</th><th class="num">Valor</th><th>Entrega prevista</th><th title="Data em que o material chegou de verdade. Lead time = da emissão do pedido até a entrega real">Entrega real</th><th>Pedido</th><th title="Medição de contrato que gerou o pedido desta nota">Medição</th><th>Observação</th><th title="Data em que o título da nota foi baixado (pago) no contas a pagar do Protheus. Linha verde = nota paga. Em branco: sem baixa.">Baixa do título</th><th>Status</th></tr></thead><tbody>'+
     parte.map(n=>{let s=setorDa(n),st=statusUnico(n);
-      return '<tr class="'+(sel.has(n.id)?'sel':'')+(n.status_nfe==='C'?' cancelada':'')+'"'+(n.status_nfe==='C'?' title="Nota cancelada"':'')+'><td><input type="checkbox" class="cb" '+(sel.has(n.id)?'checked':'')+' onclick="marcar('+n.id+',this)"></td>'+
+      return '<tr class="'+(sel.has(n.id)?'sel':'')+(n.status_nfe==='C'?' cancelada':'')+(BAIXA[n.id]&&BAIXA[n.id].baixa?' paga':'')+'"'+(n.status_nfe==='C'?' title="Nota cancelada"':'')+'><td><input type="checkbox" class="cb" '+(sel.has(n.id)?'checked':'')+' onclick="marcar('+n.id+',this)"></td>'+
         '<td style="font-weight:600">'+esc(n.filial||'—')+'</td>'+
         '<td class="num" style="text-align:left">'+fmtData(n.emissao)+'</td>'+
         '<td style="white-space:nowrap"><a href="#" class="lk-nota" onclick="abrirItens('+n.id+');return false" title="Ver os itens da nota">'+esc(n.numero)+tagServ(n)+(n.serie!=null?'<span class="cnpj"> /'+esc(n.serie)+'</span>':'')+' 🔍</a>'+(RODAPE_SO.has(n.id)?'<div><span class="pill" style="background:#fef3c7;color:#92400e;font-size:10px" title="O texto buscado está no rodapé (informações complementares) desta nota, não no nome do fornecedor">achou no rodapé</span></div>':'')+'</td>'+
         '<td><select class="sel-setor'+(s.setor?'':' vazio')+'" onchange="salvarNotas(['+n.id+'],this.value,this)">'+opcSetor(s.origem==='nota'?s.setor:'')+'</select>'+
         (s.origem==='forn'?'<div class="herdado">do fornecedor: '+esc(s.setor)+'</div>':'')+'</td>'+
         '<td><div style="font-weight:600">'+esc(n.fornecedor_nome||n.fornecedor_fantasia||'—')+((setForn[chaveCnpj(n.fornecedor_cnpj)]||{}).setor?' <span class="pill tag-setor" title="Classificação do fornecedor">'+esc(setForn[chaveCnpj(n.fornecedor_cnpj)].setor)+'</span>':'')+'</div><div class="cnpj">'+fmtCnpj(n.fornecedor_cnpj)+'</div></td>'+
-        '<td class="num">'+fmtR(n.valor_total)+'</td><td>'+htmlEntrega(n)+'</td><td>'+htmlEntregaReal(n)+'</td><td>'+htmlCampoFluxo(n,'pedido','Nº pedido',90)+'</td><td>'+htmlMedCol(n)+'</td><td>'+htmlCampoFluxo(n,'obs_compras','Observação',170)+'</td><td>'+st+'</td></tr>'}).join('')+'</tbody></table>';
+        '<td class="num">'+fmtR(n.valor_total)+'</td><td>'+htmlEntrega(n)+'</td><td>'+htmlEntregaReal(n)+'</td><td>'+htmlCampoFluxo(n,'pedido','Nº pedido',90)+'</td><td>'+htmlMedCol(n)+'</td><td>'+htmlCampoFluxo(n,'obs_compras','Observação',170)+'</td><td style="white-space:nowrap">'+htmlBaixa(n)+'</td><td>'+st+'</td></tr>'}).join('')+'</tbody></table>';
   atualizarBarra();
+  // baixa do título das notas desta página (busca só as que faltam e redesenha uma vez)
+  mtzBuscarBaixas(parte).then(ok=>{if(ok&&aba==='notas'&&!MODO_RECEB)render()});
 }
 
 // ── Excel da aba "Por nota fiscal": todas as notas da lista (todas as páginas), com os filtros aplicados ──
@@ -487,17 +491,18 @@ async function exportarExcel(){
     Object.keys(it).forEach(k=>desc[k]=it[k].join(' | '));
   }catch(e){alert('Não consegui buscar a descrição dos produtos/serviços; o Excel vai sair sem ela.\n\n'+(e.message||e))}
   finally{if(bt){bt.disabled=false;bt.textContent=txt}}
+  try{await mtzBuscarBaixas(l)}catch(e){}
   let dt=v=>{if(!v)return '';let d=new Date(String(v).slice(0,10)+'T12:00');return isNaN(d)?'':d};
   let txtStatus=n=>n.status_nfe==='C'?'Cancelada':n.status_integracao==='3'?'Integrado':RECUSADA(n)?'Recusada (NFS-e)':(sd1&&sd1[n.id])?'Lançada manual':n.status_integracao==='1'?'Pendente · sem XML':'Pendente';
   let linhas=l.map(n=>{let f=(fluxo&&fluxo[n.id])||{},ped=ENT_PED[n.id]||{},rec=f.recebido_em?String(f.recebido_em).slice(0,10):'',real=f.entrega_real||rec||'',x=sd1&&sd1[n.id];
     return {'Filial':n.filial||'','Emissão':dt(n.emissao),'Nº nota':n.numero||'','Série':n.serie==null?'':n.serie,'Tipo':ehServ(n)?'NFS-e':'NF-e',
       'Setor':setorDa(n).setor||'','Fornecedor':n.fornecedor_nome||n.fornecedor_fantasia||'','CNPJ':fmtCnpj(n.fornecedor_cnpj),'Valor':Number(n.valor_total)||0,
-      'Entrega prevista':dt(f.previsao_entrega||ped.entrega),'Entrega real':dt(real),'Pedido':f.pedido||(pedidoAuto(n)||{}).ped||'','Pedido veio':f.pedido?'digitado':(pedidoAuto(n)||{}).de||'','Medição':(medicaoDa(n)||{}).medicao||'','Contrato':(medicaoDa(n)||{}).contrato||'','Observação':f.obs_compras||'',
+      'Entrega prevista':dt(f.previsao_entrega||ped.entrega),'Entrega real':dt(real),'Pedido':f.pedido||(pedidoAuto(n)||{}).ped||'','Pedido veio':f.pedido?'digitado':(pedidoAuto(n)||{}).de||'','Medição':(medicaoDa(n)||{}).medicao||'','Contrato':(medicaoDa(n)||{}).contrato||'','Observação':f.obs_compras||'','Baixa do título':dt((BAIXA[n.id]||{}).baixa),
       'Descrição produto/serviço':(desc[n.id]||'').replace(/\s+/g,' ').trim().slice(0,32000),
       'Status':txtStatus(n),'Status no NFe Master':n.status_nfe==='C'?'Cancelada':n.status_integracao==='3'?'Integrado':RECUSADA(n)?'Recusada (NFS-e)':n.status_integracao==='1'?'Pendente · sem XML':'Pendente','Lançada no Protheus':lancada(n)?'Sim':'Não','Data de lançamento (SD1)':x&&x.sd1_dtdigit?dt(x.sd1_dtdigit.slice(0,4)+'-'+x.sd1_dtdigit.slice(4,6)+'-'+x.sd1_dtdigit.slice(6,8)):'',
       'Dias parada':diasParada(n)||'','Chave':n.chave||''}});
   let ws=XLSX.utils.json_to_sheet(linhas,{cellDates:true,dateNF:'dd/mm/yyyy'});
-  ws['!cols']=[6,11,10,6,7,18,40,20,13,13,13,12,10,17,30,60,16,10,14,9,46].map(w=>({wch:w}));
+  ws['!cols']=[6,11,10,6,7,18,40,20,13,13,13,12,10,17,30,30,12,60,16,10,14,9,46].map(w=>({wch:w}));
   let rg=XLSX.utils.decode_range(ws['!ref']);
   for(let r=1;r<=rg.e.r;r++){let c=ws[XLSX.utils.encode_cell({r,c:8})];if(c)c.z='#,##0.00'}
   ws['!autofilter']={ref:ws['!ref']};
