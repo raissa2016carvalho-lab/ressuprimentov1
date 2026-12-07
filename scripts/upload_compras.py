@@ -9,7 +9,32 @@ from supabase import create_client
 
 # ── CONFIGURAÇÃO ── cole aqui as mesmas linhas do seu arquivo antigo (SERVIDOR, PORTA, USUARIO, SENHA, BANCO,
 #                   SUPABASE_URL e SUPABASE_KEY). Não mande essas linhas para ninguém.
+#                   Se não colar nada, o script lê esses dados sozinho do sync.py da mesma pasta (C:\painel-protheus),
+#                   que acessa o mesmo Protheus e o mesmo Supabase. Assim dá para trocar este arquivo sem perder a senha.
 
+
+def _config_do_sync_py():
+    import os, re, ast
+    arq = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sync.py")
+    try:
+        txt = open(arq, encoding="utf-8-sig").read()
+    except UnicodeDecodeError:
+        txt = open(arq, encoding="latin-1").read()
+    except OSError:
+        raise SystemExit("Faltam os dados de conexão: cole SERVIDOR, PORTA, USUARIO, SENHA, BANCO, SUPABASE_URL e "
+                         "SUPABASE_KEY no começo do upload_compras.py (ou deixe o sync.py na mesma pasta).")
+    cfg = {}
+    for nome in ("SERVIDOR", "PORTA", "USUARIO", "SENHA", "BANCO", "RESSUP_URL", "RESSUP_KEY"):
+        m = re.search(r"^[ \t]*" + nome + r"[ \t]*=[ \t]*([rRuU]?(?:\"[^\"\n]*\"|'[^'\n]*'))", txt, re.M)
+        if not m:
+            raise SystemExit("Não achei " + nome + " no sync.py: cole os dados de conexão no começo do upload_compras.py.")
+        cfg[nome] = str(ast.literal_eval(m.group(1)))
+    cfg["SUPABASE_URL"], cfg["SUPABASE_KEY"] = cfg.pop("RESSUP_URL"), cfg.pop("RESSUP_KEY")
+    return cfg
+
+if not all(n in globals() for n in ("SERVIDOR", "PORTA", "USUARIO", "SENHA", "BANCO", "SUPABASE_URL", "SUPABASE_KEY")):
+    globals().update({k: v for k, v in _config_do_sync_py().items() if k not in globals()})
+    print("Dados de conexão lidos do sync.py")
 
 sb = create_client(SUPABASE_URL, SUPABASE_KEY)
 BATCH = 500
