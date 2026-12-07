@@ -46,6 +46,9 @@ SYNCS = [
     dict(nome="entregas",       arquivo="sync_entregas.py",           args=[], horas=["18:00"],                               limite=60),
     # Compras (comparativo)
     dict(nome="faturamento",    arquivo="sync_faturamento.py",        args=[], horas=["18:00"],                               limite=30),
+    # Hospedagem e passagem (contratos)
+    dict(nome="glpi",           arquivo="upload_glpi.py",             args=[], horas=["08:30", "12:30", "17:30"],             limite=15),
+    dict(nome="hospedagem",     arquivo="sync_hospedagem.py",         args=[], horas=["08:40", "12:40", "17:40"],             limite=30),
 ]
 ESPERA_REPETIR_MIN = 15      # se der erro, tenta de novo depois de X minutos (uma vez)
 

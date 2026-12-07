@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B&Q — Hospedagem e Passagem</title>
+<link rel="stylesheet" href="/padrao.css">
+<script src="vendor/supabase-2.118.0.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--bq-fonte);background:var(--bq-fundo);color:var(--bq-texto);font-size:13px}
+.bq-topo .dir{margin-left:auto;display:flex;gap:10px;align-items:center;font-size:12px;color:#94a3b8;flex-wrap:wrap}
+.bq-topo .dir button{background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:7px;padding:6px 10px;font-size:12px;cursor:pointer;font-family:inherit}
+.abas{display:flex;gap:2px;background:#fff;border-bottom:1px solid var(--bq-borda);padding:0 20px;overflow-x:auto}
+.abas button{background:none;border:0;border-bottom:3px solid transparent;padding:12px 14px;font-size:13px;font-weight:600;color:#64748b;cursor:pointer;white-space:nowrap;font-family:inherit}
+.abas button.on{color:#0369a1;border-bottom-color:#0369a1}
+.filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 20px;background:#fff;border-bottom:1px solid var(--bq-borda)}
+.filtros select,.filtros input{border:1px solid #cbd5e1;border-radius:7px;padding:7px 9px;font-size:12.5px;font-family:inherit;background:#fff}
+.filtros input[type=search]{min-width:220px}
+.filtros .btn{background:#0369a1;color:#fff;border:0;border-radius:7px;padding:8px 12px;font-weight:600;cursor:pointer;font-size:12.5px;font-family:inherit}
+.filtros .btn.sec{background:#fff;color:#334155;border:1px solid #cbd5e1}
+.filtros .info{margin-left:auto;color:#64748b;font-size:12px}
+.wrap{padding:16px 20px 40px}
+.pg{display:none}.pg.on{display:block}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:#fff;border:1px solid var(--bq-borda);border-radius:10px;padding:12px 14px;border-left:4px solid var(--c,#0369a1)}
+.kpi .r{font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;letter-spacing:.3px}
+.kpi .v{font-size:20px;font-weight:800;margin-top:4px}
+.kpi .s{font-size:11.5px;color:#64748b;margin-top:2px}
+.kpi.clic{cursor:pointer}.kpi.clic:hover{box-shadow:0 4px 12px #0f172a14}
+.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px}
+.caixa{background:#fff;border:1px solid var(--bq-borda);border-radius:10px;padding:12px 14px;overflow:auto}
+.caixa h3{margin:0 0 8px;font-size:12.5px;color:#0f172a}
+.caixa h3 small{color:#94a3b8;font-weight:500}
+table{border-collapse:collapse;width:100%}
+th,td{padding:6px 8px;border-bottom:1px solid #f1f5f9;text-align:left;vertical-align:top}
+th{font-size:11px;color:#475569;text-transform:uppercase;letter-spacing:.2px;background:#f8fafc;position:sticky;top:0;z-index:1;white-space:nowrap}
+td.n,th.n{text-align:right;white-space:nowrap}
+tr.tot td{font-weight:700;border-top:2px solid #e2e8f0}
+.barra{height:6px;background:#e0f2fe;border-radius:3px;margin-top:3px}.barra i{display:block;height:100%;background:#0369a1;border-radius:3px}
+.tab-l{background:#fff;border:1px solid var(--bq-borda);border-radius:10px;overflow:auto;max-height:calc(100vh - 230px)}
+.tab-l table{font-size:12px}
+.tab-l td{white-space:nowrap}
+.tab-l td.q{white-space:normal;min-width:180px}
+.tag{display:inline-block;border-radius:5px;padding:2px 7px;font-size:11px;font-weight:700;white-space:nowrap}
+.t-ok{background:#dcfce7;color:#166534}.t-am{background:#fef3c7;color:#92400e}.t-vm{background:#fee2e2;color:#991b1b}
+.t-az{background:#dbeafe;color:#1e40af}.t-cz{background:#f1f5f9;color:#475569}
+td input.ed,td select.ed{border:1px solid transparent;background:transparent;border-radius:5px;padding:3px 5px;font-size:12px;font-family:inherit;width:100%;min-width:70px}
+td input.ed:hover,td select.ed:hover{border-color:#cbd5e1;background:#fff}
+td input.ed:focus{border-color:#0369a1;background:#fff;outline:none}
+td input.ed.obs{min-width:200px}
+.salvo{outline:2px solid #16a34a!important}
+a.lk{color:#0369a1;cursor:pointer;text-decoration:none;font-weight:600}a.lk:hover{text-decoration:underline}
+.vazio{padding:30px;text-align:center;color:#94a3b8}
+#modal{position:fixed;inset:0;background:#0f172a99;display:none;align-items:flex-start;justify-content:center;padding:40px 16px;z-index:50;overflow:auto}
+#modal .m{background:#fff;border-radius:12px;max-width:980px;width:100%;padding:18px 20px;box-shadow:0 20px 50px #0006}
+#modal h2{margin:0 0 4px;font-size:16px}
+#modal .sub{color:#64748b;font-size:12px;margin-bottom:12px}
+#modal h4{margin:14px 0 6px;font-size:12px;color:#334155;text-transform:uppercase}
+#modal th{position:static}
+#modal table{font-size:12px}
+#modal .fechar{float:right;background:none;border:0;font-size:20px;cursor:pointer;color:#64748b}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:9px 16px;border-radius:8px;font-size:12.5px;display:none;z-index:60}
+.aviso{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:9px;padding:10px 12px;margin-bottom:12px;font-size:12.5px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="bq-topo">
+  <a class="bq-marca" href="/los.html" title="Voltar ao menu">B<b>&amp;</b>Q</a>
+  <div><h1>Hospedagem e Passagem</h1><div class="bq-sub">Acompanhamento do setor de contratos — Protheus (pedidos e contas a pagar) + GLPI</div></div>
+  <div class="dir"><span id="atualizado"></span><span id="quem"></span><button onclick="sair()">Sair</button></div>
+</div>
+<div class="abas" id="abas">
+  <button data-pg="resumo" class="on">Resumo</button>
+  <button data-pg="pedidos">Pedidos e solicitações</button>
+  <button data-pg="pagar">Contas a pagar</button>
+  <button data-pg="glpi">Chamados GLPI</button>
+  <button data-pg="cc">Centros de custo</button>
+</div>
+<div class="filtros">
+  <select id="f-mes" title="Mês de emissão"></select>
+  <select id="f-filial"><option value="">Todas as filiais</option></select>
+  <select id="f-tipo"><option value="">Pedido e solicitação</option><option>PEDIDO DE COMPRA</option><option>SOLICITAÇÃO DE PAGAMENTO</option></select>
+  <select id="f-glpi"><option value="">Hospedagem e passagens</option><option>HOSPEDAGEM</option><option>PASSAGEM RODOVIÁRIA</option><option>PASSAGEM AÉREA</option></select>
+  <select id="f-pag"><option value="">Qualquer pagamento</option><option>PAGO</option><option>A VENCER</option><option>VENCIDO</option><option>PARCIAL</option><option>SEM TÍTULO</option></select>
+  <input type="search" id="f-busca" placeholder="Buscar pedido, fornecedor, CC, chamado…">
+  <button class="btn" onclick="exportar()">⬇ Excel</button>
+  <button class="btn sec" onclick="limpar()">Limpar</button>
+  <span class="info" id="info">Carregando…</span>
+</div>
+<div class="wrap">
+  <div class="pg on" id="pg-resumo"></div>
+  <div class="pg" id="pg-pedidos"><div class="tab-l" id="tb-pedidos"></div></div>
+  <div class="pg" id="pg-pagar"></div>
+  <div class="pg" id="pg-glpi"></div>
+  <div class="pg" id="pg-cc"></div>
+</div>
+<div id="modal" onclick="if(event.target===this)fecharModal()"><div class="m" id="modal-c"></div></div>
+<div id="toast"></div>
+
+<script>
+const db=window.supabase.createClient('https://eugefrjckrxisfpizkjb.supabase.co','eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV1Z2Vmcmpja3J4aXNmcGl6a2piIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg0MzEzNjksImV4cCI6MjEwNDAwNzM2OX0.sNQjKjlUm1TWeiDGG2SDeER7GGaf4PucofJWNKxqygI');
+const $=id=>document.getElementById(id);
+const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const brl=v=>(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const nfm=v=>(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const dt=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'';
+const dth=v=>v?new Date(v).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+const nz=v=>{const s=String(v==null?'':v).trim();return s.replace(/^0+(?=.)/,'')};
+const MESES=['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
+const mesNome=ym=>ym?MESES[+ym.slice(5,7)-1]+'/'+ym.slice(2,4):'(sem data)';
+const HOJE=new Date().toISOString().slice(0,10);
+const FORMAS=['','TED','PIX','CARTÃO','BOLETO','REEMBOLSO'];
+const SIMNAO=['','SIM','NÃO'];
+const ATEND=['','ATENDIDO','EM ATENDIMENTO','CANCELADO'];
+const FILIAIS={'01':'MATRIZ','02':'SALVADOR','03':'PAU DOS FERROS','04':'ITAPIPOCA','05':'FORTALEZA','06':'CURRAIS NOVOS','07':'SOBRAL','08':'APARECIDA DE GOIÂNIA','09':'MARACANAÚ','10':'MOSSORÓ','11':'ANÁPOLIS','12':'EUSÉBIO','13':'ALAGOINHAS','14':'RIBEIRA DO POMBAL','15':'PAULO AFONSO','16':'ASSU','17':'CÍCERO DANTAS','18':'ITAITINGA','19':'ITAPAJÉ','20':'CAMOCIM','21':'ACARAÚ','22':'GOIÂNIA','23':'BATURITÉ','24':'MORRINHOS','25':'CASCAVEL','26':'SÃO BENEDITO','27':'CAUCAIA','28':'PARAÍBA','29':'HORIZONTE','30':'ITAPIPOCA','31':'BRASÍLIA','32':'CARAÚBAS','33':'CAICÓ','34':'SENHOR DO BONFIM','35':'JUAZEIRO','36':'LUZIÂNIA','37':'BELO HORIZONTE','38':'BRASÍLIA DF','39':'SÃO PAULO','40':'GARANHUNS','41':'FLORIANO','42':'LIVRAMENTO DE NOSSA SENHORA','43':'HORTOLÂNDIA','44':'BRUMADO','45':'NITERÓI'};
+const filNome=f=>f+(FILIAIS[f]?' - '+FILIAIS[f]:'');
+
+let EU='',PODE=false,P=[],T=[],CC={},AJ={},G=[],GID={},LINHAS=[],GLPI_LINHA={};
+
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast._t);toast._t=setTimeout(()=>e.style.display='none',2600)}
+async function sair(){await db.auth.signOut({scope:'local'});location.reload()}
+
+async function todos(tab,cols,ord){
+  let out=[],i=0;
+  for(;;){
+    let q=db.from(tab).select(cols).range(i,i+999);
+    if(ord)q=q.order(ord);
+    const{data,error}=await q;
+    if(error)throw new Error(tab+': '+error.message);
+    out=out.concat(data||[]);
+    if(!data||data.length<1000)break;
+    i+=1000;
+  }
+  return out;
+}
+
+async function carregar(){
+  $('info').textContent='Carregando…';
+  try{
+    const [p,t,cc,aj,g,sl]=await Promise.all([
+      todos('hosp_pedidos','*','num'),
+      todos('hosp_titulos','*','num'),
+      todos('hosp_cc_contrato','*','cc'),
+      todos('hosp_ajuste','*','chave'),
+      todos('glpi_chamados','id,titulo,status,categoria,abertura,ultima_atualizacao,requerente,tecnico,prazo,progresso,pessoa,data_ref','id'),
+      db.from('sync_log').select('chave,atualizado_em').in('chave',['hospedagem','glpi_chamados','rodar:hospedagem','rodar:glpi'])
+    ]);
+    P=p;T=t;G=g;CC={};AJ={};GID={};
+    cc.forEach(r=>CC[r.cc]=r);aj.forEach(r=>AJ[r.chave]=r);g.forEach(r=>GID[r.id]=r);
+    const m={};(sl.data||[]).forEach(r=>m[r.chave]=r.atualizado_em);
+    $('atualizado').textContent='Protheus: '+(dth(m['hospedagem'])||'—')+' · GLPI: '+(dth(m['glpi_chamados'])||'—');
+    montar();preencherFiltros();desenhar();
+  }catch(e){$('info').textContent='Erro: '+e.message;console.error(e)}
+}
+
+// ── regras (as mesmas colunas da planilha de acompanhamento) ──────────────────────────────────────────
+function tipoGlpiTxt(t){
+  t=(t||'').toUpperCase();
+  if(/A[EÉ]RE|LATAM|\bGOL\b|AZUL|\bTAM\b|VOO|AVIANCA/.test(t))return 'PASSAGEM AÉREA';
+  if(/RODOVI|VIA[CÇ][AÃ]O|[OÔ]NIBUS|EXPRESSO|GUANABARA|UTIL\b|PASSAG/.test(t))return 'PASSAGEM RODOVIÁRIA';
+  return 'HOSPEDAGEM';
+}
+function chamadosDe(txt){return [...new Set((String(txt||'').match(/\b\d{5,6}\b/g)||[]).map(Number))]}
+function pagamento(tits){
+  const tt=tits.filter(t=>t.tipo!=='NDF');
+  if(!tt.length)return{st:'SEM TÍTULO',valor:0,saldo:0,baixa:null,venc:null};
+  const valor=tt.reduce((s,t)=>s+(+t.valor||0),0),saldo=tt.reduce((s,t)=>s+(+t.saldo||0),0);
+  const baixas=tt.map(t=>t.baixa).filter(Boolean).sort(),abertos=tt.filter(t=>(+t.saldo||0)>0.009);
+  const venc=abertos.map(t=>t.vencrea||t.vencto).filter(Boolean).sort()[0]||null;
+  let st;
+  if(saldo<=0.009)st='PAGO';
+  else if(saldo<valor-0.009)st='PARCIAL';
+  else st=venc&&venc<HOJE?'VENCIDO':'A VENCER';
+  return{st,valor,saldo,baixa:saldo<=0.009?baixas[baixas.length-1]||null:null,venc,formpag:tt.map(t=>t.formpag).find(Boolean)||''};
+}
+function statusPedido(itens){
+  const txt=itens.map(i=>(i.status_pedido||'')+' '+(i.status_desc||'')).join(' ').toUpperCase();
+  if(/ESTORN/.test(txt))return 'ESTORNO';
+  if(/ELIMIN|RES[IÍ]DUO|CANCEL|REJEIT|REPROV/.test(txt))return 'CANCELADO';
+  const ent=itens.every(i=>(i.encer||'').toUpperCase()==='E'||((+i.quant||0)>0&&(+i.quje||0)>=(+i.quant||0)));
+  if(ent||/ENTREG.*TOT|ATENDID|ENCERR/.test(txt))return 'ENTREGA TOTAL';
+  if(/PARCIAL/.test(txt))return 'ENTREGA PARCIAL';
+  if(itens.some(i=>(i.conapro||'').toUpperCase()==='B')||/BLOQ|AGUARD|PENDENTE.*APROV|EM APROV/.test(txt))return 'PENDENTE APROVAÇÃO';
+  return 'APROVADO';
+}
+function antecipado(cond,tits,nfData){
+  if(/ANTECIP|VISTA|CART/i.test(cond||''))return 'ANTECIPADO';
+  if(tits.some(t=>t.tipo==='PA'))return 'ANTECIPADO';
+  const b=tits.map(t=>t.baixa).filter(Boolean).sort()[0];
+  if(b&&nfData&&b<nfData)return 'ANTECIPADO';
+  return 'FATURADO';
+}
+function formaDe(aj,cond,pag){
+  if(aj&&aj.forma_pag)return aj.forma_pag;
+  if(/CART/i.test(cond||''))return 'CARTÃO';
+  const f=(pag.formpag||'').toUpperCase();
+  if(/PIX|^47|^45/.test(f))return 'PIX';
+  if(/BOL|^30|^31/.test(f))return 'BOLETO';
+  if(f)return 'TED';
+  return '';
+}
+
+function montar(){
+  const tPorPed={},tSolic={};
+  T.forEach(t=>{
+    if(t.vinculo==='SOLICITACAO'){const k=t.filial+'|'+nz(t.num)+'|'+t.fornecedor_cod;(tSolic[k]=tSolic[k]||[]).push(t)}
+    else if(t.pc_num){const k=t.pc_filial+'|'+nz(t.pc_num);(tPorPed[k]=tPorPed[k]||[]).push(t)}
+  });
+  const grp={};
+  P.forEach(i=>{const k=i.filial+'|'+nz(i.num);(grp[k]=grp[k]||[]).push(i)});
+  LINHAS=[];
+  for(const k in grp){
+    const it=grp[k],a=it[0],tits=tPorPed[k]||[],pag=pagamento(tits),aj=AJ['P|'+k]||{};
+    const total=it.reduce((s,i)=>s+(+i.total||0),0);
+    const cc=it.map(i=>i.cc).find(Boolean)||'';
+    const sp=statusPedido(it);
+    const ch=aj.chamado?chamadosDe(aj.chamado):chamadosDe(it.map(i=>i.obs).join(' ')).filter(n=>GID[n]);
+    const tipos=[...new Set(it.map(i=>i.tipo))];
+    LINHAS.push({chave:'P|'+k,filial:a.filial,tipo:'PEDIDO DE COMPRA',numero:a.num,emissao:a.emissao,cc,valor:total,
+      fornecedor_cod:a.fornecedor_cod,fornecedor:a.fornecedor_nome,cnpj:a.fornecedor_cnpj,cond:a.cond_pag||'',
+      data_pag:pag.baixa,tipo_pag:antecipado(a.cond_pag,tits,a.nf_dtdigit),forma:formaDe(aj,a.cond_pag,pag),
+      nfs:a.nf_doc?nz(a.nf_doc):'',
+      st_protheus:sp==='CANCELADO'||sp==='ESTORNO'?'CANCELADO':(a.nf_doc?'LANÇADA':'PENDENTE LANÇAMENTO'),
+      chamados:ch,chamado_txt:aj.chamado||ch.join(' / '),tipo_glpi:tipos.length===1?tipos[0]:tipos.join(' + '),
+      st_pedido:sp,atendimento:aj.atendimento||atendGlpi(ch),email:aj.email_enviado||'',obs:aj.obs||'',
+      pag,itens:it,tits,aprovacao:a.aprovacao,obs_protheus:it.map(i=>i.obs).filter(Boolean).join(' | ')});
+  }
+  for(const k in tSolic){
+    const tits=tSolic[k],a=tits[0],pag=pagamento(tits),kk='T|'+a.filial+'|'+nz(a.num),aj=AJ[kk]||{};
+    const ch=aj.chamado?chamadosDe(aj.chamado):chamadosDe(tits.map(t=>t.hist).join(' ')).filter(n=>GID[n]);
+    const cond=/CART/i.test(aj.forma_pag||'')?'CARTÃO DE CRÉDITO':'À VISTA';
+    LINHAS.push({chave:kk,filial:a.filial,tipo:'SOLICITAÇÃO DE PAGAMENTO',numero:a.num,emissao:a.emissao,cc:a.cc||'',
+      valor:pag.valor,fornecedor_cod:a.fornecedor_cod,fornecedor:a.fornecedor_nome,cnpj:a.fornecedor_cnpj,cond,
+      data_pag:pag.baixa,tipo_pag:'ANTECIPADO',forma:formaDe(aj,cond,pag),nfs:'SP',st_protheus:'LANÇADA',
+      chamados:ch,chamado_txt:aj.chamado||ch.join(' / '),tipo_glpi:tipoGlpiTxt(tits.map(t=>t.hist+' '+t.fornecedor_nome).join(' ')),
+      st_pedido:pag.st==='PAGO'?'ENTREGA TOTAL':'APROVADO',atendimento:aj.atendimento||atendGlpi(ch),email:aj.email_enviado||'',obs:aj.obs||'',
+      pag,itens:[],tits,aprovacao:null,obs_protheus:tits.map(t=>t.hist).filter(Boolean).join(' | ')});
+  }
+  LINHAS.forEach(l=>{const c=CC[l.cc]||{};l.cc_desc=c.descricao||'';l.contrato=c.contrato||'';l.mes=(l.emissao||'').slice(0,7)});
+  LINHAS.sort((a,b)=>(a.emissao||'').localeCompare(b.emissao||'')||a.filial.localeCompare(b.filial)||a.numero.localeCompare(b.numero));
+  GLPI_LINHA={};LINHAS.forEach(l=>l.chamados.forEach(c=>(GLPI_LINHA[c]=GLPI_LINHA[c]||[]).push(l)));
+}
+function atendGlpi(ch){
+  if(!ch.length)return '';
+  const st=ch.map(c=>(GID[c]||{}).status||'');
+  if(!st.some(Boolean))return '';
+  return st.every(s=>/Fechado|Solucionado/i.test(s))?'ATENDIDO':'EM ATENDIMENTO';
+}
+
+function preencherFiltros(){
+  const meses=[...new Set(LINHAS.map(l=>l.mes))].sort().reverse();
+  const fm=$('f-mes'),v=fm.value;
+  fm.innerHTML='<option value="">Todos os meses</option>'+meses.map(m=>`<option value="${m}">${mesNome(m)}</option>`).join('');
+  fm.value=v;
+  const fs=[...new Set(LINHAS.map(l=>l.filial))].sort();
+  const ff=$('f-filial'),vf=ff.value;
+  ff.innerHTML='<option value="">Todas as filiais</option>'+fs.map(f=>`<option value="${esc(f)}">${esc(filNome(f))}</option>`).join('');
+  ff.value=vf;
+}
+function filtradas(semMes){
+  const mes=$('f-mes').value,fil=$('f-filial').value,tp=$('f-tipo').value,tg=$('f-glpi').value,pg=$('f-pag').value;
+  const b=$('f-busca').value.trim().toUpperCase();
+  return LINHAS.filter(l=>(semMes||!mes||l.mes===mes)&&(!fil||l.filial===fil)&&(!tp||l.tipo===tp)&&(!tg||l.tipo_glpi.includes(tg))
+    &&(!pg||l.pag.st===pg)
+    &&(!b||[l.numero,l.fornecedor,l.fornecedor_cod,l.cnpj,l.cc,l.cc_desc,l.contrato,l.chamado_txt,l.obs,l.nfs,l.obs_protheus].join(' ').toUpperCase().includes(b)));
+}
+function limpar(){FILTRO_EXTRA=null;['f-mes','f-filial','f-tipo','f-glpi','f-pag','f-busca'].forEach(i=>$(i).value='');desenhar()}
+
+let ABA='resumo';
+$('abas').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  ABA=b.dataset.pg;document.querySelectorAll('#abas button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.pg').forEach(p=>p.classList.toggle('on',p.id==='pg-'+ABA));desenhar()});
+['f-mes','f-filial','f-tipo','f-glpi','f-pag'].forEach(i=>$(i).addEventListener('change',desenhar));
+$('f-busca').addEventListener('input',()=>{clearTimeout(desenhar._t);desenhar._t=setTimeout(desenhar,250)});
+
+function desenhar(){
+  const L=filtradas();
+  $('info').textContent=L.length+' de '+LINHAS.length+' pedidos/solicitações · '+brl(L.reduce((s,l)=>s+l.valor,0));
+  if(ABA==='resumo')resumo(L);
+  else if(ABA==='pedidos')pedidos(L);
+  else if(ABA==='pagar')pagar(L);
+  else if(ABA==='glpi')glpi();
+  else if(ABA==='cc')centros();
+}
+
+// ── RESUMO ───────────────────────────────────────────────────────────────────────────────────────────
+function agrupa(L,fn){const m={};L.forEach(l=>{const k=fn(l)||'(vazio)';(m[k]=m[k]||{q:0,v:0});m[k].q++;m[k].v+=l.valor});return m}
+function tabela(tit,m,rot,ordem){
+  let ks=Object.keys(m);
+  ks.sort(ordem||((a,b)=>m[b].v-m[a].v));
+  const tot=ks.reduce((s,k)=>s+m[k].v,0),tq=ks.reduce((s,k)=>s+m[k].q,0),mx=Math.max(1,...ks.map(k=>m[k].v));
+  return `<div class="caixa"><h3>${tit}</h3><table><tr><th>${rot}</th><th class="n">Qtd</th><th class="n">Valor</th><th class="n">%</th></tr>`+
+    ks.map(k=>`<tr><td>${esc(k)}<div class="barra"><i style="width:${(m[k].v/mx*100).toFixed(1)}%"></i></div></td><td class="n">${m[k].q}</td><td class="n">${brl(m[k].v)}</td><td class="n">${tot?(m[k].v/tot*100).toFixed(1):0}%</td></tr>`).join('')+
+    `<tr class="tot"><td>Total</td><td class="n">${tq}</td><td class="n">${brl(tot)}</td><td class="n">100%</td></tr></table></div>`;
+}
+function resumo(L){
+  const tot=L.reduce((s,l)=>s+l.valor,0);
+  const apr=L.filter(l=>l.st_pedido==='PENDENTE APROVAÇÃO'),pend=L.filter(l=>l.st_protheus==='PENDENTE LANÇAMENTO');
+  const semcc=L.filter(l=>!l.cc||!CC[l.cc]),pago=L.reduce((s,l)=>s+(l.pag.valor-l.pag.saldo),0),aberto=L.reduce((s,l)=>s+l.pag.saldo,0);
+  const venc=L.filter(l=>l.pag.st==='VENCIDO');
+  const k=(r,v,s,c,f)=>`<div class="kpi${f?' clic':''}" style="--c:${c}" ${f?`onclick="${f}"`:''}><div class="r">${r}</div><div class="v">${v}</div><div class="s">${s||''}</div></div>`;
+  let h=`<div class="kpis">`+
+    k('Valor total',brl(tot),L.length+' pedidos/solicitações','#0369a1')+
+    k('Pedidos de compra',L.filter(l=>l.tipo==='PEDIDO DE COMPRA').length,L.filter(l=>l.tipo!=='PEDIDO DE COMPRA').length+' solicitações de pagamento','#0369a1')+
+    k('Ticket médio',brl(L.length?tot/L.length:0),'','#0891b2')+
+    k('Aguardando aprovação',brl(apr.reduce((s,l)=>s+l.valor,0)),apr.length+' pedidos','#d97706',apr.length?"irPara('st_pedido','PENDENTE APROVAÇÃO')":'')+
+    k('Pendente no Protheus',pend.length,'pedidos sem nota lançada · '+brl(pend.reduce((s,l)=>s+l.valor,0)),'#dc2626',pend.length?"irPara('st_protheus','PENDENTE LANÇAMENTO')":'')+
+    k('Sem CC / sem contrato',brl(semcc.reduce((s,l)=>s+l.valor,0)),semcc.length+' pedidos','#7c3aed',semcc.length?"irPara('semcc',1)":'')+
+    k('Pago',brl(pago),'baixado no contas a pagar','#16a34a')+
+    k('A pagar',brl(aberto),venc.length?venc.length+' vencido(s)':'nenhum vencido',venc.length?'#dc2626':'#64748b',venc.length?"$('f-pag').value='VENCIDO';abrir('pedidos')":'')+
+    `</div>`;
+  h+='<div class="grade">';
+  h+=tabela('1 · Gastos por filial',agrupa(L,l=>filNome(l.filial)),'Filial');
+  const mf={};L.forEach(l=>{const f=filNome(l.filial);mf[f]=mf[f]||{a:0,f:0};mf[f][l.tipo_pag==='ANTECIPADO'?'a':'f']+=l.valor});
+  h+=`<div class="caixa"><h3>2 · Filial × tipo de pagamento</h3><table><tr><th>Filial</th><th class="n">Antecipado</th><th class="n">Faturado</th><th class="n">Total</th></tr>`+
+    Object.keys(mf).sort((a,b)=>(mf[b].a+mf[b].f)-(mf[a].a+mf[a].f)).map(f=>`<tr><td>${esc(f)}</td><td class="n">${brl(mf[f].a)}</td><td class="n">${brl(mf[f].f)}</td><td class="n">${brl(mf[f].a+mf[f].f)}</td></tr>`).join('')+
+    `<tr class="tot"><td>Total</td><td class="n">${brl(Object.values(mf).reduce((s,x)=>s+x.a,0))}</td><td class="n">${brl(Object.values(mf).reduce((s,x)=>s+x.f,0))}</td><td class="n">${brl(tot)}</td></tr></table></div>`;
+  h+=tabela('3 · Por centro de custo',agrupa(L,l=>l.cc?(l.cc+' — '+(l.cc_desc||'sem cadastro')):''),'Centro de custo');
+  h+=tabela('3b · Por contrato',agrupa(L,l=>l.contrato||(l.cc?'(CC sem contrato)':'')),'Contrato');
+  const LM=filtradas(true);
+  h+=tabela('4 · Por mês <small>(todos os meses)</small>',agrupa(LM,l=>mesNome(l.mes)),'Mês',(a,b)=>{const ix=x=>x==='(sem data)'?'0':('20'+x.slice(4)+String(MESES.indexOf(x.slice(0,3))).padStart(2,'0'));return ix(a).localeCompare(ix(b))});
+  h+=tabela('5 · Status do pedido',agrupa(L,l=>l.st_pedido),'Status');
+  h+=tabela('6 · Tipo (GLPI)',agrupa(L,l=>l.tipo_glpi),'Tipo');
+  h+=tabela('7 · Tipo de pagamento',agrupa(L,l=>l.tipo_pag),'Tipo');
+  h+=tabela('8 · Forma de pagamento',agrupa(L,l=>l.forma||'(não informada)'),'Forma');
+  h+=tabela('9 · Status no Protheus',agrupa(L,l=>l.st_protheus),'Status');
+  h+=tabela('10 · Tipo de solicitação',agrupa(L,l=>l.tipo),'Tipo');
+  h+=tabela('11 · Pagamento (contas a pagar)',agrupa(L,l=>l.pag.st),'Situação');
+  h+=tabela('12 · Maiores fornecedores',Object.fromEntries(Object.entries(agrupa(L,l=>l.fornecedor)).sort((a,b)=>b[1].v-a[1].v).slice(0,15)),'Fornecedor');
+  h+='</div>';
+  $('pg-resumo').innerHTML=h;
+}
+let FILTRO_EXTRA=null;
+function irPara(campo,valor){FILTRO_EXTRA={campo,valor};abrir('pedidos')}
+function abrir(pg){document.querySelector(`#abas button[data-pg="${pg}"]`).click()}
+
+// ── PEDIDOS ──────────────────────────────────────────────────────────────────────────────────────────
+const tagPag=s=>`<span class="tag ${s==='PAGO'?'t-ok':s==='VENCIDO'?'t-vm':s==='SEM TÍTULO'?'t-cz':'t-am'}">${s}</span>`;
+const tagSt=s=>`<span class="tag ${/ENTREGA TOTAL|LANÇADA|ATENDIDO/.test(s)?'t-ok':/CANCEL|ESTORNO/.test(s)?'t-vm':/PENDENTE/.test(s)?'t-am':'t-az'}">${esc(s)}</span>`;
+function sel(chave,campo,ops,v){
+  if(!PODE)return esc(v);
+  const o=ops.includes(v)?ops:ops.concat([v]);
+  return `<select class="ed" data-k="${esc(chave)}" data-c="${campo}">`+o.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('')+`</select>`;
+}
+function inp(chave,campo,v,cls){
+  if(!PODE)return esc(v);
+  return `<input class="ed ${cls||''}" data-k="${esc(chave)}" data-c="${campo}" value="${esc(v)}">`;
+}
+function pedidos(L){
+  if(FILTRO_EXTRA){const{campo,valor}=FILTRO_EXTRA;L=L.filter(l=>campo==='semcc'?(!l.cc||!CC[l.cc]):l[campo]===valor)}
+  const aviso=FILTRO_EXTRA?`<div class="aviso" style="margin:10px">Mostrando só: <b>${esc(FILTRO_EXTRA.campo==='semcc'?'sem CC / sem contrato':FILTRO_EXTRA.valor)}</b> · <a class="lk" onclick="FILTRO_EXTRA=null;desenhar()">mostrar todos</a></div>`:'';
+  if(!L.length){$('tb-pedidos').innerHTML=aviso+'<div class="vazio">Nenhum pedido com esses filtros.</div>';return}
+  let h=aviso+`<table><thead><tr><th>Filial</th><th>Tipo</th><th>Número</th><th>Emissão</th><th>CC</th><th>Descrição CC</th><th class="n">Valor</th><th>Fornecedor</th><th>CNPJ</th>
+    <th>Condição</th><th>Pagamento</th><th>Data pgto</th><th>Tipo pgto</th><th>Forma</th><th>NFS</th><th>Status Protheus</th><th>Chamado GLPI</th><th>Tipo GLPI</th>
+    <th>Status do pedido</th><th>Atendimento</th><th>E-mail</th><th>Observação</th><th>Contrato</th></tr></thead><tbody>`;
+  for(const l of L){
+    h+=`<tr><td>${esc(l.filial)}</td><td>${l.tipo==='PEDIDO DE COMPRA'?'Pedido':'<b>Solicitação</b>'}</td>
+      <td><a class="lk" onclick="detalhe('${esc(l.chave)}')">${esc(l.numero)}</a></td><td>${dt(l.emissao)}</td>
+      <td>${esc(l.cc)||'<span class="tag t-vm">sem CC</span>'}</td><td>${esc(l.cc_desc)}</td><td class="n">${nfm(l.valor)}</td>
+      <td title="${esc(l.fornecedor_cod)}">${esc(l.fornecedor)}</td><td>${esc(l.cnpj)}</td><td>${esc(l.cond)}</td>
+      <td>${tagPag(l.pag.st)}</td><td>${dt(l.data_pag)}</td><td>${esc(l.tipo_pag)}</td><td>${sel(l.chave,'forma_pag',FORMAS,l.forma)}</td>
+      <td>${esc(l.nfs)}</td><td>${tagSt(l.st_protheus)}</td><td>${inp(l.chave,'chamado',l.chamado_txt)}</td><td>${esc(l.tipo_glpi)}</td>
+      <td>${tagSt(l.st_pedido)}</td><td>${sel(l.chave,'atendimento',ATEND,l.atendimento)}</td><td>${sel(l.chave,'email_enviado',SIMNAO,l.email)}</td>
+      <td>${inp(l.chave,'obs',l.obs,'obs')}</td><td>${esc(l.contrato)||(l.cc?'<span class="tag t-am">sem contrato</span>':'')}</td></tr>`;
+  }
+  h+=`</tbody><tfoot><tr class="tot"><td colspan="6">Total (${L.length})</td><td class="n">${nfm(L.reduce((s,l)=>s+l.valor,0))}</td><td colspan="16"></td></tr></tfoot></table>`;
+  $('tb-pedidos').innerHTML=h;
+}
+document.addEventListener('change',async e=>{
+  const el=e.target;if(!el.classList||!el.classList.contains('ed')||!el.dataset.k)return;
+  const chave=el.dataset.k,campo=el.dataset.c,valor=el.value.trim()||null;
+  const reg={chave,[campo]:valor,atualizado_por:EU,atualizado_em:new Date().toISOString()};
+  const{error}=await db.from('hosp_ajuste').upsert(reg,{onConflict:'chave'});
+  if(error){toast('Não salvou: '+error.message);return}
+  AJ[chave]=Object.assign(AJ[chave]||{chave},reg);
+  el.classList.add('salvo');setTimeout(()=>el.classList.remove('salvo'),900);
+  toast('Salvo');
+  if(campo==='chamado'||campo==='forma_pag'||campo==='atendimento'){const y=window.scrollY;montar();desenhar();window.scrollTo(0,y)}
+});
+
+function detalhe(chave){
+  const l=LINHAS.find(x=>x.chave===chave);if(!l)return;
+  let h=`<button class="fechar" onclick="fecharModal()">×</button><h2>${l.tipo==='PEDIDO DE COMPRA'?'Pedido':'Solicitação de pagamento'} ${esc(l.numero)} — ${esc(filNome(l.filial))}</h2>
+    <div class="sub">${esc(l.fornecedor)} · ${esc(l.cnpj)} · CC ${esc(l.cc)} ${esc(l.cc_desc)} · ${esc(l.contrato)} · emissão ${dt(l.emissao)}${l.aprovacao?' · aprovado em '+dt(l.aprovacao):''}</div>`;
+  if(l.itens.length){
+    h+=`<h4>Itens do pedido</h4><table><tr><th>Item</th><th>Produto</th><th>Descrição</th><th class="n">Qtd</th><th class="n">Total</th><th>Status Protheus</th><th>Nota</th><th>Observação</th></tr>`+
+      l.itens.map(i=>`<tr><td>${esc(i.item)}</td><td>${esc(i.produto)}</td><td>${esc(i.descricao)}</td><td class="n">${i.quant??''}</td><td class="n">${nfm(i.total)}</td><td>${esc(i.status_pedido||i.status_desc)}</td><td>${esc(i.nf_doc||'')}${i.nf_dtdigit?' ('+dt(i.nf_dtdigit)+')':''}</td><td>${esc(i.obs)}</td></tr>`).join('')+`</table>`;
+  }
+  h+=`<h4>Contas a pagar (LWHSE2010)</h4>`;
+  if(!l.tits.length)h+=`<div class="vazio" style="padding:10px">Nenhum título encontrado para este ${l.tipo==='PEDIDO DE COMPRA'?'pedido (o título aparece quando a nota é lançada, ou pelo histórico "PC: número")':'registro'}.</div>`;
+  else h+=titulosTabela(l.tits);
+  h+=`<h4>Chamados GLPI</h4>`;
+  if(!l.chamados.length)h+=`<div class="vazio" style="padding:10px">Nenhum chamado ligado. Digite o número na coluna "Chamado GLPI".</div>`;
+  else h+=`<table><tr><th>ID</th><th>Título</th><th>Categoria</th><th>Status</th><th>Abertura</th><th>Técnico</th></tr>`+
+    l.chamados.map(c=>{const g=GID[c];return g?`<tr><td>${c}</td><td>${esc(g.titulo)}</td><td>${esc(g.categoria)}</td><td>${esc(g.status)}</td><td>${dth(g.abertura)}</td><td>${esc(g.tecnico)}</td></tr>`:`<tr><td>${c}</td><td colspan="5" style="color:#94a3b8">não está na planilha do GLPI carregada</td></tr>`}).join('')+`</table>`;
+  $('modal-c').innerHTML=h;$('modal').style.display='flex';
+}
+function fecharModal(){$('modal').style.display='none'}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')fecharModal()});
+
+function stTit(t){
+  if((+t.saldo||0)<=0.009)return 'PAGO';
+  if((+t.saldo||0)<(+t.valor||0)-0.009)return 'PARCIAL';
+  const v=t.vencrea||t.vencto;return v&&v<HOJE?'VENCIDO':'A VENCER';
+}
+function titulosTabela(ts){
+  return `<table><tr><th>Filial</th><th>Prefixo</th><th>Número</th><th>Parc.</th><th>Tipo</th><th>Fornecedor</th><th>Emissão</th><th>Vencimento</th><th>Baixa</th><th class="n">Valor</th><th class="n">Saldo</th><th>Situação</th><th>Histórico</th><th>Natureza</th><th>Ligação</th></tr>`+
+    ts.map(t=>`<tr><td>${esc(t.filial)}</td><td>${esc(t.prefixo)}</td><td>${esc(t.num)}</td><td>${esc(t.parcela)}</td><td>${esc(t.tipo)}</td><td>${esc(t.fornecedor_nome)}</td><td>${dt(t.emissao)}</td><td>${dt(t.vencrea||t.vencto)}</td><td>${dt(t.baixa)}</td><td class="n">${nfm(t.valor)}</td><td class="n">${nfm(t.saldo)}</td><td>${tagPag(stTit(t))}</td><td>${esc(t.hist)}</td><td>${esc(t.natureza)}</td><td>${t.vinculo==='SOLICITACAO'?'Solicitação':esc(t.vinculo)+(t.pc_num?' '+esc(t.pc_num):'')}</td></tr>`).join('')+`</table>`;
+}
+
+// ── CONTAS A PAGAR ───────────────────────────────────────────────────────────────────────────────────
+function pagar(L){
+  const ts=L.flatMap(l=>l.tits.map(t=>Object.assign({linha:l},t)));
+  const soma=(arr,f)=>arr.reduce((s,t)=>s+(+t[f]||0),0);
+  const ab=ts.filter(t=>stTit(t)!=='PAGO'),vc=ts.filter(t=>stTit(t)==='VENCIDO');
+  const prox=ab.filter(t=>{const v=t.vencrea||t.vencto;if(!v||v<HOJE)return false;return (new Date(v)-new Date(HOJE))/864e5<=7});
+  const sem=L.filter(l=>l.pag.st==='SEM TÍTULO');
+  let h=`<div class="kpis">
+    <div class="kpi" style="--c:#0369a1"><div class="r">Títulos</div><div class="v">${ts.length}</div><div class="s">${brl(soma(ts,'valor'))}</div></div>
+    <div class="kpi" style="--c:#16a34a"><div class="r">Pago</div><div class="v">${brl(soma(ts,'valor')-soma(ts,'saldo'))}</div><div class="s">${ts.length-ab.length} títulos baixados</div></div>
+    <div class="kpi" style="--c:#d97706"><div class="r">Em aberto</div><div class="v">${brl(soma(ab,'saldo'))}</div><div class="s">${ab.length} títulos</div></div>
+    <div class="kpi" style="--c:#dc2626"><div class="r">Vencido</div><div class="v">${brl(soma(vc,'saldo'))}</div><div class="s">${vc.length} títulos</div></div>
+    <div class="kpi" style="--c:#0891b2"><div class="r">Vence em 7 dias</div><div class="v">${brl(soma(prox,'saldo'))}</div><div class="s">${prox.length} títulos</div></div>
+    <div class="kpi clic" style="--c:#64748b" onclick="$('f-pag').value='SEM TÍTULO';abrir('pedidos')"><div class="r">Pedidos sem título</div><div class="v">${sem.length}</div><div class="s">${brl(sem.reduce((s,l)=>s+l.valor,0))} — nota ainda não lançada</div></div>
+  </div>`;
+  const ord=ts.slice().sort((a,b)=>{const o={VENCIDO:0,'A VENCER':1,PARCIAL:1,PAGO:2};return (o[stTit(a)]-o[stTit(b)])||String(a.vencrea||a.vencto||'').localeCompare(String(b.vencrea||b.vencto||''))});
+  h+=`<div class="tab-l">${ts.length?`<table><thead><tr><th>Pedido / SP</th><th>Filial</th><th>Prefixo</th><th>Número</th><th>Parc.</th><th>Tipo</th><th>Fornecedor</th><th>CC</th><th>Emissão</th><th>Vencimento</th><th>Baixa</th><th class="n">Valor</th><th class="n">Saldo</th><th>Situação</th><th>Histórico</th><th>Natureza</th></tr></thead><tbody>`+
+    ord.map(t=>`<tr><td><a class="lk" onclick="detalhe('${esc(t.linha.chave)}')">${esc(t.linha.numero)}</a>${t.linha.tipo==='PEDIDO DE COMPRA'?'':' <span class="tag t-cz">SP</span>'}</td><td>${esc(t.filial)}</td><td>${esc(t.prefixo)}</td><td>${esc(t.num)}</td><td>${esc(t.parcela)}</td><td>${esc(t.tipo)}</td><td>${esc(t.fornecedor_nome)}</td><td>${esc(t.cc||t.linha.cc)}</td><td>${dt(t.emissao)}</td><td>${dt(t.vencrea||t.vencto)}</td><td>${dt(t.baixa)}</td><td class="n">${nfm(t.valor)}</td><td class="n">${nfm(t.saldo)}</td><td>${tagPag(stTit(t))}</td><td class="q">${esc(t.hist)}</td><td>${esc(t.natureza)}</td></tr>`).join('')+`</tbody></table>`:'<div class="vazio">Nenhum título com esses filtros.</div>'}</div>`;
+  $('pg-pagar').innerHTML=h;
+}
+
+// ── GLPI ─────────────────────────────────────────────────────────────────────────────────────────────
+let GF={st:'',cat:'',sem:false,b:''};
+function glpi(){
+  const mes=$('f-mes').value;
+  const aberto=g=>!/Fechado|Solucionado/i.test(g.status||'');
+  const base=G.filter(g=>!mes||(g.abertura||'').slice(0,7)===mes);
+  const L=base.filter(g=>(!GF.st||(GF.st==='ABERTOS'?aberto(g):g.status===GF.st))&&(!GF.cat||g.categoria===GF.cat)&&(!GF.sem||!GLPI_LINHA[g.id])
+    &&(!GF.b||[g.id,g.titulo,g.requerente,g.tecnico,g.pessoa].join(' ').toUpperCase().includes(GF.b.toUpperCase())));
+  const ab=base.filter(aberto),atr=ab.filter(g=>g.prazo&&new Date(g.prazo)<new Date());
+  const cats=[...new Set(G.map(g=>g.categoria).filter(Boolean))].sort(),sts=[...new Set(G.map(g=>g.status).filter(Boolean))].sort();
+  const porCat={};base.forEach(g=>{const c=(g.categoria||'(sem categoria)').replace(/^HOSPEDAGEM > /,'');porCat[c]=(porCat[c]||0)+1});
+  const lig=base.filter(g=>GLPI_LINHA[g.id]).length;
+  let h=`<div class="kpis">
+    <div class="kpi" style="--c:#0369a1"><div class="r">Chamados ${mes?mesNome(mes):'(todos)'}</div><div class="v">${base.length}</div><div class="s">${Object.entries(porCat).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([c,n])=>esc(c)+': '+n).join(' · ')}</div></div>
+    <div class="kpi clic" style="--c:#d97706" onclick="GF.st='ABERTOS';glpi()"><div class="r">Abertos</div><div class="v">${ab.length}</div><div class="s">novo, em atendimento ou pendente</div></div>
+    <div class="kpi" style="--c:#dc2626"><div class="r">Fora do prazo</div><div class="v">${atr.length}</div><div class="s">abertos com prazo de solução vencido</div></div>
+    <div class="kpi clic" style="--c:#16a34a" onclick="GF.sem=false;glpi()"><div class="r">Ligados a pedido/SP</div><div class="v">${lig}</div><div class="s">${base.length?Math.round(lig/base.length*100):0}% dos chamados</div></div>
+    <div class="kpi clic" style="--c:#7c3aed" onclick="GF.sem=true;glpi()"><div class="r">Sem pedido/SP ligado</div><div class="v">${base.length-lig}</div><div class="s">clique para listar</div></div>
+  </div>
+  <div class="filtros" style="border:1px solid var(--bq-borda);border-radius:10px;margin-bottom:10px">
+    <select onchange="GF.st=this.value;glpi()"><option value="">Todos os status</option><option value="ABERTOS"${GF.st==='ABERTOS'?' selected':''}>Só abertos</option>${sts.map(s=>`<option${GF.st===s?' selected':''}>${esc(s)}</option>`).join('')}</select>
+    <select onchange="GF.cat=this.value;glpi()"><option value="">Todas as categorias</option>${cats.map(c=>`<option${GF.cat===c?' selected':''}>${esc(c)}</option>`).join('')}</select>
+    <label style="font-size:12.5px"><input type="checkbox" ${GF.sem?'checked':''} onchange="GF.sem=this.checked;glpi()"> só sem pedido/SP ligado</label>
+    <input type="search" placeholder="Buscar ID, hóspede, requerente…" value="${esc(GF.b)}" oninput="GF.b=this.value;clearTimeout(glpi._t);glpi._t=setTimeout(glpi,300)" id="g-busca">
+    <span class="info">${L.length} chamados · o mês usa a data de abertura</span>
+  </div>`;
+  const ord=L.slice().sort((a,b)=>String(b.abertura||'').localeCompare(String(a.abertura||'')));
+  h+=`<div class="tab-l">${L.length?`<table><thead><tr><th>ID</th><th>Hóspede / passageiro</th><th>Data</th><th>Categoria</th><th>Status</th><th>Abertura</th><th>Prazo</th><th>Requerente</th><th>Técnico</th><th>Pedido / SP</th></tr></thead><tbody>`+
+    ord.slice(0,1500).map(g=>{const ls=GLPI_LINHA[g.id]||[];const fp=aberto(g)&&g.prazo&&new Date(g.prazo)<new Date();
+      return `<tr><td>${g.id}</td><td class="q" title="${esc(g.titulo)}">${esc(g.pessoa||g.titulo)}</td><td>${dt(g.data_ref)}</td><td>${esc((g.categoria||'').replace(/^HOSPEDAGEM > /,''))}</td>
+      <td><span class="tag ${/Fechado|Solucionado/i.test(g.status||'')?'t-ok':fp?'t-vm':'t-am'}">${esc(g.status)}</span></td><td>${dth(g.abertura)}</td>
+      <td>${dth(g.prazo)}${g.progresso!=null?' · '+g.progresso+'%':''}</td><td>${esc(g.requerente)}</td><td>${esc(g.tecnico)}</td>
+      <td>${ls.map(l=>`<a class="lk" onclick="detalhe('${esc(l.chave)}')">${esc(l.numero)}</a>`).join(', ')}</td></tr>`}).join('')+`</tbody></table>`+(ord.length>1500?'<div class="vazio">Mostrando os 1.500 mais recentes. Use os filtros para achar os outros.</div>':''):'<div class="vazio">'+(G.length?'Nenhum chamado com esses filtros.':'A planilha do GLPI ainda não foi carregada (upload_glpi.py).')+'</div>'}</div>`;
+  const foco=document.activeElement&&document.activeElement.id==='g-busca';
+  $('pg-glpi').innerHTML=h;
+  if(foco){const i=$('g-busca');i.focus();i.setSelectionRange(i.value.length,i.value.length)}
+}
+
+// ── CENTROS DE CUSTO ─────────────────────────────────────────────────────────────────────────────────
+function centros(){
+  const usados={};LINHAS.forEach(l=>{if(l.cc){usados[l.cc]=usados[l.cc]||{q:0,v:0};usados[l.cc].q++;usados[l.cc].v+=l.valor}});
+  const falta=Object.keys(usados).filter(c=>!CC[c]||!CC[c].contrato);
+  const lista=[...new Set(Object.keys(CC).concat(Object.keys(usados)))].sort();
+  const ed=(cc,campo,v)=>PODE?`<input class="ed" data-cc="${esc(cc)}" data-c="${campo}" value="${esc(v)}">`:esc(v);
+  let h=falta.length?`<div class="aviso">${falta.length} centro(s) de custo usados em pedidos ainda sem contrato: <b>${falta.map(esc).join(', ')}</b>. Preencha abaixo.</div>`:'';
+  h+=`<div class="tab-l"><table><thead><tr><th>CC</th><th>Descrição</th><th>Contrato</th><th>Gestor</th><th>Cliente</th><th class="n">Pedidos</th><th class="n">Valor</th></tr></thead><tbody>`+
+    lista.sort((a,b)=>(falta.includes(b)-falta.includes(a))||a.localeCompare(b)).map(cc=>{const c=CC[cc]||{},u=usados[cc];
+      return `<tr${falta.includes(cc)?' style="background:#fffbeb"':''}><td>${esc(cc)}</td><td>${ed(cc,'descricao',c.descricao||'')}</td><td>${ed(cc,'contrato',c.contrato||'')}</td><td>${ed(cc,'gestor',c.gestor||'')}</td><td>${ed(cc,'cliente',c.cliente||'')}</td><td class="n">${u?u.q:''}</td><td class="n">${u?nfm(u.v):''}</td></tr>`}).join('')+
+    `</tbody></table></div>`;
+  if(PODE)h+=`<div style="margin-top:10px"><button class="btn" style="background:#0369a1;color:#fff;border:0;border-radius:7px;padding:8px 12px;font-weight:600;cursor:pointer" onclick="novoCC()">+ Novo centro de custo</button></div>`;
+  $('pg-cc').innerHTML=h;
+}
+document.addEventListener('change',async e=>{
+  const el=e.target;if(!el.dataset||!el.dataset.cc)return;
+  const cc=el.dataset.cc,campo=el.dataset.c,reg={cc,[campo]:el.value.trim()||null,atualizado_por:EU,atualizado_em:new Date().toISOString()};
+  const{error}=await db.from('hosp_cc_contrato').upsert(reg,{onConflict:'cc'});
+  if(error){toast('Não salvou: '+error.message);return}
+  CC[cc]=Object.assign(CC[cc]||{cc},reg);el.classList.add('salvo');setTimeout(()=>el.classList.remove('salvo'),900);toast('Salvo');
+  montar();
+});
+async function novoCC(){
+  const cc=(prompt('Código do centro de custo (ex.: 157010101):')||'').replace(/\D/g,'');if(!cc)return;
+  if(CC[cc])return toast('Esse CC já existe');
+  const{error}=await db.from('hosp_cc_contrato').upsert({cc,atualizado_por:EU},{onConflict:'cc'});
+  if(error)return toast('Não salvou: '+error.message);
+  CC[cc]={cc};montar();centros();
+}
+
+// ── EXCEL (mesmas colunas da planilha de acompanhamento) ──────────────────────────────────────────────
+function exportar(){
+  if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
+  const L=filtradas(),d=v=>v?new Date(v+'T12:00:00'):null;
+  const linhas=L.map(l=>({'FILIAL':filNome(l.filial),'TIPO':l.tipo,'NÚMERO DO PEDIDO':l.numero,'DATA EMISSÃO':d(l.emissao),'MÊS':l.mes?MESES[+l.mes.slice(5,7)-1]:'',
+    'CENTRO DE CUSTO':l.cc,'DESCRIÇÃO CENTRO DE CUSTO':l.cc_desc,'VALOR':l.valor,'CÓDIGO DO FORNECEDOR':l.fornecedor_cod,'FORNECEDOR':l.fornecedor,'CNPJ':l.cnpj,
+    'CONDIÇÃO DE PAGAMENTO':l.cond,'DATA DE PAGAMENTO':d(l.data_pag),'SITUAÇÃO NO CONTAS A PAGAR':l.pag.st,'SALDO A PAGAR':l.pag.saldo,'TIPO DE PAGAMENTO':l.tipo_pag,
+    'FORMA DE PAGAMENTO':l.forma,'NFS LANÇADA':l.nfs,'STATUS DO PROTHEUS':l.st_protheus,'CHAMADO DO GLPI':l.chamado_txt,'TIPO DE GLPI':l.tipo_glpi,
+    'STATUS DO PEDIDO':l.st_pedido,'ATENDIMENTO':l.atendimento,'ENVIADO NO E-MAIL':l.email,'OBSERVAÇÃO':l.obs,'CONTRATO':l.contrato}));
+  const ws=XLSX.utils.json_to_sheet(linhas,{cellDates:true,dateNF:'dd/mm/yyyy'});
+  const rg=XLSX.utils.decode_range(ws['!ref']||'A1');
+  for(let r=1;r<=rg.e.r;r++)[7,14].forEach(c=>{const x=ws[XLSX.utils.encode_cell({r,c})];if(x)x.z='#,##0.00'});
+  ws['!cols']=Object.keys(linhas[0]||{}).map(k=>({wch:Math.max(10,Math.min(40,k.length+2))}));
+  ws['!autofilter']={ref:ws['!ref']||'A1'};
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'PEDIDOS');
+  XLSX.writeFile(wb,'Acompanhamento_Hospedagem_Passagem_'+new Date().toISOString().slice(0,10)+'.xlsx');
+}
+
+document.addEventListener('bq-acesso-ok',e=>{EU=(e.detail.email||'').toLowerCase();PODE=e.detail.nivel==='editar';$('quem').textContent=EU;carregar()});
+</script>
+<script src="/bq-acesso.js" data-painel="hospedagem"></script>
+</body>
+</html>
