@@ -356,6 +356,7 @@ def sync_medicoes(conn):
                LTRIM(RTRIM(D.D1_FORNECE)) AS fornecedor,
                LTRIM(RTRIM(D.D1_LOJA))    AS loja,
                MIN(D.D1_EMISSAO)          AS emissao_nf,
+               MAX(C.DT)                  AS data_medicao,
                SUM(D.D1_TOTAL)            AS valor_nf
         FROM (
           SELECT FIL, PED, CONTRA, MED, MAX(DT) AS DT
@@ -406,6 +407,8 @@ def sync_medicoes(conn):
     df["fornecedor_cnpj"] = [cnpj.get((f, l)) if f else None for f, l in zip(df["fornecedor"], df["loja"])]
 
     df["emissao_nf"] = df["emissao_nf"].apply(fmt_date)
+    # data da medição: fim da medição (CND_DTFIM) ou, quando só vem do pedido, a emissão do pedido (C7_EMISSAO)
+    df["data_medicao"] = df["data_medicao"].apply(fmt_date)
     df["valor_nf"] = df["valor_nf"].apply(to_float)
     for c in ["nota", "serie", "fornecedor", "loja"]:
         df[c] = df[c].fillna("")
