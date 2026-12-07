@@ -688,6 +688,19 @@ function renderMatriz(){
 // data de emissão do pedido buscada direto na mv_ped_entrega (filial + nº), para os pedidos que a nfe_entregas não acha
 // (ex.: pedido que só vem pela medição do contrato). Cache: PED_DT['filial|pedido'] = 'AAAA-MM-DD' ou '' (não achou)
 let PED_DT={};
+// baixa do título de cada nota (nfe_baixa ← titulos_nf, sync_titulos_nf.py); null = sem título/sem baixa
+let BAIXA={};
+async function mtzBuscarBaixas(ns){
+  let l=ns.map(n=>n.id).filter(id=>BAIXA[id]===undefined);if(!l.length)return false;
+  for(let i=0;i<l.length;i+=200){let{data,error}=await db.from('nfe_baixa').select('nfe_id,baixa,baixa_parcial,saldo,valor,vencto,parcelas,fatura').in('nfe_id',l.slice(i,i+200));
+    if(error)return false;(data||[]).forEach(r=>BAIXA[r.nfe_id]=r)}
+  l.forEach(id=>{if(BAIXA[id]===undefined)BAIXA[id]=null});
+  return true}
+function htmlBaixa(n){
+  const dB=d=>String(d).slice(0,10).split('-').reverse().join('/');
+  let b=BAIXA[n.id];if(b===undefined)return '<span class="herdado">buscando…</span>';
+  if(!b||!b.baixa)return b&&b.baixa_parcial?'<span class="herdado" title="Ainda falta parcela: saldo '+fmtR(b.saldo)+' de '+fmtR(b.valor)+'">parcial em '+dB(b.baixa_parcial)+'</span>':'';
+  return '<span title="'+esc((b.parcelas>1?b.parcelas+' parcelas':'1 parcela')+' · '+fmtR(b.valor)+(b.fatura?' · paga pela fatura '+b.fatura:''))+'">'+dB(b.baixa)+'</span>'}
 async function mtzBuscarPedidos(ns){
   let falta=new Set();ns.forEach(n=>{let x=mtzSla(n);if(x.ped&&!x.pedDt&&PED_DT[String(n.filial||'').trim()+'|'+x.ped]===undefined)falta.add(x.ped)});
   if(!falta.size)return false;let l=[...falta];
@@ -720,13 +733,13 @@ function mtzPop(i,j){
   $('pop-cab').innerHTML='<div style="font-size:16px;font-weight:800">'+esc(f.nome)+'</div><div style="font-size:12.5px;color:#64748b;margin-top:3px"><span class="cnpj">'+fmtCnpj(f.cnpj)+'</span> · notas emitidas '+per+'</div>'+
     '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">'+card(ns.length.toLocaleString('pt-BR'),'Notas geradas','#eff6ff')+card(med.length.toLocaleString('pt-BR'),'Notas com medição','#ecfdf5')+
     (pe?card(pe.toLocaleString('pt-BR'),'Pendentes de lançamento','#fef2f2'):card('100%','Todas lançadas','#dcfce7'))+card(vi.toLocaleString('pt-BR'),'Viraram o mês','#fffbeb')+card(sl.length?_fmd(_med(sl.map(x=>x.total))):'—','SLA médio emissão → lançamento','#f5f3ff')+(me.length?card(_fmd(_med(me)),'SLA médio medição → emissão da nota','#f0f9ff'):'')+card(fmtR(v),'Valor das notas','#f8fafc')+card(fmtR(vm),'Valor das notas com medição','#ecfdf5')+'</div>';
-  $('pop-corpo').innerHTML='<table><thead><tr><th>Emissão</th><th>Filial</th><th>Nº nota</th><th class="num">Valor</th><th>Medição</th><th>Pedido</th><th>Lançamento</th><th class="num" title="Dias corridos até o lançamento no Protheus (ou até hoje, se ainda pendente)">SLA (dias)</th><th>Status</th></tr></thead><tbody>'+
+  $('pop-corpo').innerHTML='<table><thead><tr><th>Emissão</th><th>Filial</th><th>Nº nota</th><th class="num">Valor</th><th>Medição</th><th>Pedido</th><th>Lançamento</th><th title="Data em que o título da nota foi baixado (pago) no contas a pagar do Protheus. Em branco: ainda não foi baixado.">Baixa do título</th><th class="num" title="Dias corridos até o lançamento no Protheus (ou até hoje, se ainda pendente)">SLA (dias)</th><th>Status</th></tr></thead><tbody>'+
     ns.map(n=>{let x=mtzSla(n),vm=mtzVirou(n);return '<tr style="cursor:pointer" title="Clique para abrir a nota" onclick="abrirItens('+JSON.stringify(n.id).replace(/"/g,'&quot;')+')"><td>'+fmtData(n.emissao)+'</td><td>'+esc(n.filial||'—')+'</td><td>'+esc(n.numero)+'</td><td class="num">'+fmtR(n.valor_total)+'</td><td style="white-space:nowrap">'+(ehTransf(n)&&!x.temMed?'<span class="herdado" title="Nota da própria B&amp;Q entre filiais: não tem medição nem pedido">transferência<br>entre filiais</span>':htmlMedCol(n))+(x.medDt?'<div class="herdado" title="Início da medição">início '+_fd(x.medDt)+'</div>':x.temMed?'<div class="herdado" title="A data da medição chega na próxima execução do upload_compras.py">data: aguardando sync</div>':'')+'</td>'+
-      '<td style="white-space:nowrap">'+(x.ped?'<span style="font-family:ui-monospace,monospace;font-weight:700">'+x.peds.map(esc).join('<br>')+'</span>':'<span class="herdado">—</span>')+'<div class="herdado">'+(x.pedDt?_fd(x.pedDt):x.ped&&PED_DT[String(n.filial||'').trim()+'|'+x.ped]===undefined?'buscando…':x.ped?'sem data':'')+'</div></td><td style="white-space:nowrap">'+(x.lanc?_fd(x.lanc):'<span style="color:#94a3b8">—</span>')+(vm?'<div style="font-size:11px;font-weight:700;color:#b45309">↪ virou o mês'+(vm.lanc?'':' (ainda pendente)')+'</div>':'')+'</td><td class="num" style="white-space:nowrap">'+mtzSlaHtml(x)+'</td><td>'+statusUnico(n)+'</td></tr>'}).join('')+
+      '<td style="white-space:nowrap">'+(x.ped?'<span style="font-family:ui-monospace,monospace;font-weight:700">'+x.peds.map(esc).join('<br>')+'</span>':'<span class="herdado">—</span>')+'<div class="herdado">'+(x.pedDt?_fd(x.pedDt):x.ped&&PED_DT[String(n.filial||'').trim()+'|'+x.ped]===undefined?'buscando…':x.ped?'sem data':'')+'</div></td><td style="white-space:nowrap">'+(x.lanc?_fd(x.lanc):'<span style="color:#94a3b8">—</span>')+(vm?'<div style="font-size:11px;font-weight:700;color:#b45309">↪ virou o mês'+(vm.lanc?'':' (ainda pendente)')+'</div>':'')+'</td><td style="white-space:nowrap">'+htmlBaixa(n)+'</td><td class="num" style="white-space:nowrap">'+mtzSlaHtml(x)+'</td><td>'+statusUnico(n)+'</td></tr>'}).join('')+
     '</tbody></table>';
   $('pop-itens').style.display='block';
   // completa as datas de pedido que faltam e redesenha se o pop-up ainda for o mesmo
-  let tok=_mtzTok=(_mtzTok||0)+1;mtzBuscarPedidos(ns).then(ok=>{if(ok&&tok===_mtzTok&&$('pop-itens').style.display==='block')mtzPop(i,j)});
+  let tok=_mtzTok=(_mtzTok||0)+1;Promise.all([mtzBuscarPedidos(ns),mtzBuscarBaixas(ns)]).then(r=>{if((r[0]||r[1])&&tok===_mtzTok&&$('pop-itens').style.display==='block')mtzPop(i,j)});
 }
 let _mtzTok=0;
 function tipSetor(e,i){let r=_gRows[i],t=$('gtip');if(!r)return;

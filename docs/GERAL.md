@@ -29,6 +29,7 @@ meu computador (`C:\painel-protheus`) usando a chave `service_role`.
 | `ruptura.html` | Risco de ruptura (EPI/fardamento por filial) | Sim (desde 29/10, mesmo login do Painel principal) |
 | `notas.html` / `recebimento.html` | Notas Fiscais do NFe Master (setor, entrega prevista, cruzamento SD1 pela `mv_nfe_sd1`) e Recebimento do almoxarifado | Sim (publicado; `mv_nfe_sd1` desde 04/11) |
 | `notas.html?aba=sla` | SLA de lançamento (emissão → pré-nota → lançamento) | Sim (publicado) |
+| `notas.html` (Matriz → top 30) | Pop-up do fornecedor: coluna "Baixa do título" (data da última baixa quando todas as parcelas estão pagas; em branco sem baixa; "parcial em" se falta parcela; fatura FINA290 vale a baixa da fatura). View `nfe_baixa` ← `titulos_nf` (`scripts/sync_titulos_nf.py`, SE2 E2_ORIGEM=MATA100 desde 2025, maestro 07:50 e 13:50; `docs/sql/titulos_nf.sql`) | Precisa rodar o sync |
 | `separacao.html` | Separação de mobilização: equipe confere Tem/Não tem, qtd e patrimônios; grava em `mobilizacao_estoque` (coluna Estoque do card) | Sim — **no Preview, esperando "pode"** |
 | `los.html` | Menu de sistemas (portal) — inclui link externo "Consulta de bens" (não é nosso, não mexer) | Não |
 
