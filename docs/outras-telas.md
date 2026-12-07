@@ -173,6 +173,9 @@ Ligação chamado → pedido: número do chamado em `hosp_ajuste.chamado` do ped
 (C7_OBS) ou no histórico do título (E2_HIST); ou o pedido digitado na linha do chamado (`hosp_ajuste.pedido`, chave `G|id`;
 aceita "274685", "13/274685", vários separados por espaço). Forma de pagamento, e-mail e observação são editáveis. Período (De/Até,
 calendário) pela data de abertura do chamado; abre do dia 1 do mês do chamado mais recente até hoje. Exporta para Excel.
+Nota: a do Protheus (SD1 por D1_PEDIDO; todas as notas do pedido). Sem nota lançada, procura a NFS-e no `nfe_master`
+(modelo NFSE, que vem sem pedido): mesmo CNPJ, mesma filial, mesmo valor (±0,02), emitida de 15 dias antes a 90 depois do pedido,
+nota ainda não lançada em outro pedido; cada nota vai para um pedido só (data mais próxima) → "NFS-e nº chegou · falta lançar".
 - Banco: `docs/sql/hospedagem.sql` (hosp_pedidos, hosp_titulos, glpi_chamados, hosp_cc_contrato, hosp_ajuste; RLS por `tem_acesso('hospedagem')`).
 - `scripts/sync_hospedagem.py` (maestro: 08:40, 12:40, 17:40): SC7 dos produtos 700000010 hotelaria, 700000140 passagem rodoviária,
   700000139 passagem aérea + PEDIDOS_SCS + SD1 (D1_PEDIDO) + SA2; SE2 ligado por "PC: nº" no E2_HIST, pela nota do pedido, ou como

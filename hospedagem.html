@@ -106,7 +106,7 @@ const ATEND=['','ATENDIDO','EM ATENDIMENTO','CANCELADO'];
 const FILIAIS={'01':'MATRIZ','02':'SALVADOR','03':'PAU DOS FERROS','04':'ITAPIPOCA','05':'FORTALEZA','06':'CURRAIS NOVOS','07':'SOBRAL','08':'APARECIDA DE GOIÂNIA','09':'MARACANAÚ','10':'MOSSORÓ','11':'ANÁPOLIS','12':'EUSÉBIO','13':'ALAGOINHAS','14':'RIBEIRA DO POMBAL','15':'PAULO AFONSO','16':'ASSU','17':'CÍCERO DANTAS','18':'ITAITINGA','19':'ITAPAJÉ','20':'CAMOCIM','21':'ACARAÚ','22':'GOIÂNIA','23':'BATURITÉ','24':'MORRINHOS','25':'CASCAVEL','26':'SÃO BENEDITO','27':'CAUCAIA','28':'PARAÍBA','29':'HORIZONTE','30':'ITAPIPOCA','31':'BRASÍLIA','32':'CARAÚBAS','33':'CAICÓ','34':'SENHOR DO BONFIM','35':'JUAZEIRO','36':'LUZIÂNIA','37':'BELO HORIZONTE','38':'BRASÍLIA DF','39':'SÃO PAULO','40':'GARANHUNS','41':'FLORIANO','42':'LIVRAMENTO DE NOSSA SENHORA','43':'HORTOLÂNDIA','44':'BRUMADO','45':'NITERÓI'};
 const filNome=f=>f+(FILIAIS[f]?' - '+FILIAIS[f]:'');
 
-let EU='',PODE=false,P=[],T=[],CC={},AJ={},G=[],GID={},LINHAS=[],GLPI_LINHA={};
+let NFSE=[],EU='',PODE=false,P=[],T=[],CC={},AJ={},G=[],GID={},LINHAS=[],GLPI_LINHA={};
 
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast._t);toast._t=setTimeout(()=>e.style.display='none',2600)}
 async function sair(){await db.auth.signOut({scope:'local'});location.reload()}
@@ -137,6 +137,14 @@ async function carregar(){
       db.from('sync_log').select('chave,atualizado_em').in('chave',['hospedagem','glpi_chamados','rodar:hospedagem','rodar:glpi'])
     ]);
     P=p;T=t;G=g;CC={};AJ={};GID={};
+    // NFS-e que chegaram no NFe Master (sem pedido): para achar a nota dos pedidos que ainda não têm nota lançada
+    const cnpjs=[...new Set(p.map(i=>(i.fornecedor_cnpj||'').replace(/\D/g,'')).filter(Boolean))];
+    NFSE=[];
+    for(let i=0;i<cnpjs.length;i+=60){
+      const{data,error}=await db.from('nfe_master').select('numero,filial,fornecedor_cnpj,valor_total,emissao,chegada').eq('modelo','NFSE')
+        .in('fornecedor_cnpj',cnpjs.slice(i,i+60)).gte('emissao','2025-11-01').limit(5000);
+      if(!error)NFSE=NFSE.concat(data||[]);
+    }
     cc.forEach(r=>CC[r.cc]=r);aj.forEach(r=>AJ[r.chave]=r);g.forEach(r=>GID[r.id]=r);
     const m={};(sl.data||[]).forEach(r=>m[r.chave]=r.atualizado_em);
     $('atualizado').textContent='Protheus: '+(dth(m['hospedagem'])||'—')+' · GLPI: '+(dth(m['glpi_chamados'])||'—');
@@ -237,6 +245,27 @@ function montar(){
   LINHAS.forEach(l=>{const c=CC[l.cc]||{};l.cc_desc=c.descricao||'';l.contrato=c.contrato||'';l.mes=(l.emissao||'').slice(0,7)});
   LINHAS.sort((a,b)=>(a.emissao||'').localeCompare(b.emissao||'')||a.filial.localeCompare(b.filial)||a.numero.localeCompare(b.numero));
   GLPI_LINHA={};LINHAS.forEach(l=>l.chamados.forEach(c=>(GLPI_LINHA[c]=GLPI_LINHA[c]||[]).push(l)));
+  casarNfse();
+}
+// pedido sem nota lançada × NFS-e recebida: mesmo CNPJ, mesma filial, mesmo valor, emitida de 15 dias antes a 90 dias depois do
+// pedido; nota já lançada em outro pedido não conta; cada nota vai para um pedido só (o de data mais próxima)
+function casarNfse(){
+  const so=c=>String(c||'').replace(/\D/g,''),dias=(a,b)=>(new Date(String(a).slice(0,10))-new Date(String(b).slice(0,10)))/864e5;
+  const usadas=new Set();
+  P.forEach(i=>{if(i.nf_doc)String(i.nf_doc).split('/').forEach(d=>usadas.add(so(i.fornecedor_cnpj)+'|'+nz(d.trim())))});
+  const pares=[];
+  LINHAS.forEach(l=>{l.nfse=null;
+    if(l.tipo!=='PEDIDO DE COMPRA'||l.nfs||l.st_protheus==='CANCELADO'||!l.emissao)return;
+    const c=so(l.cnpj);
+    NFSE.forEach(n=>{
+      if(n.fornecedor_cnpj!==c||n.filial!==l.filial||Math.abs((+n.valor_total||0)-l.valor)>0.02||usadas.has(c+'|'+nz(n.numero)))return;
+      const d=dias(n.emissao,l.emissao);if(d<-15||d>90)return;
+      pares.push({l,n,d:Math.abs(d)});
+    });
+  });
+  pares.sort((a,b)=>a.d-b.d);
+  const nUsada=new Set();
+  for(const {l,n} of pares){const k=n.fornecedor_cnpj+'|'+n.numero;if(l.nfse||nUsada.has(k))continue;l.nfse=n;nUsada.add(k)}
 }
 function atendGlpi(ch){
   if(!ch.length)return '';
@@ -373,7 +402,7 @@ function desenhar(){
         <td><a class="lk" onclick="detalhe('${esc(l.chave)}')">${esc(l.numero)}</a>${PODE?` <a class="lk" title="Ligar mais um pedido a este chamado" onclick="digitar(${g.id})">+</a>`:''}</td>
         <td>${dt(l.emissao)}</td><td>${l.mes?MESES[+l.mes.slice(5,7)-1]:''}</td><td>${esc(l.cc)||'<span class="tag t-vm">sem CC</span>'}</td><td>${esc(l.cc_desc)}</td>
         <td class="n">${nfm(l.valor)}</td><td>${esc(l.fornecedor)}</td><td>${esc(l.cnpj)}</td><td>${esc(l.cond)}</td><td>${tagPag(l.pag.st)}</td><td>${dt(l.data_pag)}</td>
-        <td>${esc(l.tipo_pag)}</td><td>${sel(k,'forma_pag',FORMAS,l.forma)}</td><td>${esc(l.nfs)||'<span class="tag t-am">sem nota</span>'}</td><td>${esc(l.nf_serie)}</td><td>${dt(l.nf_dt)}</td><td class="n">${l.nf_valor!=null?nfm(l.nf_valor):''}</td><td>${tagSt(l.st_protheus)}</td><td>${tagSt(l.st_pedido)}</td>
+        <td>${esc(l.tipo_pag)}</td><td>${sel(k,'forma_pag',FORMAS,l.forma)}</td><td>${esc(l.nfs)||(l.nfse?`<span class="tag t-az" title="NFS-e recebida em ${dt(l.nfse.chegada||l.nfse.emissao)} (mesmo CNPJ, filial e valor), ainda não lançada no Protheus">NFS-e ${esc(l.nfse.numero)} chegou · falta lançar</span>`:'<span class="tag t-am">sem nota</span>')}</td><td>${esc(l.nf_serie)}</td><td>${dt(l.nf_dt)}</td><td class="n">${l.nf_valor!=null?nfm(l.nf_valor):''}</td><td>${tagSt(l.st_protheus)}</td><td>${tagSt(l.st_pedido)}</td>
         <td>${sel(k,'email_enviado',SIMNAO,l.email)}</td><td>${inp(k,'obs',l.obs,'obs')}</td><td>${esc(l.contrato)||(l.cc?'<span class="tag t-am">sem contrato</span>':'')}</td>`;
     }else{
       const a=AJ[k]||{};
@@ -404,7 +433,7 @@ function exportar(){
     'FILIAL':l?filNome(a.filial):'','TIPO':a.tipo||'','NÚMERO DO PEDIDO':a.numero||'','DATA EMISSÃO':d(a.emissao),'MÊS':a.mes?MESES[+a.mes.slice(5,7)-1]:'',
     'CENTRO DE CUSTO':a.cc||'','DESCRIÇÃO CENTRO DE CUSTO':a.cc_desc||'','VALOR':l?a.valor:null,'CÓDIGO DO FORNECEDOR':a.fornecedor_cod||'','FORNECEDOR':a.fornecedor||'','CNPJ':a.cnpj||'',
     'CONDIÇÃO DE PAGAMENTO':a.cond||'','SITUAÇÃO DO PAGAMENTO':l?a.pag.st:'','DATA DE PAGAMENTO':d(a.data_pag),'TIPO DE PAGAMENTO':a.tipo_pag||'','FORMA DE PAGAMENTO':l?a.forma:'',
-    'NOTA (NFS)':a.nfs||'','SÉRIE':a.nf_serie||'','LANÇADA EM':d(a.nf_dt),'VALOR DA NOTA':l&&a.nf_valor!=null?a.nf_valor:null,'STATUS DO PROTHEUS':a.st_protheus||'','STATUS DO PEDIDO':a.st_pedido||'',
+    'NOTA (NFS)':a.nfs||'','SÉRIE':a.nf_serie||'','LANÇADA EM':d(a.nf_dt),'NFS-E RECEBIDA (FALTA LANÇAR)':a.nfse?a.nfse.numero+' de '+dt(a.nfse.emissao):'','VALOR DA NOTA':l&&a.nf_valor!=null?a.nf_valor:null,'STATUS DO PROTHEUS':a.st_protheus||'','STATUS DO PEDIDO':a.st_pedido||'',
     'ENVIADO NO E-MAIL':l?a.email:(aj.email_enviado||''),'OBSERVAÇÃO':l?a.obs:(aj.obs||''),'CONTRATO':a.contrato||''}});
   const ws=XLSX.utils.json_to_sheet(linhas,{cellDates:true,dateNF:'dd/mm/yyyy'});
   const rg=XLSX.utils.decode_range(ws['!ref']||'A1');
