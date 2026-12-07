@@ -11,7 +11,8 @@ O que sobe:
                   com CC / condição / aprovação / status (PEDIDOS_SCS), nota lançada (LWHSD1010, pelo D1_PEDIDO)
                   e nome/CNPJ do fornecedor (LWHSA2001).
   hosp_titulos  ← títulos do contas a pagar (LWHSE2010):
-                    PC          → histórico "PC: 274685" de um pedido acima
+                    PC          → histórico "PC: 274685" de um pedido acima (também fatura do cartão em outra filial)
+                    PA          → pagamento antecipado (título PA com o número do pedido)
                     NF          → título da nota lançada para um pedido acima (mesma filial, fornecedor e número)
                     SOLICITACAO → solicitação de pagamento: título que não veio de nota (E2_ORIGEM ≠ MATA100) de um
                                   fornecedor de hospedagem/passagem, ou com HOTEL/HOSPED/POUSADA/PASSAG/GLPI no
@@ -19,8 +20,9 @@ O que sobe:
 Nada é apagado fora do período lido; dentro dele, o que sumiu do Protheus sai do painel.
 Precisa: pip install pyodbc pandas supabase
 """
-import re, sys, datetime
+import re, sys, datetime, warnings
 import pandas as pd
+warnings.filterwarnings("ignore", message=".*SQLAlchemy.*")
 
 PRODUTOS = {
     "700000010": "HOSPEDAGEM",
@@ -29,7 +31,7 @@ PRODUTOS = {
 }
 DESDE = "20260101"                       # pedidos/títulos emitidos a partir desta data (AAAAMMDD)
 NATUREZAS = []                           # naturezas (E2_NATUREZ) que são sempre hospedagem/passagem, ex.: ["10300038"]
-PALAVRAS = r"HOSPED|HOTEL|POUSADA|PASSAG|GLPI|VIAGEM|ESTADIA|DIARIA|DIÁRIA"
+PALAVRAS = r"HOSPED|HOTEL|POUSADA|PASSAG|GLPI|ESTADIA|DIARIA|DIÁRIA"
 TIPOS_IMPOSTO = {"TX", "TXA", "ISS", "INS", "IR-", "PI-", "CF-", "CS-", "AB-", "FU-", "IN-", "IS-"}
 LOTE = 500
 
@@ -155,10 +157,12 @@ def ler_notas(conn, nums):
     """nota lançada para o pedido (LWHSD1010, pelo D1_PEDIDO)."""
     cols = colunas(conn, "LWHSD1010")
     filtro_del = " AND ISNULL(D_E_L_E_T_,'') <> '*'" if "D_E_L_E_T_" in cols else ""
+    col_cc = "MAX(LTRIM(RTRIM(D1_CC)))" if "D1_CC" in cols else "MAX('')"
     out = {}
     for lote in em_lotes(nums):
         df = pd.read_sql(
-            "SELECT LTRIM(RTRIM(D1_FILIAL)) AS fil, LTRIM(RTRIM(D1_PEDIDO)) AS ped, LTRIM(RTRIM(D1_DOC)) AS doc, "
+            f"SELECT {col_cc} AS cc, "
+            "LTRIM(RTRIM(D1_FILIAL)) AS fil, LTRIM(RTRIM(D1_PEDIDO)) AS ped, LTRIM(RTRIM(D1_DOC)) AS doc, "
             "LTRIM(RTRIM(D1_SERIE)) AS serie, LTRIM(RTRIM(D1_FORNECE)) AS forn, MAX(D1_DTDIGIT) AS dtdigit, "
             "SUM(TRY_CAST(REPLACE(CAST(D1_TOTAL AS VARCHAR(40)),',','.') AS DECIMAL(18,2))) AS total "
             f"FROM BEQ_LWH.dbo.LWHSD1010 WHERE LTRIM(RTRIM(D1_PEDIDO)) IN ({sql_in(lote)}){filtro_del} "
@@ -169,9 +173,10 @@ def ler_notas(conn, nums):
             atual = out.get(k)
             if atual is None or s(r.dtdigit) > s(atual["dtdigit"]):
                 out[k] = dict(doc=s(r.doc), serie=s(r.serie), forn=s(r.forn), dtdigit=r.dtdigit,
-                              total=num(r.total), docs={nz(r.doc)})
+                              total=num(r.total), docs={nz(r.doc)}, cc=s(r.cc) or (atual or {}).get("cc", ""))
             else:
                 atual["docs"].add(nz(r.doc))
+                atual["cc"] = atual.get("cc") or s(r.cc)
     return out
 
 
@@ -258,7 +263,7 @@ def main():
             fornecedor_cod=cod or None, fornecedor_loja=loja or None,
             fornecedor_nome=nome or (s(p.fornecedor) if p is not None else None) or None,
             fornecedor_cnpj=cnpj_fmt(cgc),
-            cc=(s(r.get("C7_CC")) or (s(p.cc) if p is not None else "")) or None,
+            cc=(s(r.get("C7_CC")) or (s(p.cc) if p is not None else "") or nf.get("cc") or "") or None,
             cond_pag=(s(p.cond) if p is not None else s(r.get("C7_COND"))) or None,
             conapro=s(r.get("C7_CONAPRO")) or None, status_desc=s(r.get("STATUS_DESC")) or None,
             status_pedido=(s(p.status) if p is not None else "") or None,
@@ -282,6 +287,9 @@ def main():
     tit = ler_titulos(conn, desde)
     conn.close()
     re_pal = re.compile(PALAVRAS, re.I)
+    por_num = {}                                    # número do pedido → filiais que têm esse número
+    for (pf, pn) in chaves_ped:
+        por_num.setdefault(pn, []).append(pf)
     por_nota = {}                                   # (filial, fornecedor, nota) → pedido
     for (pf, pn), info in chaves_ped.items():
         for doc in info["docs"]:
@@ -297,9 +305,18 @@ def main():
         vinc, pc_fil, pc_num = None, None, None
         m = RE_PC.search(hist)
         if m:
+            n_pc = m.group(1).lstrip("0")
             for f in (filorig, fil):
-                if (f, m.group(1).lstrip("0")) in chaves_ped:
-                    vinc, pc_fil, pc_num = "PC", f, m.group(1).lstrip("0")
+                if (f, n_pc) in chaves_ped:
+                    vinc, pc_fil, pc_num = "PC", f, n_pc
+                    break
+            if not vinc and len(por_num.get(n_pc, [])) == 1:      # fatura do cartão na matriz, pedido de outra filial
+                vinc, pc_fil, pc_num = "PC", por_num[n_pc][0], n_pc
+        if not vinc and tipo == "PA":                              # pagamento antecipado: número do título = número do pedido
+            for f in (filorig, fil):
+                info = chaves_ped.get((f, nz(numt)))
+                if info and info["forn"] == cod:
+                    vinc, pc_fil, pc_num = "PA", f, nz(numt)
                     break
         if not vinc:
             for f in (filorig, fil):

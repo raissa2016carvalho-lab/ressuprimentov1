@@ -164,7 +164,11 @@ function tipoGlpiTxt(t){
 }
 function chamadosDe(txt){return [...new Set((String(txt||'').match(/\b\d{5,6}\b/g)||[]).map(Number))]}
 function pagamento(tits){
-  const tt=tits.filter(t=>t.tipo!=='NDF');
+  const pa=tits.filter(t=>t.tipo==='PA'),tt=tits.filter(t=>t.tipo!=='NDF'&&t.tipo!=='PA');
+  if(pa.length){        // pagamento antecipado: o PA já é o dinheiro que saiu (o saldo dele só zera quando compensa com a nota)
+    const v=pa.reduce((s,t)=>s+(+t.valor||0),0),dts=pa.map(t=>t.baixa||t.emissao).filter(Boolean).sort();
+    return{st:'PAGO',valor:Math.max(v,tt.reduce((s,t)=>s+(+t.valor||0),0)),saldo:0,baixa:dts[0]||null,venc:null,formpag:pa.map(t=>t.formpag).find(Boolean)||''};
+  }
   if(!tt.length)return{st:'SEM TÍTULO',valor:0,saldo:0,baixa:null,venc:null};
   const valor=tt.reduce((s,t)=>s+(+t.valor||0),0),saldo=tt.reduce((s,t)=>s+(+t.saldo||0),0);
   const baixas=tt.map(t=>t.baixa).filter(Boolean).sort(),abertos=tt.filter(t=>(+t.saldo||0)>0.009);
@@ -180,7 +184,7 @@ function statusPedido(itens){
   if(/ESTORN/.test(txt))return 'ESTORNO';
   if(/ELIMIN|RES[IÍ]DUO|CANCEL|REJEIT|REPROV/.test(txt))return 'CANCELADO';
   const ent=itens.every(i=>(i.encer||'').toUpperCase()==='E'||((+i.quant||0)>0&&(+i.quje||0)>=(+i.quant||0)));
-  if(ent||/ENTREG.*TOT|ATENDID|ENCERR/.test(txt))return 'ENTREGA TOTAL';
+  if(ent||/ENTREG.*TOT|ATENDID|ENCERR|\bRECEBIDO\b/.test(txt))return 'ENTREGA TOTAL';
   if(/PARCIAL/.test(txt))return 'ENTREGA PARCIAL';
   if(itens.some(i=>(i.conapro||'').toUpperCase()==='B')||/BLOQ|AGUARD|PENDENTE.*APROV|EM APROV/.test(txt))return 'PENDENTE APROVAÇÃO';
   return 'APROVADO';
@@ -401,6 +405,7 @@ function fecharModal(){$('modal').style.display='none'}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')fecharModal()});
 
 function stTit(t){
+  if(t.tipo==='PA')return 'PAGO';
   if((+t.saldo||0)<=0.009)return 'PAGO';
   if((+t.saldo||0)<(+t.valor||0)-0.009)return 'PARCIAL';
   const v=t.vencrea||t.vencto;return v&&v<HOJE?'VENCIDO':'A VENCER';
