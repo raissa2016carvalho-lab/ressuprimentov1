@@ -635,6 +635,8 @@ let _gRows=[],_gTot=0;
 // ===== Matriz top 30: fornecedores (linhas) × datas de emissão (colunas), qtd de notas em cada célula =====
 // Usa os mesmos filtros da tela (período, filial, status, manifestação, setor, medição...). Canceladas ficam de fora.
 let MTZ_GRAN='auto',MTZ_TOP=30,_mtz=null;
+// pendência = ainda não lançada no Protheus (nem pelo NFe Master nem manual na SD1); NFS-e recusada não conta (não vai ser lançada)
+const mtzPend=n=>n.status_nfe!=='C'&&!lancada(n)&&!RECUSADA(n);
 const _MES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 function mtzChave(d,g){if(g==='dia')return d;if(g==='mes')return d.slice(0,7);
   let dt=new Date(d+'T12:00:00'),w=(dt.getDay()+6)%7;dt.setDate(dt.getDate()-w);return _iso(dt)}   // semana começa na segunda
@@ -661,27 +663,31 @@ function renderMatriz(){
   $('paginador').innerHTML='';
   if(!top.length){$('tabela').innerHTML='<div class="msg-vazio">Nenhuma nota com esses filtros.</div>';return}
   let max=1;top.forEach(f=>cols.forEach(c=>{let q=(f.cel[c]||[]).length;if(q>max)max=q}));
-  let cor=q=>{let t=q/max;return 'background:rgba(30,64,175,'+(0.08+t*0.72).toFixed(2)+');color:'+(t>0.5?'#fff':'#0f172a')};
+  // vermelho = tem nota pendente; verde = 100% lançadas. Tom mais forte = mais notas
+  let cor=ns=>{let q=ns.length,pe=ns.filter(mtzPend).length,t=Math.min(1,q/max);
+    let st=pe?'background:rgba(220,38,38,'+(0.18+t*0.62).toFixed(2)+');color:'+(t>0.45?'#fff':'#7f1d1d'):'background:rgba(22,163,74,'+(0.15+t*0.6).toFixed(2)+');color:'+(t>0.5?'#fff':'#14532d');
+    return 'style="'+st+'" title="'+q+' nota'+(q>1?'s':'')+(pe?' · '+pe+' pendente'+(pe>1?'s':'')+' de lançamento':' · todas lançadas')+'"'};
   let sel=v=>MTZ_GRAN===v?' selected':'';
   $('tabela').innerHTML='<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px;color:#475569">'+
       '<b style="color:#0f172a">Colunas por</b><select onchange="MTZ_GRAN=this.value;render()" style="border:1px solid #cbd5e1;border-radius:7px;padding:5px 8px;font-family:inherit"><option value="auto"'+sel('auto')+'>Automático ('+({dia:'dia',semana:'semana',mes:'mês'})[g]+')</option><option value="dia"'+sel('dia')+'>Dia</option><option value="semana"'+sel('semana')+'>Semana</option><option value="mes"'+sel('mes')+'>Mês</option></select>'+
-      '<span>Data de emissão da nota · mesmos filtros da tela · clique numa célula para ver as notas, as com medição e o valor.</span></div>'+
+      '<span>Data de emissão da nota · mesmos filtros da tela · clique numa célula para ver as notas, as com medição e o valor.</span>'+
+      '<span style="margin-left:auto;display:flex;gap:12px;align-items:center"><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:#dc2626;vertical-align:-2px"></span> tem nota pendente de lançamento</span><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:#16a34a;vertical-align:-2px"></span> 100% lançadas</span></span></div>'+
     '<table class="mtz"><thead><tr><th class="fn">Fornecedor</th><th class="num">Total</th>'+cols.map(c=>'<th class="dt">'+mtzRot(c,g)+'</th>').join('')+'</tr></thead><tbody>'+
     top.map((f,i)=>'<tr><td class="fn"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="'+esc(f.nome)+'">'+(i+1)+'. '+esc(f.nome)+'</div><div class="cnpj">'+fmtCnpj(f.cnpj)+'</div></td>'+
-      '<td class="num cel" onclick="mtzPop('+i+',null)"><b>'+f.notas.length+'</b></td>'+
-      cols.map((c,j)=>{let q=(f.cel[c]||[]).length;return q?'<td class="cel" style="'+cor(q)+'" onclick="mtzPop('+i+','+j+')">'+q+'</td>':'<td class="zero">·</td>'}).join('')+'</tr>').join('')+
+      '<td class="num cel" onclick="mtzPop('+i+',null)"><b>'+f.notas.length+'</b>'+(f.notas.filter(mtzPend).length?'<div style="font-size:10.5px;color:#dc2626;white-space:nowrap">'+f.notas.filter(mtzPend).length+' pend.</div>':'<div style="font-size:10.5px;color:#16a34a">100% ok</div>')+'</td>'+
+      cols.map((c,j)=>{let q=(f.cel[c]||[]).length;return q?'<td class="cel" '+cor(f.cel[c])+' onclick="mtzPop('+i+','+j+')">'+q+'</td>':'<td class="zero">·</td>'}).join('')+'</tr>').join('')+
     '<tr class="tot"><td class="fn">Total</td><td class="num">'+totN+'</td>'+cols.map(c=>{let q=top.reduce((a,f)=>a+(f.cel[c]||[]).length,0);return '<td style="text-align:center">'+(q||'·')+'</td>'}).join('')+'</tr>'+
     '</tbody></table>';
 }
 function mtzPop(i,j){
   let f=_mtz&&_mtz.top[i];if(!f)return;let c=j==null?null:_mtz.cols[j],ns=(c?f.cel[c]:f.notas)||[];
   ns=ns.slice().sort((a,b)=>String(b.emissao||'').localeCompare(String(a.emissao||'')));
-  let med=ns.filter(n=>medicaoDa(n)),v=ns.reduce((a,n)=>a+(Number(n.valor_total)||0),0),vm=med.reduce((a,n)=>a+(Number(n.valor_total)||0),0);
+  let med=ns.filter(n=>medicaoDa(n)),pe=ns.filter(mtzPend).length,v=ns.reduce((a,n)=>a+(Number(n.valor_total)||0),0),vm=med.reduce((a,n)=>a+(Number(n.valor_total)||0),0);
   let per=c?(_mtz.g==='dia'?'em '+c.split('-').reverse().join('/'):_mtz.g==='semana'?'na semana de '+c.split('-').reverse().join('/'):'em '+mtzRot(c,'mes')):_rotPeriodo();
   let card=(val,lab,cl)=>'<div style="flex:1;min-width:150px;background:'+cl+';border-radius:10px;padding:10px 14px"><div style="font-size:20px;font-weight:800">'+val+'</div><div style="font-size:12px;color:#475569">'+lab+'</div></div>';
   $('pop-cab').innerHTML='<div style="font-size:16px;font-weight:800">'+esc(f.nome)+'</div><div style="font-size:12.5px;color:#64748b;margin-top:3px"><span class="cnpj">'+fmtCnpj(f.cnpj)+'</span> · notas emitidas '+per+'</div>'+
     '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">'+card(ns.length.toLocaleString('pt-BR'),'Notas geradas','#eff6ff')+card(med.length.toLocaleString('pt-BR'),'Notas com medição','#ecfdf5')+
-    card(fmtR(v),'Valor das notas','#f8fafc')+card(fmtR(vm),'Valor das notas com medição','#ecfdf5')+'</div>';
+    (pe?card(pe.toLocaleString('pt-BR'),'Pendentes de lançamento','#fef2f2'):card('100%','Todas lançadas','#dcfce7'))+card(fmtR(v),'Valor das notas','#f8fafc')+card(fmtR(vm),'Valor das notas com medição','#ecfdf5')+'</div>';
   $('pop-corpo').innerHTML='<table><thead><tr><th>Emissão</th><th>Filial</th><th>Nº nota</th><th class="num">Valor</th><th>Medição</th><th>Status</th></tr></thead><tbody>'+
     ns.map(n=>'<tr style="cursor:pointer" title="Clique para abrir a nota" onclick="abrirItens('+JSON.stringify(n.id).replace(/"/g,'&quot;')+')"><td>'+fmtData(n.emissao)+'</td><td>'+esc(n.filial||'—')+'</td><td>'+esc(n.numero)+'</td><td class="num">'+fmtR(n.valor_total)+'</td><td>'+htmlMedCol(n)+'</td><td>'+statusUnico(n)+'</td></tr>').join('')+
     '</tbody></table>';
