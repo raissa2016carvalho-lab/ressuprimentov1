@@ -306,12 +306,18 @@ def main():
         m = RE_PC.search(hist)
         if m:
             n_pc = m.group(1).lstrip("0")
+            # o número do pedido se repete entre filiais: só liga se o fornecedor é o do pedido, ou se é
+            # fatura de cartão / reembolso (prefixo FAT), que vem em nome de quem pagou
+            cartao = s(r["E2_PREFIXO"]).upper() == "FAT"
+            ok = lambda f: (f, n_pc) in chaves_ped and (cartao or chaves_ped[(f, n_pc)]["forn"] == cod)
             for f in (filorig, fil):
-                if (f, n_pc) in chaves_ped:
+                if ok(f):
                     vinc, pc_fil, pc_num = "PC", f, n_pc
                     break
-            if not vinc and len(por_num.get(n_pc, [])) == 1:      # fatura do cartão na matriz, pedido de outra filial
-                vinc, pc_fil, pc_num = "PC", por_num[n_pc][0], n_pc
+            if not vinc:                                          # fatura do cartão na matriz, pedido de outra filial
+                outras = [f for f in por_num.get(n_pc, []) if ok(f)]
+                if len(outras) == 1:
+                    vinc, pc_fil, pc_num = "PC", outras[0], n_pc
         if not vinc and tipo == "PA":                              # pagamento antecipado: número do título = número do pedido
             for f in (filorig, fil):
                 info = chaves_ped.get((f, nz(numt)))
@@ -366,7 +372,8 @@ def main():
     # o que estava no período e não veio mais (pedido excluído, título estornado) sai do painel
     d = data(desde)
     sb.table("hosp_pedidos").delete().lt("atualizado_em", inicio).gte("emissao", d).execute()
-    sb.table("hosp_titulos").delete().lt("atualizado_em", inicio).gte("emissao", d).execute()
+    lido = (datetime.datetime.strptime(desde, "%Y%m%d") - datetime.timedelta(days=60)).strftime("%Y-%m-%d")
+    sb.table("hosp_titulos").delete().lt("atualizado_em", inicio).gte("emissao", lido).execute()
     try:
         sb.table("sync_log").upsert({"chave": "hospedagem", "atualizado_em": inicio}, on_conflict="chave").execute()
     except Exception:
