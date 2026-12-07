@@ -73,5 +73,8 @@ drop policy if exists hosp_gravar on public.hosp_ajuste;
 create policy hosp_gravar on public.hosp_ajuste for all to authenticated
   using (public.acesso_nivel('hospedagem') = 'editar') with check (public.acesso_nivel('hospedagem') = 'editar');
 
+-- 07/12/2026: pedido digitado na linha do chamado do GLPI (chave G|id)
+alter table public.hosp_ajuste add column if not exists pedido text;
+
 -- ── DESFAZER ────────────────────────────────────────────────────────────────
 -- drop table if exists public.hosp_pedidos, public.hosp_titulos, public.glpi_chamados, public.hosp_cc_contrato, public.hosp_ajuste;
