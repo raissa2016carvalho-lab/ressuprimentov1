@@ -4,6 +4,13 @@
   const MES=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
   const MOT={'1':'Perda','2':'Roubo','3':'Desgaste','4':'Defeito','5':'Admissional','6':'Mal uso','7':'Manutenção','8':'Transferência','9':'Consumo','A':'Mobilização','C':'Complementação'};
   const R=v=>'R$ '+(Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  // quem respondeu por último pelo gerente (e quando): "avaliado por Fulano Silva em 08/12/2026 14:32"
+  const quemAvaliou=x=>{
+    if(!x||!x.gerente_decisao||!x.gerente_por)return'';
+    let nome=String(x.gerente_por).split('@')[0].replace(/[._-]+/g,' ').replace(/\d+/g,'').trim().replace(/\b\w/g,c=>c.toUpperCase())||x.gerente_por;
+    let q=x.gerente_em?new Date(x.gerente_em):null,quando=q&&!isNaN(q)?' em '+q.toLocaleDateString('pt-BR')+' '+q.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'';
+    return `<div class="cz" title="${E(x.gerente_por)}">avaliado por ${E(nome)}${quando}</div>`;
+  };
   const D=d=>d?new Date(String(d).slice(0,10)+'T12:00').toLocaleDateString('pt-BR'):'–';
   const E=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let DG=[],DGD={},FECH=false,ULT=null,ini=false,carregou=false;
@@ -99,9 +106,9 @@
           <td class="n">${d.vida_util!=null?Number(d.vida_util)+' d':'–'}<div class="cz">${fal!=null?'faltava '+fal+' d ('+Math.round(p*100)+'%)':''}</div></td>
           <td class="n">${R(d.valor)}</td><td class="n" style="font-weight:700">${R(d.valor_desconto)}</td>
           <td style="max-width:220px;font-size:11.5px">${E(MOT[d.motivo]||d.motivo||'')}<div style="color:#475569">${E(d.observacao||'')}</div></td>
-          <td>${!FECH&&SOVER()?(r?`<b style="color:${r==='abonar'?'#16a34a':'#ea580c'}">${r==='abonar'?'Abonar':'Descontar'}</b>${x.gerente_obs?`<div style="color:#475569;font-size:11.5px">“${E(x.gerente_obs)}”</div>`:''}<div class="cz">${E(String(x.gerente_por||'').split('@')[0])}</div>`:'<span class="cz">aguardando gerente</span>'):FECH?`<b style="color:${r==='abonar'?'#16a34a':'#ea580c'}">${r==='abonar'?'Abonado':'Descontado'}</b>`:
+          <td>${!FECH&&SOVER()?(r?`<b style="color:${r==='abonar'?'#16a34a':'#ea580c'}">${r==='abonar'?'Abonar':'Descontar'}</b>${x.gerente_obs?`<div style="color:#475569;font-size:11.5px">“${E(x.gerente_obs)}”</div>`:''}${quemAvaliou(x)}`:'<span class="cz">aguardando gerente</span>'):FECH?`<b style="color:${r==='abonar'?'#16a34a':'#ea580c'}">${r==='abonar'?'Abonado':'Descontado'}</b>`:
             `<div class="dg-dec">${bt(k,'abonar',r,'Abonar')}${bt(k,'descontar',r,'Descontar')}</div>
-             <input class="dg-obs" placeholder="${r==='abonar'?'Justificativa (obrigatória)':'Justificativa (opcional)'}" value="${E(x.gerente_obs||'')}" data-obs="${E(d.chave)}" onchange="dgObs('${k}',this.value)">`}${fotoHtml(d,x)}</td></tr>`}).join('')+'</tbody></table></div>'
+             <input class="dg-obs" placeholder="${r==='abonar'?'Justificativa (obrigatória)':'Justificativa (opcional)'}" value="${E(x.gerente_obs||'')}" data-obs="${E(d.chave)}" onchange="dgObs('${k}',this.value)">${quemAvaliou(x)}`}${fotoHtml(d,x)}</td></tr>`}).join('')+'</tbody></table></div>'
       :'<div class="dg-vazio">Nenhum desconto com esse filtro.</div>';
   };;
 
