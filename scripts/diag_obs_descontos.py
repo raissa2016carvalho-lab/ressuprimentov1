@@ -30,10 +30,13 @@ def cfg():
 
 
 def main():
+    print("Diagnóstico das observações dos descontos (só leitura)", flush=True)
     import pyodbc
     c = cfg()
+    print("1/4 Conectando no Protheus...", flush=True)
     con = pyodbc.connect(f"DRIVER={{SQL Server}};SERVER={c['SERVIDOR']},{c['PORTA']};DATABASE={c['BANCO']};"
                          f"UID={c['USUARIO']};PWD={c['SENHA']}")
+    print("2/4 Lendo os campos das tabelas...", flush=True)
     for tab in ("LWHSCP001", "LWHZZA010"):
         print(f"\n=== {tab}: colunas de texto que podem ter observação ===")
         cols = pd.read_sql("SELECT COLUMN_NAME c, DATA_TYPE t, CHARACTER_MAXIMUM_LENGTH n FROM INFORMATION_SCHEMA.COLUMNS "
@@ -43,6 +46,7 @@ def main():
         for r in sel.itertuples():
             print(f"   {r.c:<14} {r.t:<10} {r.n}")
 
+    print("\n3/4 Lendo as SAs de exemplo...", flush=True)
     print("\n=== SAs de exemplo: todo campo de texto preenchido com mais de 15 letras ===")
     cols = pd.read_sql("SELECT COLUMN_NAME c, DATA_TYPE t FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'LWHSCP001'", con)
     txtcols = [r.c for r in cols.itertuples() if r.t in ("char", "varchar", "nchar", "nvarchar")]
@@ -57,9 +61,10 @@ def main():
                 print(f"   {c_:<14} ({len(v)}) {v}")
 
     # campos memo do Protheus: o texto longo fica na SYP (YP_CHAVE = código guardado num campo da SCP)
+    print("\n4/4 Conferindo a tabela de textos longos (SYP)...", flush=True)
     try:
-        n = pd.read_sql("SELECT COUNT(*) n FROM BEQ_LWH.dbo.LWHSYP010", con)["n"][0]
-        print(f"\n(SYP — textos memo — existe: {n} linhas)")
+        n = len(pd.read_sql("SELECT TOP 1 YP_CHAVE FROM BEQ_LWH.dbo.LWHSYP010", con))
+        print(f"\n(SYP — textos memo — existe{'' if n else ', mas está vazia'})")
     except Exception:
         print("\n(sem tabela LWHSYP010)")
     con.close()
