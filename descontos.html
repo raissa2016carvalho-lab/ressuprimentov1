@@ -53,10 +53,15 @@ tr.conf td:first-child{box-shadow:inset 4px 0 #1e40af}.ck-conf{width:18px;height
 .gcard .cv{position:relative;height:260px}.gcard.largo{grid-column:1/-1}
 .gleg{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:#475569;margin-bottom:6px}.gleg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 #hist-fundo{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;align-items:flex-start;justify-content:center;z-index:50;padding:40px 12px;overflow:auto}
-#hist-caixa{background:#fff;border-radius:12px;max-width:860px;width:100%;padding:18px 20px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+#hist-caixa{background:#fff;border-radius:12px;max-width:1000px;width:100%;padding:18px 20px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
 #hist-caixa table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:10px}
 #hist-caixa th,#hist-caixa td{padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:top}
 #hist-caixa tr.atual td{background:#eff6ff;font-weight:600}
+#hist-caixa .trilho{white-space:nowrap;min-width:170px}
+#hist-caixa .trilho.t1{border-left:4px solid #2563eb}#hist-caixa .trilho.t2{border-left:4px solid #9333ea}
+#hist-caixa th.trilho.t1{color:#2563eb}#hist-caixa th.trilho.t2{color:#9333ea}
+#hist-caixa td.trilho.vz{border-left-color:#dbeafe}#hist-caixa td.trilho.t2.vz{border-left-color:#f3e8ff}
+#hist-caixa td.trilho.vz .cz{visibility:hidden}
 a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
 </style>
 <body class="bq-trancado">
@@ -836,21 +841,23 @@ async function histItem(chave){
       let q=Math.min(50,Math.max(1,Math.round(Number(r.quantidade)||1))),ps=[];
       for(let k=0;k<q;k++){let n=pecas.length+1,sub=n>2?pecas[n-3]:null,uso=sub&&sub.dt&&dt?Math.round((new Date(dt)-new Date(sub.dt))/864e5):null;
         let pc={n,dt,rot:rotPeca(n),uso};pecas.push(pc);ps.push(pc)}
-      col=ps.map(pc=>{let c=pc.uso!=null&&vu?(pc.uso<vu?'#b91c1c':'#15803d'):'';
-        return `<div><b>${pc.rot}</b>${pc.uso!=null?` · <span style="${c?'color:'+c+';font-weight:700':''}" title="Dias desde a entrega da peça que esta substitui${vu?' (vida útil '+vu+' dias)':''}">${pc.uso} d de uso</span>`:''}</div>`}).join('');
+      // duas colunas, uma por peça do kit: cada troca cai embaixo da peça que ela substitui (o "trilho" colorido liga as trocas)
+      let cel=lado=>ps.filter(pc=>(pc.n-1)%2===lado).map(pc=>{let c=pc.uso!=null&&vu?(pc.uso<vu?'#b91c1c':'#15803d'):'',r=Math.floor((pc.n-1)/2),sub=pecas[pc.n-3];
+        return `<div><b>${r?r+'ª troca':'entrega (kit)'}</b>${pc.uso!=null?` · <span style="${c?'color:'+c+';font-weight:700':''}" title="Dias desde a entrega da peça que esta substitui${vu?' (vida útil '+vu+' dias)':''}">${pc.uso} d de uso</span>`:''}${sub&&sub.dt?`<div class="cz">troca a de ${fmtD(sub.dt)}</div>`:''}</div>`}).join('');
+      col=[cel(0),cel(1)];
     }else col=`<span style="${cor?'color:'+cor+';font-weight:700':''}" title="${vu?'Vida útil: '+vu+' dias':''}">${dias!=null?dias+' d':'<span class="cz">1ª</span>'}</span>`;
     return `<tr class="${atual?'atual':''}"><td style="white-space:nowrap">${fmtD(dt)}</td><td>SA ${esc(r.num_req)}<div class="cz">fil. ${esc(r.filial)} · item ${esc(r.item||'')}</div></td>
       <td class="n">${Number(r.quantidade||0).toLocaleString('pt-BR')}</td>
-      <td style="white-space:nowrap">${col}</td>
+      ${farda?col.map((c,i)=>`<td class="trilho t${i+1}${c?'':' vz'}">${c||'<span class="cz">│</span>'}</td>`).join(''):`<td style="white-space:nowrap">${col}</td>`}
       <td>${esc(r.cc||'')}</td><td>${esc(r.solicitante||'')}</td><td>${dtxt}</td></tr>`});
   let n=(data||[]).length,tot=(data||[]).reduce((a,r)=>a+(Number(r.quantidade)||0),0);
   let trocas=pecas.filter(pc=>pc.n>2),cedo=trocas.filter(pc=>pc.uso!=null&&vu&&pc.uso<vu).length;
   let resumo=farda?` · kit inicial: ${Math.min(2,pecas.length)} de 2 peças · <b>${trocas.length}</b> troca${trocas.length===1?'':'s'}${vu&&trocas.length?` (<b style="color:${cedo?'#b91c1c':'#15803d'}">${cedo}</b> antes da vida útil)`:''}`
     :(vu?' · em vermelho: trocou antes da vida útil':'');
   cx.innerHTML=cab+`<div style="margin-top:10px;font-size:13px"><b>${n}</b> retirada${n===1?'':'s'} desde jan/2025${iAt>=0?' até esta SA':''} · <b>${tot.toLocaleString('pt-BR')}</b> peça${tot===1?'':'s'}${resumo}</div>`+
-    (n?`<table><thead><tr><th>Data</th><th>SA</th><th class="n">Qtd</th><th>${farda?'Qual fardamento <span class="cz" title="Fardamento é entregue de 2 em 2: a 3ª peça é a troca do 1º, a 4ª a troca do 2º... Os dias de uso contam da entrega da peça trocada.">(de 2 em 2) ⓘ</span>':'Dias desde a anterior'}</th><th>CC</th><th>Solicitante</th><th>Desconto</th></tr></thead><tbody>${linhas.join('')}</tbody></table>
+    (n?`<table><thead><tr><th>Data</th><th>SA</th><th class="n">Qtd</th>${farda?'<th class="trilho t1" title="Fardamento é entregue de 2 em 2: a 3ª peça é a troca da peça 1, a 4ª a troca da peça 2... Os dias de uso contam da entrega da peça trocada.">👕 Peça 1 ⓘ</th><th class="trilho t2" title="Fardamento é entregue de 2 em 2: a 3ª peça é a troca da peça 1, a 4ª a troca da peça 2... Os dias de uso contam da entrega da peça trocada.">👕 Peça 2 ⓘ</th>':'<th>Dias desde a anterior</th>'}<th>CC</th><th>Solicitante</th><th>Desconto</th></tr></thead><tbody>${linhas.join('')}</tbody></table>
       ${depois?`<div class="cz" style="margin-top:8px">${depois} retirada${depois===1?'':'s'} depois desta SA não aparece${depois===1?'':'m'} (o histórico vai só até a linha que você está tratando).</div>`:''}
-      <div class="cz" style="margin-top:8px">Linha azul: a SA deste desconto. Retiradas do almoxarifado (todas as SAs deste item para esta matrícula). Desconto: só o da linha azul (o que você está tratando); "(folha)" = período já fechado (S descontado, N abonado); "antes do painel" = retirada anterior a 21/12/2025, quando os descontos começaram a vir para o painel; "sem decisão" = desconto gerado que ainda não tem decisão final (se o gerente já respondeu, aparece embaixo); "sem desconto" = o Protheus não gerou desconto para essa retirada.${farda?' Fardamento: 1ª e 2ª peças = kit inicial; 3ª = troca do 1º, 4ª = troca do 2º, e assim por diante; os dias de uso contam da entrega da peça trocada'+(vu?' (vermelho = antes dos '+vu+' dias de vida útil)':'')+'.':''}</div>`
+      <div class="cz" style="margin-top:8px">Linha azul: a SA deste desconto. Retiradas do almoxarifado (todas as SAs deste item para esta matrícula). Desconto: só o da linha azul (o que você está tratando); "(folha)" = período já fechado (S descontado, N abonado); "antes do painel" = retirada anterior a 21/12/2025, quando os descontos começaram a vir para o painel; "sem decisão" = desconto gerado que ainda não tem decisão final (se o gerente já respondeu, aparece embaixo); "sem desconto" = o Protheus não gerou desconto para essa retirada.${farda?' Fardamento: uma coluna por peça do kit (peça 1 em azul, peça 2 em roxo); cada troca fica na coluna da peça que ela substitui; os dias de uso contam da entrega da peça trocada'+(vu?' (vermelho = antes dos '+vu+' dias de vida útil)':'')+'.':''}</div>`
       :'<div class="cz" style="margin-top:12px">Nenhuma retirada deste item para esta matrícula nas entregas do almoxarifado.</div>');
 }
 async function verFoto(chave){
