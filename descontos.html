@@ -773,7 +773,18 @@ async function histItem(chave){
     .eq('matricula',d.matricula).eq('produto',d.produto).order('emissao').limit(500);
   if(error){cx.innerHTML=cab+'<div style="color:#b91c1c;margin-top:12px">Não consegui buscar o histórico: '+esc(error.message)+'</div>';return}
   let iso=v=>{let s=String(v||'').replace(/\D/g,'');return s.length>=8?s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8):''};
-  let desc={};DADOS.filter(x=>x.matricula===d.matricula&&x.produto===d.produto).forEach(x=>(desc[String(x.filial)+'|'+String(x.sa)]=desc[String(x.filial)+'|'+String(x.sa)]||[]).push(x));
+  // descontos desta pessoa neste item em TODOS os períodos (não só o período escolhido na tela), com a decisão de cada um
+  let desc={},todosD=[],decH={};
+  try{let r1=await db.from('descontos_epi').select('chave,filial,sa,datinc,matricula,valor_desconto,integrado').eq('matricula',d.matricula).eq('produto',d.produto).limit(500);
+    todosD=(r1.data||[]).filter(descValido);
+    let ch=todosD.map(x=>x.chave);
+    for(let k=0;k<ch.length;k+=200){let r2=await db.from('descontos_decisao').select('chave,decisao,gerente_decisao').in('chave',ch.slice(k,k+200));(r2.data||[]).forEach(x=>decH[x.chave]=x)}
+  }catch(e){}
+  if(!todosD.length)todosD=DADOS.filter(x=>x.matricula===d.matricula&&x.produto===d.produto);
+  todosD.forEach(x=>(desc[String(x.filial)+'|'+String(x.sa)]=desc[String(x.filial)+'|'+String(x.sa)]||[]).push(x));
+  // período fechado (já foi para a folha): S = descontado, N = abonado; aberto: decisão final ou resposta do gerente
+  let decH1=x=>abFech(x)?(x.integrado==='S'?'descontar':'abonar'):((decH[x.chave]||DEC[x.chave]||{}).decisao||(decH[x.chave]||DEC[x.chave]||{}).gerente_decisao||'');
+  const INI_PAINEL='2025-12-21';   // os descontos começam a vir do Protheus nesta data (sync_descontos_epi.py)
   let ant=null,vu=Number(d.vida_util)||0;
   // fardamento é entregue de 2 em 2: 1ª peça = 1º fardamento, 2ª = 2º fardamento, 3ª = troca do 1º, 4ª = troca do 2º, 5ª = 2ª troca do 1º...
   // a troca é comparada com a data da peça que ela substitui (a de 2 peças antes), não com a retirada anterior
@@ -781,7 +792,8 @@ async function histItem(chave){
   let rotPeca=n=>{let s=(n-1)%2+1,r=Math.floor((n-1)/2);return r?`troca do ${s}º${r>1?' ('+r+'ª troca)':''}`:`${s}º fardamento`};
   let linhas=(data||[]).map(r=>{let dt=iso(r.emissao),dias=ant&&dt?Math.round((new Date(dt)-new Date(ant))/864e5):null;ant=dt||ant;
     let ds=desc[String(r.filial)+'|'+String(r.num_req)]||[],atual=String(r.num_req)===String(d.sa)&&String(r.filial)===String(d.filial);
-    let dtxt=ds.length?ds.map(x=>{let de=decDe(x);return fmtR(x.valor_desconto)+(de?` · <b style="color:${de==='abonar'?'#15803d':'#b91c1c'}">${de==='abonar'?'abonado':'descontado'}</b>`:' · <span class="cz">sem decisão</span>')}).join('<br>'):'<span class="cz">–</span>';
+    let dtxt=ds.length?ds.map(x=>{let de=decH1(x),fe=abFech(x);return fmtR(x.valor_desconto)+(de?` · <b style="color:${de==='abonar'?'#15803d':'#b91c1c'}">${de==='abonar'?'abonado':'descontado'}</b>${fe?' <span class="cz">(folha)</span>':''}`:' · <span class="cz">sem decisão</span>')}).join('<br>')
+      :(dt&&dt<INI_PAINEL?'<span class="cz" title="Os descontos só vêm para o painel a partir de 21/12/2025">antes do painel</span>':'<span class="cz" title="O Protheus não gerou desconto para esta retirada">sem desconto</span>');
     let cor=dias!=null&&vu?(dias<vu?'#b91c1c':'#15803d'):'',col;
     if(farda){
       let q=Math.min(50,Math.max(1,Math.round(Number(r.quantidade)||1))),ps=[];
@@ -800,7 +812,7 @@ async function histItem(chave){
     :(vu?' · em vermelho: trocou antes da vida útil':'');
   cx.innerHTML=cab+`<div style="margin-top:10px;font-size:13px"><b>${n}</b> retirada${n===1?'':'s'} desde jan/2025 · <b>${tot.toLocaleString('pt-BR')}</b> peça${tot===1?'':'s'}${resumo}</div>`+
     (n?`<table><thead><tr><th>Data</th><th>SA</th><th class="n">Qtd</th><th>${farda?'Qual fardamento <span class="cz" title="Fardamento é entregue de 2 em 2: a 3ª peça é a troca do 1º, a 4ª a troca do 2º... Os dias de uso contam da entrega da peça trocada.">(de 2 em 2) ⓘ</span>':'Dias desde a anterior'}</th><th>CC</th><th>Solicitante</th><th>Desconto</th></tr></thead><tbody>${linhas.join('')}</tbody></table>
-      <div class="cz" style="margin-top:8px">Linha azul: a SA deste desconto. Retiradas do almoxarifado (todas as SAs deste item para esta matrícula).${farda?' Fardamento: 1ª e 2ª peças = kit inicial; 3ª = troca do 1º, 4ª = troca do 2º, e assim por diante; os dias de uso contam da entrega da peça trocada'+(vu?' (vermelho = antes dos '+vu+' dias de vida útil)':'')+'.':''}</div>`
+      <div class="cz" style="margin-top:8px">Linha azul: a SA deste desconto. Retiradas do almoxarifado (todas as SAs deste item para esta matrícula). Desconto: de todos os períodos; "(folha)" = período já fechado (S descontado, N abonado); "antes do painel" = retirada anterior a 21/12/2025, quando os descontos começaram a vir para o painel; "sem desconto" = o Protheus não gerou desconto para essa retirada.${farda?' Fardamento: 1ª e 2ª peças = kit inicial; 3ª = troca do 1º, 4ª = troca do 2º, e assim por diante; os dias de uso contam da entrega da peça trocada'+(vu?' (vermelho = antes dos '+vu+' dias de vida útil)':'')+'.':''}</div>`
       :'<div class="cz" style="margin-top:12px">Nenhuma retirada deste item para esta matrícula nas entregas do almoxarifado.</div>');
 }
 async function verFoto(chave){
