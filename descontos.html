@@ -45,6 +45,12 @@ tr.abonar td{background:#f0fdf4}tr.descontar td{background:#fff7ed}
 .gcard h3{font-size:13px;font-weight:700;color:#0f172a;margin-bottom:2px}.gcard p{font-size:11.5px;color:#64748b;margin-bottom:8px}
 .gcard .cv{position:relative;height:260px}.gcard.largo{grid-column:1/-1}
 .gleg{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:#475569;margin-bottom:6px}.gleg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+#hist-fundo{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;align-items:flex-start;justify-content:center;z-index:50;padding:40px 12px;overflow:auto}
+#hist-caixa{background:#fff;border-radius:12px;max-width:860px;width:100%;padding:18px 20px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+#hist-caixa table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:10px}
+#hist-caixa th,#hist-caixa td{padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:top}
+#hist-caixa tr.atual td{background:#eff6ff;font-weight:600}
+a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
 </style>
 <body class="bq-trancado">
 
@@ -240,7 +246,7 @@ function desenharLista(L){
       <td style="white-space:nowrap">${fmtD(d.emissao)}<div class="cz">SA ${esc(d.sa)} · fil. ${esc(d.filial)}</div></td>
       <td style="max-width:150px"><span style="font-family:ui-monospace,monospace">${esc(d.cc||'')}</span><div class="cz">${esc(NOME_CC[d.cc]||d.desc_cc||'')}</div>${d.solicitante?`<div style="font-size:11.5px;color:#475569;margin-top:2px">👤 ${esc(d.solicitante)}</div>`:''}</td>
       <td><div style="font-weight:600">${esc(d.nome||'(sem nome)')}</div><div class="cz">${esc(d.matricula)}${d.funcao?' · '+esc(d.funcao):''}</div></td>
-      <td><div>${esc(d.descricao||'')}</div><div class="cz">${esc(d.produto)}${Number(d.quantidade)>1?' · qtd '+Number(d.quantidade).toLocaleString('pt-BR'):''}</div></td>
+      <td><div>${isAdmin?`<a class="lk-hist" onclick="histItem('${esc(d.chave)}')" title="Ver todas as retiradas deste item por esta pessoa">${esc(d.descricao||'')} 🕘</a>`:esc(d.descricao||'')}</div><div class="cz">${esc(d.produto)}${Number(d.quantidade)>1?' · qtd '+Number(d.quantidade).toLocaleString('pt-BR'):''}</div></td>
       <td class="n">${d.vida_util!=null?Number(d.vida_util).toLocaleString('pt-BR')+' d':'–'}<div class="cz">${falta!=null?'faltava '+falta+' d ('+Math.round(p*100)+'%)':''}</div></td>
       <td class="n">${fmtR(d.valor)}</td><td class="n" style="font-weight:700">${fmtR(d.valor_desconto)}</td>
       <td style="max-width:190px;font-size:11.5px">${esc(d.observacao||'')}${d.motivo?`<div class="cz">${esc(MOTIVO[d.motivo]||'motivo '+d.motivo)}</div>`:''}</td>
@@ -736,6 +742,50 @@ async function copiarEmail(){
 
 
 // ── Foto do EPI enviada pelo gerente (pasta privada "descontos-fotos"): abre com link temporário de 10 min ──
+// ── Histórico do item para a pessoa (só administrador): todas as retiradas do mesmo produto pela mesma matrícula
+// (entregas_almoxarife, desde jan/2025), com os dias entre uma e outra e o desconto/decisão de cada SA ──
+async function histItem(chave){
+  if(!isAdmin)return;
+  let d=DADOS.find(x=>x.chave===chave);if(!d)return;
+  let cx=$('hist-caixa'),fd=$('hist-fundo');
+  let cab=`<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><div style="font-size:16px;font-weight:800">${esc(d.descricao||d.produto)}</div>
+    <div class="cz">${esc(d.produto)} · ${esc(d.nome||'(sem nome)')} · matr. ${esc(d.matricula)}${d.funcao?' · '+esc(d.funcao):''}${d.vida_util!=null?' · vida útil '+Number(d.vida_util).toLocaleString('pt-BR')+' dias':''}</div></div>
+    <button class="btn" onclick="$('hist-fundo').style.display='none'">Fechar</button></div>`;
+  cx.innerHTML=cab+'<div class="cz" style="margin-top:12px">Buscando as retiradas…</div>';fd.style.display='flex';
+  let{data,error}=await db.from('entregas_almoxarife').select('emissao,filial,num_req,item,quantidade,cc,solicitante,motivo')
+    .eq('matricula',d.matricula).eq('produto',d.produto).order('emissao').limit(500);
+  if(error){cx.innerHTML=cab+'<div style="color:#b91c1c;margin-top:12px">Não consegui buscar o histórico: '+esc(error.message)+'</div>';return}
+  let iso=v=>{let s=String(v||'').replace(/\D/g,'');return s.length>=8?s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8):''};
+  let desc={};DADOS.filter(x=>x.matricula===d.matricula&&x.produto===d.produto).forEach(x=>(desc[String(x.filial)+'|'+String(x.sa)]=desc[String(x.filial)+'|'+String(x.sa)]||[]).push(x));
+  let ant=null,vu=Number(d.vida_util)||0;
+  // fardamento é entregue de 2 em 2: 1ª peça = 1º fardamento, 2ª = 2º fardamento, 3ª = troca do 1º, 4ª = troca do 2º, 5ª = 2ª troca do 1º...
+  // a troca é comparada com a data da peça que ela substitui (a de 2 peças antes), não com a retirada anterior
+  let farda=/\b(CAMISA|CAMISETA|CALCA|CALÇA|FARDA|FARDAMENTO|JAQUETA|MACAC[AÃ]O|BLUSA|JALECO|BERMUDA|CONJUNTO)\b/i.test(d.descricao||''),pecas=[];
+  let rotPeca=n=>{let s=(n-1)%2+1,r=Math.floor((n-1)/2);return r?`troca do ${s}º${r>1?' ('+r+'ª troca)':''}`:`${s}º fardamento`};
+  let linhas=(data||[]).map(r=>{let dt=iso(r.emissao),dias=ant&&dt?Math.round((new Date(dt)-new Date(ant))/864e5):null;ant=dt||ant;
+    let ds=desc[String(r.filial)+'|'+String(r.num_req)]||[],atual=String(r.num_req)===String(d.sa)&&String(r.filial)===String(d.filial);
+    let dtxt=ds.length?ds.map(x=>{let de=decDe(x);return fmtR(x.valor_desconto)+(de?` · <b style="color:${de==='abonar'?'#15803d':'#b91c1c'}">${de==='abonar'?'abonado':'descontado'}</b>`:' · <span class="cz">sem decisão</span>')}).join('<br>'):'<span class="cz">–</span>';
+    let cor=dias!=null&&vu?(dias<vu?'#b91c1c':'#15803d'):'',col;
+    if(farda){
+      let q=Math.min(50,Math.max(1,Math.round(Number(r.quantidade)||1))),ps=[];
+      for(let k=0;k<q;k++){let n=pecas.length+1,sub=n>2?pecas[n-3]:null,uso=sub&&sub.dt&&dt?Math.round((new Date(dt)-new Date(sub.dt))/864e5):null;
+        let pc={n,dt,rot:rotPeca(n),uso};pecas.push(pc);ps.push(pc)}
+      col=ps.map(pc=>{let c=pc.uso!=null&&vu?(pc.uso<vu?'#b91c1c':'#15803d'):'';
+        return `<div><b>${pc.rot}</b>${pc.uso!=null?` · <span style="${c?'color:'+c+';font-weight:700':''}" title="Dias desde a entrega da peça que esta substitui${vu?' (vida útil '+vu+' dias)':''}">${pc.uso} d de uso</span>`:''}</div>`}).join('');
+    }else col=`<span style="${cor?'color:'+cor+';font-weight:700':''}" title="${vu?'Vida útil: '+vu+' dias':''}">${dias!=null?dias+' d':'<span class="cz">1ª</span>'}</span>`;
+    return `<tr class="${atual?'atual':''}"><td style="white-space:nowrap">${fmtD(dt)}</td><td>SA ${esc(r.num_req)}<div class="cz">fil. ${esc(r.filial)} · item ${esc(r.item||'')}</div></td>
+      <td class="n">${Number(r.quantidade||0).toLocaleString('pt-BR')}</td>
+      <td style="white-space:nowrap">${col}</td>
+      <td>${esc(r.cc||'')}</td><td>${esc(r.solicitante||'')}</td><td>${dtxt}</td></tr>`});
+  let n=(data||[]).length,tot=(data||[]).reduce((a,r)=>a+(Number(r.quantidade)||0),0);
+  let trocas=pecas.filter(pc=>pc.n>2),cedo=trocas.filter(pc=>pc.uso!=null&&vu&&pc.uso<vu).length;
+  let resumo=farda?` · kit inicial: ${Math.min(2,pecas.length)} de 2 peças · <b>${trocas.length}</b> troca${trocas.length===1?'':'s'}${vu&&trocas.length?` (<b style="color:${cedo?'#b91c1c':'#15803d'}">${cedo}</b> antes da vida útil)`:''}`
+    :(vu?' · em vermelho: trocou antes da vida útil':'');
+  cx.innerHTML=cab+`<div style="margin-top:10px;font-size:13px"><b>${n}</b> retirada${n===1?'':'s'} desde jan/2025 · <b>${tot.toLocaleString('pt-BR')}</b> peça${tot===1?'':'s'}${resumo}</div>`+
+    (n?`<table><thead><tr><th>Data</th><th>SA</th><th class="n">Qtd</th><th>${farda?'Qual fardamento <span class="cz" title="Fardamento é entregue de 2 em 2: a 3ª peça é a troca do 1º, a 4ª a troca do 2º... Os dias de uso contam da entrega da peça trocada.">(de 2 em 2) ⓘ</span>':'Dias desde a anterior'}</th><th>CC</th><th>Solicitante</th><th>Desconto</th></tr></thead><tbody>${linhas.join('')}</tbody></table>
+      <div class="cz" style="margin-top:8px">Linha azul: a SA deste desconto. Retiradas do almoxarifado (todas as SAs deste item para esta matrícula).${farda?' Fardamento: 1ª e 2ª peças = kit inicial; 3ª = troca do 1º, 4ª = troca do 2º, e assim por diante; os dias de uso contam da entrega da peça trocada'+(vu?' (vermelho = antes dos '+vu+' dias de vida útil)':'')+'.':''}</div>`
+      :'<div class="cz" style="margin-top:12px">Nenhuma retirada deste item para esta matrícula nas entregas do almoxarifado.</div>');
+}
 async function verFoto(chave){
   let x=DEC[chave]||AB_DEC[chave]||{};if(!x.foto_path)return;
   let w=window.open('','_blank');
@@ -806,5 +856,6 @@ async function sair(){await db.auth.signOut();location.reload()}
 (async()=>{let{data}=await db.auth.getSession();if(data&&data.session)liberar(data.session.user.email);else $('tela-login').style.display='flex'})();
 </script>
 <script src="/bq-acesso.js" data-painel="descontos" data-login="proprio"></script>
+<div id="hist-fundo" onclick="if(event.target===this)this.style.display='none'"><div id="hist-caixa"></div></div>
 </body>
 </html>
