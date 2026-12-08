@@ -16,7 +16,14 @@ body.bq-trancado>*:not(#tela-login){display:none!important}
 .topo-dir{margin-left:auto;display:flex;gap:10px;align-items:center;font-size:12px;color:#94a3b8}
 .btn-sair{background:transparent;border:1px solid #334155;color:#cbd5e1;border-radius:7px;padding:5px 10px;font-size:12px;cursor:pointer;font-family:inherit}
 .corpo{max-width:1500px;margin:0 auto;padding:16px 20px 40px}
-.filtros{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}
+.corpo{max-width:1900px;display:flex;gap:14px;align-items:flex-start}
+.principal{flex:1;min-width:0}
+/* filtros na barra lateral: fica parada enquanto a tabela rola */
+.filtros{width:230px;flex:none;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.filtros .f .inp{width:100%;max-width:none!important}
+.filtros h3{font-size:12px;font-weight:700;color:#0f172a;text-transform:uppercase;letter-spacing:.04em}
+.filtros .btn{width:100%}
+@media(max-width:900px){.corpo{flex-direction:column}.filtros{width:100%;position:static;max-height:none}}
 .f{display:flex;flex-direction:column;gap:4px}.f label{font-size:11px;font-weight:600;color:#64748b}
 .inp{border:1px solid #e2e8f0;border-radius:8px;padding:7px 10px;font-size:13px;font-family:inherit;outline:none;background:#fff}
 .inp:focus{border-color:#1e40af}
@@ -25,13 +32,13 @@ body.bq-trancado>*:not(#tela-login){display:none!important}
 .kpis{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .kpis div{flex:1;min-width:140px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;font-size:11.5px;color:#64748b}
 .kpis b{display:block;font-size:19px;color:#0f172a;margin-top:2px}
-.tab{background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:auto;max-height:calc(100vh - 290px)}
+.tab{background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:auto;max-height:calc(100vh - 215px)}
 table{border-collapse:collapse;width:100%;font-size:12.5px}
 th{position:sticky;top:0;background:#f8fafc;text-align:left;color:#64748b;border-bottom:1px solid #e2e8f0;padding:8px;font-size:11px;font-weight:600;white-space:nowrap;z-index:1}
 td{border-bottom:1px solid #f1f5f9;padding:7px 8px;vertical-align:middle}
 .n{text-align:right;font-family:ui-monospace,monospace;white-space:nowrap}
 .cz{color:#94a3b8;font-size:11px}
-tr.abonar td{background:#f0fdf4}tr.descontar td{background:#fff7ed}
+tr.conf td:first-child{box-shadow:inset 4px 0 #1e40af}.ck-conf{width:18px;height:18px;cursor:pointer;accent-color:#1e40af}tr.abonar td{background:#f0fdf4}tr.descontar td{background:#fff7ed}
 .dec{display:flex;gap:4px}
 .dec button{border:1px solid #e2e8f0;background:#fff;border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;color:#64748b;white-space:nowrap}
 .dec button.on-ab{background:#16a34a;border-color:#16a34a;color:#fff}
@@ -74,18 +81,22 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
 </div>
 
 <div class="corpo">
-  <div class="filtros">
+  <aside class="filtros">
+    <h3>Filtros</h3>
     <div class="f"><label>Período da folha</label><select id="f-per" class="inp" onchange="carregar()"></select></div>
     <div class="f"><label>Filial</label><select id="f-fil" class="inp" onchange="desenhar()"><option value="">Todas</option></select></div>
     <div class="f"><label>Centro de custo</label><select id="f-cc" class="inp" onchange="desenhar()" style="max-width:260px"><option value="">Todos</option></select></div>
     <div class="f"><label>Gerente</label><select id="f-ger" class="inp" onchange="desenhar()" style="max-width:200px"><option value="">Todos</option></select></div>
     <div class="f"><label>Grupo</label><select id="f-grp" class="inp" onchange="desenhar()" style="max-width:200px"><option value="">Todos</option></select></div>
     <div class="f"><label>Decisão</label><select id="f-dec" class="inp" onchange="desenhar()"><option value="">Todas</option><option value="pend">Pendentes</option><option value="descontar">Descontar</option><option value="abonar">Abonar</option></select></div>
-    <div class="f" style="flex:1;min-width:200px"><label>Buscar</label><input id="f-q" class="inp" placeholder="Nome, matrícula, SA ou produto..." oninput="desenhar()"></div>
-    <div class="f"><label>&nbsp;</label><div style="display:flex;gap:6px" id="btns-massa">
+    <div class="f"><label>Já avaliei</label><select id="f-conf" class="inp" onchange="desenhar()"><option value="">Todos</option><option value="nao">Falta avaliar</option><option value="sim">Já avaliei</option></select></div>
+    <div class="f"><label>Buscar</label><input id="f-q" class="inp" placeholder="Nome, matrícula, SA ou produto..." oninput="desenhar()"></div>
+    <div class="f" style="border-top:1px solid #e2e8f0;padding-top:10px"><label>Em massa (lista filtrada)</label><div style="display:flex;flex-direction:column;gap:6px" id="btns-massa">
  <button class="btn" onclick="emMassa('descontar')" title="Marca DESCONTAR em todos os pendentes da lista filtrada">Descontar pendentes</button>
       <button class="btn" onclick="emMassa('abonar')" title="Marca ABONAR em todos os pendentes da lista filtrada">Abonar pendentes</button></div></div>
-  </div>
+    <button class="btn" onclick="limparFiltros()" style="margin-top:4px">✕ Limpar filtros</button>
+  </aside>
+  <div class="principal">
   <div style="display:flex;gap:6px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
     <button class="btn" id="bt-lista" onclick="VISAO='lista';desenhar()">📋 Lista</button>
     <button class="btn" id="bt-analise" onclick="VISAO='analise';desenhar()">📊 Análise e gráficos</button>
@@ -108,10 +119,11 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
     <thead><tr>
       <th>Emissão / SA</th><th title="Centro de custo e quem fez a SA no Protheus (CP_SOLICIT)">CC / Solicitante</th><th>Funcionário</th><th>Produto</th>
       <th class="n" title="Vida útil do material e quanto faltava quando trocou">Vida útil / faltava</th><th class="n">Custo do material</th><th class="n">Desconto</th>
-      <th>Observação da SA</th><th>Resposta do gerente</th><th>Decisão final</th>
+      <th>Observação da SA</th><th>Resposta do gerente</th><th>Decisão final</th><th title="Marque o que você já avaliou, para não se perder">Já<br>avaliei</th>
     </tr></thead>
-    <tbody id="tb"><tr><td colspan="10" class="vazio">Carregando...</td></tr></tbody>
+    <tbody id="tb"><tr><td colspan="11" class="vazio">Carregando...</td></tr></tbody>
   </table></div>
+  </div>
 </div>
 
 <div id="m-email" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:50;padding:20px;overflow:auto" onclick="if(event.target===this)this.style.display='none'">
@@ -175,7 +187,7 @@ const descValido=d=>String(d.sa||'').replace(/[\s.\-]/g,'')!==''&&String(d.matri
 async function todas(q){let out=[];for(let o=0;;o+=1000){let{data,error}=await q().range(o,o+999);if(error)throw error;out=out.concat(data||[]);if(!data||data.length<1000)break}return out}
 
 async function carregar(){
-  $('tb').innerHTML='<tr><td colspan="10" class="vazio">Carregando os descontos...</td></tr>';
+  $('tb').innerHTML='<tr><td colspan="11" class="vazio">Carregando os descontos...</td></tr>';
   let [ini,fim]=$('f-per').value.split('|');
   FECHADO=!!(ULT_FECHADO&&fim<=ULT_FECHADO);
   if($('btns-massa'))$('btns-massa').style.display=FECHADO?'none':'flex';
@@ -184,7 +196,7 @@ async function carregar(){
     DADOS=DADOS.filter(descValido);
     DEC={};let ch=DADOS.map(d=>d.chave);
     for(let i=0;i<ch.length;i+=200){let{data}=await db.from('descontos_decisao').select('*').in('chave',ch.slice(i,i+200));(data||[]).forEach(x=>DEC[x.chave]=x)}
-  }catch(e){$('tb').innerHTML='<tr><td colspan="10" class="vazio">Não consegui carregar: '+esc(e.message||e)+'</td></tr>';return}
+  }catch(e){$('tb').innerHTML='<tr><td colspan="11" class="vazio">Não consegui carregar: '+esc(e.message||e)+'</td></tr>';return}
   // filtros de filial e CC com o que veio no período
   let fs=$('f-fil'),fc=$('f-cc'),vf=fs.value,vc=fc.value;
   fs.innerHTML='<option value="">Todas</option>'+[...new Set(DADOS.map(d=>d.filial))].sort().map(f=>`<option>${esc(f)}</option>`).join('');
@@ -220,10 +232,11 @@ async function carregarGrupos(){
   s.value=[...s.options].some(o=>o.value===v)?v:'';
 }
 function filtrados(){
-  let f=$('f-fil').value,c=$('f-cc').value,dc=$('f-dec').value,q=$('f-q').value.toLowerCase().trim(),g=$('f-ger').value,gr=($('f-grp')||{}).value;
+  let f=$('f-fil').value,c=$('f-cc').value,dc=$('f-dec').value,q=$('f-q').value.toLowerCase().trim(),g=$('f-ger').value,gr=($('f-grp')||{}).value,cf=($('f-conf')||{}).value;
   return DADOS.filter(d=>{
     let de=decDe(d);
     if(f&&d.filial!==f)return false; if(c&&d.cc!==c)return false; if(!doGerente(d,g))return false; if(gr&&grupoDe(d)!==gr)return false;
+    if(cf&&!!(DEC[d.chave]||{}).conferido_em!==(cf==='sim'))return false;
     if(dc==='pend'&&de)return false; if(dc&&dc!=='pend'&&de!==dc)return false;
     if(q&&![d.nome,d.matricula,d.sa,d.produto,d.descricao].some(x=>String(x||'').toLowerCase().includes(q)))return false;
     return true});
@@ -252,12 +265,13 @@ function desenharKpis(L){
     <div>Total de desconto<b>${fmtR(tot)}</b></div>
     <div>${FECHADO?'Descontado na folha':'A descontar'}<b style="color:#ea580c">${fmtR(soma(dsc))}</b>${dsc.length} item(ns)</div>
     <div>Abonado<b style="color:#16a34a">${fmtR(soma(ab))}</b>${ab.length} item(ns)</div>
-    <div>Pendentes de decisão<b>${pe.length}</b>${fmtR(soma(pe))}</div>`;
+    <div>Pendentes de decisão<b>${pe.length}</b>${fmtR(soma(pe))}</div>
+    <div>Já avaliei<b style="color:#1e40af">${L.filter(d=>(DEC[d.chave]||{}).conferido_em).length}</b>falta ${L.filter(d=>!(DEC[d.chave]||{}).conferido_em).length}</div>`;
 }
 function desenharLista(L){
   $('tb').innerHTML=L.map(d=>{
     let dc=DEC[d.chave]||{},de=decDe(d),p=faltaPct(d),falta=p!=null&&d.vida_util!=null?Math.round(p*Number(d.vida_util)):null;
-    return `<tr class="${de}" id="l-${esc(d.chave)}">
+    return `<tr class="${de}${dc.conferido_em?' conf':''}" id="l-${esc(d.chave)}">
       <td style="white-space:nowrap">${fmtD(d.emissao)}<div class="cz">SA ${esc(d.sa)} · fil. ${esc(d.filial)}</div></td>
       <td style="max-width:150px"><span style="font-family:ui-monospace,monospace">${esc(d.cc||'')}</span><div class="cz">${esc(NOME_CC[d.cc]||d.desc_cc||'')}</div>${d.solicitante?`<div style="font-size:11.5px;color:#475569;margin-top:2px">👤 ${esc(d.solicitante)}</div>`:''}</td>
       <td><div style="font-weight:600">${esc(d.nome||'(sem nome)')}</div><div class="cz">${esc(d.matricula)}${d.funcao?' · '+esc(d.funcao):''}</div></td>
@@ -271,7 +285,8 @@ function desenharLista(L){
         ${!FECHADO&&!dc.decisao&&dc.gerente_decisao?'<div class="cz">pela resposta do gerente</div>':''}
         ${!FECHADO&&dc.decidido_por&&dc.decisao?`<div class="cz" title="${esc(dc.decidido_por)}">${esc(String(dc.decidido_por).split('@')[0])} · ${fmtD(dc.decidido_em)}</div>`:''}
         ${!FECHADO&&dc.decisao==='abonar'&&dc.obs?`<div style="color:#475569;font-size:11.5px">“${esc(dc.obs)}”</div>`:''}</td>
-    </tr>`}).join('')||'<tr><td colspan="10" class="vazio">Nenhum desconto com esses filtros.</td></tr>';
+      <td style="text-align:center">${isAdmin?`<input type="checkbox" class="ck-conf" ${dc.conferido_em?'checked':''} onchange="conferir('${esc(d.chave)}',this)" title="${dc.conferido_em?'Avaliado por '+esc(String(dc.conferido_por||'').split('@')[0])+' em '+fmtD(dc.conferido_em):'Marcar como já avaliado'}">`:''}</td>
+    </tr>`}).join('')||'<tr><td colspan="11" class="vazio">Nenhum desconto com esses filtros.</td></tr>';
 }
 // ── Análise: por gerente (pelo cadastro de gerentes × CC) e por centro de custo ──
 function desenharAnalise(L){
@@ -519,6 +534,15 @@ async function exportar(){
   let z=new JSZip();ccs.forEach(c=>z.file(c+'_'+ini+'.csv',csvDe(porCC[c])));
   baixar(await z.generateAsync({type:'blob'}),'descontos_'+ini+'.zip');
 }
+function limparFiltros(){['f-fil','f-cc','f-ger','f-grp','f-dec','f-conf','f-q'].forEach(id=>{if($(id))$(id).value=''});desenhar()}
+// checkbox "já avaliei": só para o admin se organizar (o banco grava quem e quando)
+async function conferir(chave,el){
+  let marcar=el.checked,reg={chave,conferido_por:marcar?userEmail:null,conferido_em:marcar?new Date().toISOString():null};
+  let{error}=await db.from('descontos_decisao').upsert(reg,{onConflict:'chave'});
+  if(error){el.checked=!marcar;return alert('Não consegui salvar: '+error.message)}
+  DEC[chave]=Object.assign({},DEC[chave]||{},reg);
+  let y=$('tb').parentElement.parentElement.scrollTop;desenhar();$('tb').parentElement.parentElement.scrollTop=y;
+}
 // clicar na mesma decisão desfaz; clicar na outra troca
 async function decidir(chave,decisao){
   let atual=(DEC[chave]||{}).decisao,dc=DEC[chave]||{};
@@ -530,6 +554,8 @@ async function decidir(chave,decisao){
     if(!obs)return alert('Para abonar é obrigatório escrever a justificativa.');
     reg.obs=obs;
   }
+  // avaliou → marca "Já avaliei" sozinho (se já estava marcado, fica como está)
+  if(reg.decisao&&!dc.conferido_em)Object.assign(reg,{conferido_por:userEmail,conferido_em:new Date().toISOString()});
   let{error}=await db.from('descontos_decisao').upsert(reg,{onConflict:'chave'});
   if(error)return alert('Não consegui salvar: '+error.message);
   DEC[chave]=Object.assign({},DEC[chave]||{},reg);
@@ -542,7 +568,8 @@ async function emMassa(decisao){
   let obsLote=null;
   if(decisao==='abonar'){obsLote=(prompt(`Justificativa do ABONO dos ${pend.length} desconto(s) (obrigatória, vale para todos):`,'')||'').trim();
     if(!obsLote)return alert('Para abonar é obrigatório escrever a justificativa.')}
-  let agora=new Date().toISOString(),lote='massa-'+Date.now(),regs=pend.map(d=>Object.assign({chave:d.chave,decisao,decidido_por:userEmail,decidido_em:agora,lote},obsLote?{obs:obsLote}:{}));
+  let agora=new Date().toISOString(),lote='massa-'+Date.now(),regs=pend.map(d=>Object.assign({chave:d.chave,decisao,decidido_por:userEmail,decidido_em:agora,lote},obsLote?{obs:obsLote}:{},
+    (DEC[d.chave]||{}).conferido_em?{conferido_por:DEC[d.chave].conferido_por,conferido_em:DEC[d.chave].conferido_em}:{conferido_por:userEmail,conferido_em:agora}));
   for(let i=0;i<regs.length;i+=500){let{error}=await db.from('descontos_decisao').upsert(regs.slice(i,i+500),{onConflict:'chave'});if(error)return alert('Não consegui salvar: '+error.message)}
   regs.forEach(r=>DEC[r.chave]=Object.assign({},DEC[r.chave]||{},r));
   ULT_LOTE={lote,n:regs.length,decisao};try{sessionStorage.setItem('desc_ult_lote',JSON.stringify(ULT_LOTE))}catch(e){}
@@ -559,7 +586,7 @@ async function desfazerLote(){
   if(error)return alert('Não consegui ler o histórico: '+error.message);
   let atual={},ch=(data||[]).map(h=>h.chave);
   for(let i=0;i<ch.length;i+=200){let r=await db.from('descontos_decisao').select('chave,decisao,lote').in('chave',ch.slice(i,i+200));(r.data||[]).forEach(x=>atual[x.chave]=x)}
-  let regs=(data||[]).filter(h=>{let a=atual[h.chave];return a&&a.lote===ULT_LOTE.lote&&a.decisao===h.decisao_nova}).map(h=>({chave:h.chave,decisao:h.decisao_ant||null,lote:'desfeito-'+ULT_LOTE.lote}));
+  let regs=(data||[]).filter(h=>{let a=atual[h.chave];return a&&a.lote===ULT_LOTE.lote&&a.decisao===h.decisao_nova}).map(h=>Object.assign({chave:h.chave,decisao:h.decisao_ant||null,lote:'desfeito-'+ULT_LOTE.lote},h.decisao_ant?{}:{conferido_por:null,conferido_em:null}));
   for(let i=0;i<regs.length;i+=500){let r=await db.from('descontos_decisao').upsert(regs.slice(i,i+500),{onConflict:'chave'});if(r.error)return alert('Não consegui desfazer: '+r.error.message)}
   alert(`${regs.length} desconto(s) voltaram para a decisão anterior.`+(regs.length<(data||[]).length?`\n${(data||[]).length-regs.length} já tinham sido mudados depois e ficaram como estão.`:''));
   ULT_LOTE=null;try{sessionStorage.removeItem('desc_ult_lote')}catch(e){}mostrarDesfazer();carregar();
@@ -792,7 +819,12 @@ async function histItem(chave){
   let rotPeca=n=>{let s=(n-1)%2+1,r=Math.floor((n-1)/2);return r?`troca do ${s}º${r>1?' ('+r+'ª troca)':''}`:`${s}º fardamento`};
   let linhas=(data||[]).map(r=>{let dt=iso(r.emissao),dias=ant&&dt?Math.round((new Date(dt)-new Date(ant))/864e5):null;ant=dt||ant;
     let ds=desc[String(r.filial)+'|'+String(r.num_req)]||[],atual=String(r.num_req)===String(d.sa)&&String(r.filial)===String(d.filial);
-    let dtxt=ds.length?ds.map(x=>{let de=decH1(x),fe=abFech(x);return fmtR(x.valor_desconto)+(de?` · <b style="color:${de==='abonar'?'#15803d':'#b91c1c'}">${de==='abonar'?'abonado':'descontado'}</b>${fe?' <span class="cz">(folha)</span>':''}`:' · <span class="cz">sem decisão</span>')}).join('<br>')
+    // decisão final (ou folha fechada) → abonado/descontado; só o gerente respondeu → mostra a resposta dele + "sem decisão"; nada → "gerado · sem decisão"
+    let dtxt=ds.length?ds.map(x=>{let fe=abFech(x),dd=decH[x.chave]||DEC[x.chave]||{},de=fe?decH1(x):dd.decisao,cor=v=>v==='abonar'?'#15803d':'#b91c1c';
+        let sd='<b style="color:#b45309" title="O desconto foi gerado, mas ainda não tem decisão final (Abonar/Descontar)">sem decisão</b>';
+        return fmtR(x.valor_desconto)+(de?` · <b style="color:${cor(de)}">${de==='abonar'?'abonado':'descontado'}</b>${fe?' <span class="cz">(folha)</span>':''}`
+          :dd.gerente_decisao?` · ${sd}<div class="cz">gerente: <b style="color:${cor(dd.gerente_decisao)}">${dd.gerente_decisao==='abonar'?'abonar':'descontar'}</b></div>`
+          :` · gerado · ${sd}`)}).join('<br>')
       :(dt&&dt<INI_PAINEL?'<span class="cz" title="Os descontos só vêm para o painel a partir de 21/12/2025">antes do painel</span>':'<span class="cz" title="O Protheus não gerou desconto para esta retirada">sem desconto</span>');
     let cor=dias!=null&&vu?(dias<vu?'#b91c1c':'#15803d'):'',col;
     if(farda){
@@ -812,7 +844,7 @@ async function histItem(chave){
     :(vu?' · em vermelho: trocou antes da vida útil':'');
   cx.innerHTML=cab+`<div style="margin-top:10px;font-size:13px"><b>${n}</b> retirada${n===1?'':'s'} desde jan/2025 · <b>${tot.toLocaleString('pt-BR')}</b> peça${tot===1?'':'s'}${resumo}</div>`+
     (n?`<table><thead><tr><th>Data</th><th>SA</th><th class="n">Qtd</th><th>${farda?'Qual fardamento <span class="cz" title="Fardamento é entregue de 2 em 2: a 3ª peça é a troca do 1º, a 4ª a troca do 2º... Os dias de uso contam da entrega da peça trocada.">(de 2 em 2) ⓘ</span>':'Dias desde a anterior'}</th><th>CC</th><th>Solicitante</th><th>Desconto</th></tr></thead><tbody>${linhas.join('')}</tbody></table>
-      <div class="cz" style="margin-top:8px">Linha azul: a SA deste desconto. Retiradas do almoxarifado (todas as SAs deste item para esta matrícula). Desconto: de todos os períodos; "(folha)" = período já fechado (S descontado, N abonado); "antes do painel" = retirada anterior a 21/12/2025, quando os descontos começaram a vir para o painel; "sem desconto" = o Protheus não gerou desconto para essa retirada.${farda?' Fardamento: 1ª e 2ª peças = kit inicial; 3ª = troca do 1º, 4ª = troca do 2º, e assim por diante; os dias de uso contam da entrega da peça trocada'+(vu?' (vermelho = antes dos '+vu+' dias de vida útil)':'')+'.':''}</div>`
+      <div class="cz" style="margin-top:8px">Linha azul: a SA deste desconto. Retiradas do almoxarifado (todas as SAs deste item para esta matrícula). Desconto: de todos os períodos; "(folha)" = período já fechado (S descontado, N abonado); "antes do painel" = retirada anterior a 21/12/2025, quando os descontos começaram a vir para o painel; "sem decisão" = desconto gerado que ainda não tem decisão final (se o gerente já respondeu, aparece embaixo); "sem desconto" = o Protheus não gerou desconto para essa retirada.${farda?' Fardamento: 1ª e 2ª peças = kit inicial; 3ª = troca do 1º, 4ª = troca do 2º, e assim por diante; os dias de uso contam da entrega da peça trocada'+(vu?' (vermelho = antes dos '+vu+' dias de vida útil)':'')+'.':''}</div>`
       :'<div class="cz" style="margin-top:12px">Nenhuma retirada deste item para esta matrícula nas entregas do almoxarifado.</div>');
 }
 async function verFoto(chave){
