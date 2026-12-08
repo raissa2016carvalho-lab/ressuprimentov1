@@ -16,7 +16,14 @@ body.bq-trancado>*:not(#tela-login){display:none!important}
 .topo-dir{margin-left:auto;display:flex;gap:10px;align-items:center;font-size:12px;color:#94a3b8}
 .btn-sair{background:transparent;border:1px solid #334155;color:#cbd5e1;border-radius:7px;padding:5px 10px;font-size:12px;cursor:pointer;font-family:inherit}
 .corpo{max-width:1500px;margin:0 auto;padding:16px 20px 40px}
-.filtros{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}
+.corpo{max-width:1900px;display:flex;gap:14px;align-items:flex-start}
+.principal{flex:1;min-width:0}
+/* filtros na barra lateral: fica parada enquanto a tabela rola */
+.filtros{width:230px;flex:none;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.filtros .f .inp{width:100%;max-width:none!important}
+.filtros h3{font-size:12px;font-weight:700;color:#0f172a;text-transform:uppercase;letter-spacing:.04em}
+.filtros .btn{width:100%}
+@media(max-width:900px){.corpo{flex-direction:column}.filtros{width:100%;position:static;max-height:none}}
 .f{display:flex;flex-direction:column;gap:4px}.f label{font-size:11px;font-weight:600;color:#64748b}
 .inp{border:1px solid #e2e8f0;border-radius:8px;padding:7px 10px;font-size:13px;font-family:inherit;outline:none;background:#fff}
 .inp:focus{border-color:#1e40af}
@@ -25,7 +32,7 @@ body.bq-trancado>*:not(#tela-login){display:none!important}
 .kpis{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .kpis div{flex:1;min-width:140px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;font-size:11.5px;color:#64748b}
 .kpis b{display:block;font-size:19px;color:#0f172a;margin-top:2px}
-.tab{background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:auto;max-height:calc(100vh - 290px)}
+.tab{background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:auto;max-height:calc(100vh - 215px)}
 table{border-collapse:collapse;width:100%;font-size:12.5px}
 th{position:sticky;top:0;background:#f8fafc;text-align:left;color:#64748b;border-bottom:1px solid #e2e8f0;padding:8px;font-size:11px;font-weight:600;white-space:nowrap;z-index:1}
 td{border-bottom:1px solid #f1f5f9;padding:7px 8px;vertical-align:middle}
@@ -74,7 +81,8 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
 </div>
 
 <div class="corpo">
-  <div class="filtros">
+  <aside class="filtros">
+    <h3>Filtros</h3>
     <div class="f"><label>Período da folha</label><select id="f-per" class="inp" onchange="carregar()"></select></div>
     <div class="f"><label>Filial</label><select id="f-fil" class="inp" onchange="desenhar()"><option value="">Todas</option></select></div>
     <div class="f"><label>Centro de custo</label><select id="f-cc" class="inp" onchange="desenhar()" style="max-width:260px"><option value="">Todos</option></select></div>
@@ -82,11 +90,13 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
     <div class="f"><label>Grupo</label><select id="f-grp" class="inp" onchange="desenhar()" style="max-width:200px"><option value="">Todos</option></select></div>
     <div class="f"><label>Decisão</label><select id="f-dec" class="inp" onchange="desenhar()"><option value="">Todas</option><option value="pend">Pendentes</option><option value="descontar">Descontar</option><option value="abonar">Abonar</option></select></div>
     <div class="f"><label>Já avaliei</label><select id="f-conf" class="inp" onchange="desenhar()"><option value="">Todos</option><option value="nao">Falta avaliar</option><option value="sim">Já avaliei</option></select></div>
-    <div class="f" style="flex:1;min-width:200px"><label>Buscar</label><input id="f-q" class="inp" placeholder="Nome, matrícula, SA ou produto..." oninput="desenhar()"></div>
-    <div class="f"><label>&nbsp;</label><div style="display:flex;gap:6px" id="btns-massa">
+    <div class="f"><label>Buscar</label><input id="f-q" class="inp" placeholder="Nome, matrícula, SA ou produto..." oninput="desenhar()"></div>
+    <div class="f" style="border-top:1px solid #e2e8f0;padding-top:10px"><label>Em massa (lista filtrada)</label><div style="display:flex;flex-direction:column;gap:6px" id="btns-massa">
  <button class="btn" onclick="emMassa('descontar')" title="Marca DESCONTAR em todos os pendentes da lista filtrada">Descontar pendentes</button>
       <button class="btn" onclick="emMassa('abonar')" title="Marca ABONAR em todos os pendentes da lista filtrada">Abonar pendentes</button></div></div>
-  </div>
+    <button class="btn" onclick="limparFiltros()" style="margin-top:4px">✕ Limpar filtros</button>
+  </aside>
+  <div class="principal">
   <div style="display:flex;gap:6px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
     <button class="btn" id="bt-lista" onclick="VISAO='lista';desenhar()">📋 Lista</button>
     <button class="btn" id="bt-analise" onclick="VISAO='analise';desenhar()">📊 Análise e gráficos</button>
@@ -113,6 +123,7 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
     </tr></thead>
     <tbody id="tb"><tr><td colspan="11" class="vazio">Carregando...</td></tr></tbody>
   </table></div>
+  </div>
 </div>
 
 <div id="m-email" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:50;padding:20px;overflow:auto" onclick="if(event.target===this)this.style.display='none'">
@@ -523,6 +534,7 @@ async function exportar(){
   let z=new JSZip();ccs.forEach(c=>z.file(c+'_'+ini+'.csv',csvDe(porCC[c])));
   baixar(await z.generateAsync({type:'blob'}),'descontos_'+ini+'.zip');
 }
+function limparFiltros(){['f-fil','f-cc','f-ger','f-grp','f-dec','f-conf','f-q'].forEach(id=>{if($(id))$(id).value=''});desenhar()}
 // checkbox "já avaliei": só para o admin se organizar (o banco grava quem e quando)
 async function conferir(chave,el){
   let marcar=el.checked,reg={chave,conferido_por:marcar?userEmail:null,conferido_em:marcar?new Date().toISOString():null};
