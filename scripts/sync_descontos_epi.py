@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 sync_descontos_epi.py — Descontos de EPI (customização LWHZZA010) para o painel de abono/desconto.
-Junta cada desconto com a SA (LWHSCP001: emissão, centro de custo, observação, solicitante) e com o
+Junta cada desconto com a SA (LWHSCP001: emissão, centro de custo, observação — CP_YCOMREQ e CP_OBS —, solicitante) e com o
 cadastro de funcionários (LWHSRA001: nome, CC e função) e grava na tabela descontos_epi do Supabase.
 As decisões (abonar/descontar) ficam em outra tabela e NÃO são apagadas por este script.
 
@@ -41,11 +41,48 @@ RESSUP_KEY = "XXXX"
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def _do_sync_py():
+    """Se as linhas acima ficaram com XXXX, usa o acesso do sync.py da mesma pasta (assim não precisa colar senha aqui)."""
+    import os, re, ast
+    arq = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sync.py")
+    try:
+        try:
+            txt_ = open(arq, encoding="utf-8-sig").read()
+        except UnicodeDecodeError:
+            txt_ = open(arq, encoding="latin-1").read()
+    except OSError:
+        return
+    g = globals()
+    for nome in ("SERVIDOR", "PORTA", "BANCO", "USUARIO", "SENHA", "RESSUP_URL", "RESSUP_KEY"):
+        if str(g.get(nome, "XXXX")) != "XXXX":
+            continue
+        m = re.search(r"^[ \t]*" + nome + r"[ \t]*=[ \t]*([rRuU]?(?:\"[^\"\n]*\"|'[^'\n]*'|\d+))", txt_, re.M)
+        if m:
+            g[nome] = str(ast.literal_eval(m.group(1)))
+
+
+_do_sync_py()
+
+
 def txt(v):
     if v is None or (isinstance(v, float) and math.isnan(v)):
         return ""
     s = str(v).strip()
     return "" if s in ("nan", "None", "NaT") else s
+
+
+def juntar_obs(a, b):
+    """Observação da SA: CP_YCOMREQ (100 letras) e CP_OBS (150). Muitas vezes o CP_YCOMREQ é o começo do CP_OBS,
+    cortado em 100 letras: fica o texto inteiro. Se forem textos diferentes, fica os dois."""
+    a, b = txt(a), txt(b)
+    if not a or not b:
+        return (a or b) or None
+    na, nb = " ".join(a.upper().split()), " ".join(b.upper().split())
+    if nb.startswith(na) or na in nb:
+        return b
+    if na.startswith(nb) or nb in na:
+        return a
+    return a + " | " + b
 
 
 def num(v):
@@ -101,25 +138,26 @@ SELECT RTRIM(Z.ZZA_FILIAL) filial, RTRIM(Z.ZZA_TRANS) sa, RTRIM(Z.ZZA_MATR) matr
        RTRIM(Z.ZZA_DESC) desc_zza, RTRIM(Z.ZZA_MOTIVO) motivo, Z.ZZA_VALOR valor, RTRIM(Z.ZZA_STATUS) status,
        Z.ZZA_DATINC datinc, RTRIM(Z.ZZA_INTEG) integ, Z.ZZA_QUANT quant, Z.ZZA_VIDUTI vida, RTRIM(Z.ZZA_NOMFUN) nomfun,
        Z.ZZA_VALDES valdes, Z.SEQ seq,
-       C.CP_EMISSAO emissao, RTRIM(C.CP_ITEM) item, RTRIM(C.CP_CC) cc, RTRIM(C.CP_DESCRI) descri, RTRIM(C.CP_YCOMREQ) obs, RTRIM(C.CP_SOLICIT) solic,
+       C.CP_EMISSAO emissao, RTRIM(C.CP_ITEM) item, RTRIM(C.CP_CC) cc, RTRIM(C.CP_DESCRI) descri, RTRIM(C.CP_YCOMREQ) obs, RTRIM(C.CP_OBS) obs2, RTRIM(C.CP_SOLICIT) solic,
        R.NOME nome, RTRIM(R.CCUSTO) cc_func, RTRIM(R.DESC_CC) desc_cc, RTRIM(R.DESFUNCAO) funcao
 FROM (SELECT Z0.*,
              ROW_NUMBER() OVER (PARTITION BY Z0.ZZA_FILIAL, Z0.ZZA_TRANS, Z0.ZZA_PRODUT, Z0.ZZA_MATR, Z0.ZZA_DATINC
                                 ORDER BY Z0.ZZA_VALOR, Z0.ZZA_VALDES, Z0.ZZA_QUANT) AS SEQ
       FROM BEQ_LWH.dbo.{TABELA_ZZA} Z0
       WHERE Z0.ZZA_DATINC >= ?{del_zza.replace('Z.', 'Z0.')}) Z
-OUTER APPLY (SELECT X.CP_EMISSAO, X.CP_ITEM, X.CP_CC, X.CP_DESCRI, X.CP_YCOMREQ, X.CP_SOLICIT, X.CP_YFILMAT
-             FROM (SELECT C.CP_EMISSAO, C.CP_ITEM, C.CP_CC, C.CP_DESCRI, C.CP_YCOMREQ, C.CP_SOLICIT, C.CP_YFILMAT,
+OUTER APPLY (SELECT X.CP_EMISSAO, X.CP_ITEM, X.CP_CC, X.CP_DESCRI, X.CP_YCOMREQ, X.CP_OBS, X.CP_SOLICIT, X.CP_YFILMAT
+             FROM (SELECT C.CP_EMISSAO, C.CP_ITEM, C.CP_CC, C.CP_DESCRI, C.CP_YCOMREQ, C.CP_OBS, C.CP_SOLICIT, C.CP_YFILMAT,
                           ROW_NUMBER() OVER (ORDER BY C.CP_ITEM) AS RN
                    FROM BEQ_LWH.dbo.{TABELA_SCP} C
                    WHERE C.CP_FILIAL = Z.ZZA_FILIAL AND C.CP_NUM = Z.ZZA_TRANS AND C.CP_PRODUTO = Z.ZZA_PRODUT{del_scp}) X
              WHERE X.RN = Z.SEQ) C1
-OUTER APPLY (SELECT TOP 1 C.CP_EMISSAO, C.CP_ITEM, C.CP_CC, C.CP_DESCRI, C.CP_YCOMREQ, C.CP_SOLICIT, C.CP_YFILMAT
+OUTER APPLY (SELECT TOP 1 C.CP_EMISSAO, C.CP_ITEM, C.CP_CC, C.CP_DESCRI, C.CP_YCOMREQ, C.CP_OBS, C.CP_SOLICIT, C.CP_YFILMAT
              FROM BEQ_LWH.dbo.{TABELA_SCP} C
              WHERE C.CP_FILIAL = Z.ZZA_FILIAL AND C.CP_NUM = Z.ZZA_TRANS AND C.CP_PRODUTO = Z.ZZA_PRODUT{del_scp}
              ORDER BY C.CP_ITEM) C0
 OUTER APPLY (SELECT COALESCE(C1.CP_EMISSAO, C0.CP_EMISSAO) CP_EMISSAO, C1.CP_ITEM CP_ITEM, COALESCE(C1.CP_CC, C0.CP_CC) CP_CC,
                     COALESCE(C1.CP_DESCRI, C0.CP_DESCRI) CP_DESCRI, COALESCE(C1.CP_YCOMREQ, C0.CP_YCOMREQ) CP_YCOMREQ,
+                    COALESCE(C1.CP_OBS, C0.CP_OBS) CP_OBS,
                     COALESCE(C1.CP_SOLICIT, C0.CP_SOLICIT) CP_SOLICIT, COALESCE(C1.CP_YFILMAT, C0.CP_YFILMAT) CP_YFILMAT) C
 OUTER APPLY (SELECT TOP 1 R.NOME, R.CCUSTO, R.DESC_CC, R.DESFUNCAO
              FROM BEQ_LWH.dbo.{TABELA_SRA} R
@@ -178,7 +216,7 @@ OUTER APPLY (SELECT TOP 1 R.NOME, R.CCUSTO, R.DESC_CC, R.DESFUNCAO
             "funcao": txt(r["funcao"]) or None, "cc": txt(r["cc"]) or txt(r["cc_func"]) or None,   # SA sem CC (ou sem o produto): usa o CC do funcionário "cc_func": txt(r["cc_func"]) or None,
             "desc_cc": txt(r["desc_cc"]) or None, "produto": txt(r["produto"]),
             "descricao": txt(r["descri"]) or txt(r["desc_zza"]) or None, "quantidade": num(r["quant"]),
-            "motivo": txt(r["motivo"]) or None, "observacao": txt(r["obs"]) or None, "solicitante": txt(r["solic"]) or None,
+            "motivo": txt(r["motivo"]) or None, "observacao": juntar_obs(r["obs"], r.get("obs2")), "solicitante": txt(r["solic"]) or None,
             "vida_util": num(r["vida"]), "valor": num(r["valor"]), "valor_desconto": num(r["valdes"]),
             "item": txt(r["item"]) or None,
             "qtd_dias": qtd_dias(r["matricula"], r["produto"], txt(r["emissao"]) or txt(r["datinc"])),
