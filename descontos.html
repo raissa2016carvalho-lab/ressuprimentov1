@@ -820,7 +820,9 @@ async function histItem(chave){
   let linhas=(data||[]).map(r=>{let dt=iso(r.emissao),dias=ant&&dt?Math.round((new Date(dt)-new Date(ant))/864e5):null;ant=dt||ant;
     let ds=desc[String(r.filial)+'|'+String(r.num_req)]||[],atual=String(r.num_req)===String(d.sa)&&String(r.filial)===String(d.filial);
     // decisão final (ou folha fechada) → abonado/descontado; só o gerente respondeu → mostra a resposta dele + "sem decisão"; nada → "gerado · sem decisão"
-    let dtxt=ds.length?ds.map(x=>{let fe=abFech(x),dd=decH[x.chave]||DEC[x.chave]||{},de=fe?decH1(x):dd.decisao,cor=v=>v==='abonar'?'#15803d':'#b91c1c';
+    // só a linha que está sendo tratada (linha azul) mostra o desconto; as outras retiradas ficam só como histórico
+    if(!atual)ds=[];
+    let dtxt=!atual?'<span class="cz">–</span>':ds.length?ds.map(x=>{let fe=abFech(x),dd=decH[x.chave]||DEC[x.chave]||{},de=fe?decH1(x):dd.decisao,cor=v=>v==='abonar'?'#15803d':'#b91c1c';
         let sd='<b style="color:#b45309" title="O desconto foi gerado, mas ainda não tem decisão final (Abonar/Descontar)">sem decisão</b>';
         return fmtR(x.valor_desconto)+(de?` · <b style="color:${cor(de)}">${de==='abonar'?'abonado':'descontado'}</b>${fe?' <span class="cz">(folha)</span>':''}`
           :dd.gerente_decisao?` · ${sd}<div class="cz">gerente: <b style="color:${cor(dd.gerente_decisao)}">${dd.gerente_decisao==='abonar'?'abonar':'descontar'}</b></div>`
@@ -844,7 +846,7 @@ async function histItem(chave){
     :(vu?' · em vermelho: trocou antes da vida útil':'');
   cx.innerHTML=cab+`<div style="margin-top:10px;font-size:13px"><b>${n}</b> retirada${n===1?'':'s'} desde jan/2025 · <b>${tot.toLocaleString('pt-BR')}</b> peça${tot===1?'':'s'}${resumo}</div>`+
     (n?`<table><thead><tr><th>Data</th><th>SA</th><th class="n">Qtd</th><th>${farda?'Qual fardamento <span class="cz" title="Fardamento é entregue de 2 em 2: a 3ª peça é a troca do 1º, a 4ª a troca do 2º... Os dias de uso contam da entrega da peça trocada.">(de 2 em 2) ⓘ</span>':'Dias desde a anterior'}</th><th>CC</th><th>Solicitante</th><th>Desconto</th></tr></thead><tbody>${linhas.join('')}</tbody></table>
-      <div class="cz" style="margin-top:8px">Linha azul: a SA deste desconto. Retiradas do almoxarifado (todas as SAs deste item para esta matrícula). Desconto: de todos os períodos; "(folha)" = período já fechado (S descontado, N abonado); "antes do painel" = retirada anterior a 21/12/2025, quando os descontos começaram a vir para o painel; "sem decisão" = desconto gerado que ainda não tem decisão final (se o gerente já respondeu, aparece embaixo); "sem desconto" = o Protheus não gerou desconto para essa retirada.${farda?' Fardamento: 1ª e 2ª peças = kit inicial; 3ª = troca do 1º, 4ª = troca do 2º, e assim por diante; os dias de uso contam da entrega da peça trocada'+(vu?' (vermelho = antes dos '+vu+' dias de vida útil)':'')+'.':''}</div>`
+      <div class="cz" style="margin-top:8px">Linha azul: a SA deste desconto. Retiradas do almoxarifado (todas as SAs deste item para esta matrícula). Desconto: só o da linha azul (o que você está tratando); "(folha)" = período já fechado (S descontado, N abonado); "antes do painel" = retirada anterior a 21/12/2025, quando os descontos começaram a vir para o painel; "sem decisão" = desconto gerado que ainda não tem decisão final (se o gerente já respondeu, aparece embaixo); "sem desconto" = o Protheus não gerou desconto para essa retirada.${farda?' Fardamento: 1ª e 2ª peças = kit inicial; 3ª = troca do 1º, 4ª = troca do 2º, e assim por diante; os dias de uso contam da entrega da peça trocada'+(vu?' (vermelho = antes dos '+vu+' dias de vida útil)':'')+'.':''}</div>`
       :'<div class="cz" style="margin-top:12px">Nenhuma retirada deste item para esta matrícula nas entregas do almoxarifado.</div>');
 }
 async function verFoto(chave){
