@@ -542,6 +542,8 @@ async function decidir(chave,decisao){
     if(!obs)return alert('Para abonar é obrigatório escrever a justificativa.');
     reg.obs=obs;
   }
+  // avaliou → marca "Já avaliei" sozinho (se já estava marcado, fica como está)
+  if(reg.decisao&&!dc.conferido_em)Object.assign(reg,{conferido_por:userEmail,conferido_em:new Date().toISOString()});
   let{error}=await db.from('descontos_decisao').upsert(reg,{onConflict:'chave'});
   if(error)return alert('Não consegui salvar: '+error.message);
   DEC[chave]=Object.assign({},DEC[chave]||{},reg);
@@ -554,7 +556,8 @@ async function emMassa(decisao){
   let obsLote=null;
   if(decisao==='abonar'){obsLote=(prompt(`Justificativa do ABONO dos ${pend.length} desconto(s) (obrigatória, vale para todos):`,'')||'').trim();
     if(!obsLote)return alert('Para abonar é obrigatório escrever a justificativa.')}
-  let agora=new Date().toISOString(),lote='massa-'+Date.now(),regs=pend.map(d=>Object.assign({chave:d.chave,decisao,decidido_por:userEmail,decidido_em:agora,lote},obsLote?{obs:obsLote}:{}));
+  let agora=new Date().toISOString(),lote='massa-'+Date.now(),regs=pend.map(d=>Object.assign({chave:d.chave,decisao,decidido_por:userEmail,decidido_em:agora,lote},obsLote?{obs:obsLote}:{},
+    (DEC[d.chave]||{}).conferido_em?{conferido_por:DEC[d.chave].conferido_por,conferido_em:DEC[d.chave].conferido_em}:{conferido_por:userEmail,conferido_em:agora}));
   for(let i=0;i<regs.length;i+=500){let{error}=await db.from('descontos_decisao').upsert(regs.slice(i,i+500),{onConflict:'chave'});if(error)return alert('Não consegui salvar: '+error.message)}
   regs.forEach(r=>DEC[r.chave]=Object.assign({},DEC[r.chave]||{},r));
   ULT_LOTE={lote,n:regs.length,decisao};try{sessionStorage.setItem('desc_ult_lote',JSON.stringify(ULT_LOTE))}catch(e){}
@@ -571,7 +574,7 @@ async function desfazerLote(){
   if(error)return alert('Não consegui ler o histórico: '+error.message);
   let atual={},ch=(data||[]).map(h=>h.chave);
   for(let i=0;i<ch.length;i+=200){let r=await db.from('descontos_decisao').select('chave,decisao,lote').in('chave',ch.slice(i,i+200));(r.data||[]).forEach(x=>atual[x.chave]=x)}
-  let regs=(data||[]).filter(h=>{let a=atual[h.chave];return a&&a.lote===ULT_LOTE.lote&&a.decisao===h.decisao_nova}).map(h=>({chave:h.chave,decisao:h.decisao_ant||null,lote:'desfeito-'+ULT_LOTE.lote}));
+  let regs=(data||[]).filter(h=>{let a=atual[h.chave];return a&&a.lote===ULT_LOTE.lote&&a.decisao===h.decisao_nova}).map(h=>Object.assign({chave:h.chave,decisao:h.decisao_ant||null,lote:'desfeito-'+ULT_LOTE.lote},h.decisao_ant?{}:{conferido_por:null,conferido_em:null}));
   for(let i=0;i<regs.length;i+=500){let r=await db.from('descontos_decisao').upsert(regs.slice(i,i+500),{onConflict:'chave'});if(r.error)return alert('Não consegui desfazer: '+r.error.message)}
   alert(`${regs.length} desconto(s) voltaram para a decisão anterior.`+(regs.length<(data||[]).length?`\n${(data||[]).length-regs.length} já tinham sido mudados depois e ficaram como estão.`:''));
   ULT_LOTE=null;try{sessionStorage.removeItem('desc_ult_lote')}catch(e){}mostrarDesfazer();carregar();
