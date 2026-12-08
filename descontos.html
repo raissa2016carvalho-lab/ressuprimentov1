@@ -107,9 +107,9 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
   <div id="abon" style="display:none"></div>
   <div class="tab" id="caixa-lista"><table>
     <thead><tr>
-      <th title="Marque o que você já avaliou, para não se perder">Já<br>avaliei</th><th>Emissão / SA</th><th title="Centro de custo e quem fez a SA no Protheus (CP_SOLICIT)">CC / Solicitante</th><th>Funcionário</th><th>Produto</th>
+      <th>Emissão / SA</th><th title="Centro de custo e quem fez a SA no Protheus (CP_SOLICIT)">CC / Solicitante</th><th>Funcionário</th><th>Produto</th>
       <th class="n" title="Vida útil do material e quanto faltava quando trocou">Vida útil / faltava</th><th class="n">Custo do material</th><th class="n">Desconto</th>
-      <th>Observação da SA</th><th>Resposta do gerente</th><th>Decisão final</th>
+      <th>Observação da SA</th><th>Resposta do gerente</th><th>Decisão final</th><th title="Marque o que você já avaliou, para não se perder">Já<br>avaliei</th>
     </tr></thead>
     <tbody id="tb"><tr><td colspan="11" class="vazio">Carregando...</td></tr></tbody>
   </table></div>
@@ -261,7 +261,6 @@ function desenharLista(L){
   $('tb').innerHTML=L.map(d=>{
     let dc=DEC[d.chave]||{},de=decDe(d),p=faltaPct(d),falta=p!=null&&d.vida_util!=null?Math.round(p*Number(d.vida_util)):null;
     return `<tr class="${de}${dc.conferido_em?' conf':''}" id="l-${esc(d.chave)}">
-      <td style="text-align:center">${isAdmin?`<input type="checkbox" class="ck-conf" ${dc.conferido_em?'checked':''} onchange="conferir('${esc(d.chave)}',this)" title="${dc.conferido_em?'Avaliado por '+esc(String(dc.conferido_por||'').split('@')[0])+' em '+fmtD(dc.conferido_em):'Marcar como já avaliado'}">`:''}</td>
       <td style="white-space:nowrap">${fmtD(d.emissao)}<div class="cz">SA ${esc(d.sa)} · fil. ${esc(d.filial)}</div></td>
       <td style="max-width:150px"><span style="font-family:ui-monospace,monospace">${esc(d.cc||'')}</span><div class="cz">${esc(NOME_CC[d.cc]||d.desc_cc||'')}</div>${d.solicitante?`<div style="font-size:11.5px;color:#475569;margin-top:2px">👤 ${esc(d.solicitante)}</div>`:''}</td>
       <td><div style="font-weight:600">${esc(d.nome||'(sem nome)')}</div><div class="cz">${esc(d.matricula)}${d.funcao?' · '+esc(d.funcao):''}</div></td>
@@ -275,6 +274,7 @@ function desenharLista(L){
         ${!FECHADO&&!dc.decisao&&dc.gerente_decisao?'<div class="cz">pela resposta do gerente</div>':''}
         ${!FECHADO&&dc.decidido_por&&dc.decisao?`<div class="cz" title="${esc(dc.decidido_por)}">${esc(String(dc.decidido_por).split('@')[0])} · ${fmtD(dc.decidido_em)}</div>`:''}
         ${!FECHADO&&dc.decisao==='abonar'&&dc.obs?`<div style="color:#475569;font-size:11.5px">“${esc(dc.obs)}”</div>`:''}</td>
+      <td style="text-align:center">${isAdmin?`<input type="checkbox" class="ck-conf" ${dc.conferido_em?'checked':''} onchange="conferir('${esc(d.chave)}',this)" title="${dc.conferido_em?'Avaliado por '+esc(String(dc.conferido_por||'').split('@')[0])+' em '+fmtD(dc.conferido_em):'Marcar como já avaliado'}">`:''}</td>
     </tr>`}).join('')||'<tr><td colspan="11" class="vazio">Nenhum desconto com esses filtros.</td></tr>';
 }
 // ── Análise: por gerente (pelo cadastro de gerentes × CC) e por centro de custo ──
