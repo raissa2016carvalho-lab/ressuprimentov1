@@ -79,6 +79,7 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
     <div class="f"><label>Filial</label><select id="f-fil" class="inp" onchange="desenhar()"><option value="">Todas</option></select></div>
     <div class="f"><label>Centro de custo</label><select id="f-cc" class="inp" onchange="desenhar()" style="max-width:260px"><option value="">Todos</option></select></div>
     <div class="f"><label>Gerente</label><select id="f-ger" class="inp" onchange="desenhar()" style="max-width:200px"><option value="">Todos</option></select></div>
+    <div class="f"><label>Grupo</label><select id="f-grp" class="inp" onchange="desenhar()" style="max-width:200px"><option value="">Todos</option></select></div>
     <div class="f"><label>Decisão</label><select id="f-dec" class="inp" onchange="desenhar()"><option value="">Todas</option><option value="pend">Pendentes</option><option value="descontar">Descontar</option><option value="abonar">Abonar</option></select></div>
     <div class="f" style="flex:1;min-width:200px"><label>Buscar</label><input id="f-q" class="inp" placeholder="Nome, matrícula, SA ou produto..." oninput="desenhar()"></div>
     <div class="f"><label>&nbsp;</label><div style="display:flex;gap:6px" id="btns-massa">
@@ -190,6 +191,7 @@ async function carregar(){
   let ccs={};DADOS.forEach(d=>{if(d.cc)ccs[d.cc]=NOME_CC[d.cc]||d.desc_cc||''});
   fc.innerHTML='<option value="">Todos</option>'+Object.keys(ccs).sort().map(c=>`<option value="${esc(c)}">${esc(c)}${ccs[c]?' — '+esc(ccs[c]):''}</option>`).join('');
   fs.value=vf;fc.value=vc;
+  await carregarGrupos();
   $('aviso').innerHTML=!DADOS.length?'<div class="aviso">Nenhum desconto neste período. Se for o primeiro uso, rode o <b>sync_descontos_epi.py</b> no seu PC.</div>'
     :FECHADO?'<div class="aviso" style="background:#f1f5f9;color:#475569">🔒 Período fechado: já foi integrado na folha. <b>Descontado</b> = S no Protheus · <b>Abonado</b> = N. Só consulta.</div>':'';
   HIST=[];gerOpcoes();desenhar();carregarExportacao();
@@ -204,11 +206,24 @@ function gerOpcoes(){
   s.value=v;
 }
 const doGerente=(d,g)=>!g||abGer(d.cc).includes(g);
+// grupo do produto (cadastro de itens: EPI / EPC E FERRAMENTAS, FARDAMENTOS E UNIFORMES...), para o filtro de grupo
+let GRUPO={};
+const grupoDe=d=>GRUPO[String(d.produto||'').trim()]||'(sem grupo)';
+const nomeGrupo=g=>{let s=String(g||'').toLowerCase().replace(/(^|[\s/])\S/g,x=>x.toUpperCase());return s.replace(/\b(E|De|Do|Da)\b/g,x=>x.toLowerCase()).replace(/\bEpi\b/,'EPI').replace(/\bEpc\b/,'EPC').replace(/\bAdm\b/,'ADM')};
+async function carregarGrupos(){
+  let falta=[...new Set(DADOS.map(d=>String(d.produto||'').trim()).filter(p=>p&&GRUPO[p]===undefined))];
+  for(let i=0;i<falta.length;i+=200){try{let{data,error}=await db.from('itens').select('codigo,grupo').in('codigo',falta.slice(i,i+200));
+    if(!error)(data||[]).forEach(r=>GRUPO[String(r.codigo).trim()]=String(r.grupo||'').trim())}catch(e){}}
+  falta.forEach(p=>{if(GRUPO[p]===undefined)GRUPO[p]=''});
+  let s=$('f-grp');if(!s)return;let v=s.value,cont={};DADOS.forEach(d=>{let g=grupoDe(d);cont[g]=(cont[g]||0)+1});
+  s.innerHTML='<option value="">Todos</option>'+Object.keys(cont).sort((a,b)=>cont[b]-cont[a]).map(g=>`<option value="${esc(g)}">${esc(g==='(sem grupo)'?g:nomeGrupo(g))} (${cont[g]})</option>`).join('');
+  s.value=[...s.options].some(o=>o.value===v)?v:'';
+}
 function filtrados(){
-  let f=$('f-fil').value,c=$('f-cc').value,dc=$('f-dec').value,q=$('f-q').value.toLowerCase().trim(),g=$('f-ger').value;
+  let f=$('f-fil').value,c=$('f-cc').value,dc=$('f-dec').value,q=$('f-q').value.toLowerCase().trim(),g=$('f-ger').value,gr=($('f-grp')||{}).value;
   return DADOS.filter(d=>{
     let de=decDe(d);
-    if(f&&d.filial!==f)return false; if(c&&d.cc!==c)return false; if(!doGerente(d,g))return false;
+    if(f&&d.filial!==f)return false; if(c&&d.cc!==c)return false; if(!doGerente(d,g))return false; if(gr&&grupoDe(d)!==gr)return false;
     if(dc==='pend'&&de)return false; if(dc&&dc!=='pend'&&de!==dc)return false;
     if(q&&![d.nome,d.matricula,d.sa,d.produto,d.descricao].some(x=>String(x||'').toLowerCase().includes(q)))return false;
     return true});
@@ -488,10 +503,12 @@ function csvDe(lista){
 }
 async function exportar(){
   let L=filtrados();if(!L.length)return alert('Nada para exportar com esses filtros.');
+  let gr=($('f-grp')||{}).value;
+  if(gr&&!confirm(`Atenção: o filtro de GRUPO está ligado (${nomeGrupo(gr)}). O arquivo vai sair SÓ com os descontos desse grupo.\n\nPara mandar tudo para o Protheus, cancele e volte o Grupo para "Todos".\n\nExportar só esse grupo assim mesmo?`))return;
   let pend=L.filter(d=>!decDe(d)).length;
   if(pend&&!confirm(pend+' desconto(s) ainda sem decisão vão sair como DESCONTO (Abonado = N). Exportar assim mesmo?'))return;
   try{let dsc=L.filter(d=>decDe(d)!=='abonar');
-    await db.from('descontos_exportacao').insert({periodo:$('f-per').value,filtro:[$('f-fil').value&&'filial '+$('f-fil').value,$('f-cc').value&&'CC '+$('f-cc').value].filter(Boolean).join(' · ')||null,
+    await db.from('descontos_exportacao').insert({periodo:$('f-per').value,filtro:[$('f-fil').value&&'filial '+$('f-fil').value,$('f-cc').value&&'CC '+$('f-cc').value,($('f-grp')||{}).value&&'grupo '+$('f-grp').value].filter(Boolean).join(' · ')||null,
       linhas:L.length,abonadas:L.filter(d=>decDe(d)==='abonar').length,descontadas:dsc.length,pendentes:pend,valor_descontado:dsc.reduce((s,d)=>s+(Number(d.valor_desconto)||0),0)});
     carregarExportacao()}catch(e){}
   let ini=$('f-per').value.split('|')[0].replace(/-/g,''),porCC={};L.forEach(d=>{(porCC[d.cc||'SEMCC']=porCC[d.cc||'SEMCC']||[]).push(d)});
@@ -521,7 +538,7 @@ async function decidir(chave,decisao){
 async function emMassa(decisao){
   let pend=filtrados().filter(d=>!decDe(d));
   if(!pend.length)return alert('Não há pendentes na lista filtrada.');
-  if(!confirm(`Marcar ${decisao.toUpperCase()} em ${pend.length} desconto(s) pendente(s) da lista filtrada?`))return;
+  if(!confirm(`Marcar ${decisao.toUpperCase()} em ${pend.length} desconto(s) pendente(s) da lista filtrada${($('f-grp')||{}).value?' (só do grupo '+nomeGrupo($('f-grp').value)+')':''}?`))return;
   let obsLote=null;
   if(decisao==='abonar'){obsLote=(prompt(`Justificativa do ABONO dos ${pend.length} desconto(s) (obrigatória, vale para todos):`,'')||'').trim();
     if(!obsLote)return alert('Para abonar é obrigatório escrever a justificativa.')}
@@ -760,7 +777,7 @@ async function histItem(chave){
   let ant=null,vu=Number(d.vida_util)||0;
   // fardamento é entregue de 2 em 2: 1ª peça = 1º fardamento, 2ª = 2º fardamento, 3ª = troca do 1º, 4ª = troca do 2º, 5ª = 2ª troca do 1º...
   // a troca é comparada com a data da peça que ela substitui (a de 2 peças antes), não com a retirada anterior
-  let farda=/\b(CAMISA|CAMISETA|CALCA|CALÇA|FARDA|FARDAMENTO|JAQUETA|MACAC[AÃ]O|BLUSA|JALECO|BERMUDA|CONJUNTO)\b/i.test(d.descricao||''),pecas=[];
+  let farda=/FARDAMENTO|UNIFORME/i.test(GRUPO[String(d.produto||'').trim()]||'')||/\b(CAMISA|CAMISETA|CALCA|CALÇA|FARDA|FARDAMENTO|JAQUETA|MACAC[AÃ]O|BLUSA|JALECO|BERMUDA|CONJUNTO)\b/i.test(d.descricao||''),pecas=[];
   let rotPeca=n=>{let s=(n-1)%2+1,r=Math.floor((n-1)/2);return r?`troca do ${s}º${r>1?' ('+r+'ª troca)':''}`:`${s}º fardamento`};
   let linhas=(data||[]).map(r=>{let dt=iso(r.emissao),dias=ant&&dt?Math.round((new Date(dt)-new Date(ant))/864e5):null;ant=dt||ant;
     let ds=desc[String(r.filial)+'|'+String(r.num_req)]||[],atual=String(r.num_req)===String(d.sa)&&String(r.filial)===String(d.filial);
