@@ -38,6 +38,8 @@ th{position:sticky;top:0;background:#f8fafc;text-align:left;color:#64748b;border
 td{border-bottom:1px solid #f1f5f9;padding:7px 8px;vertical-align:middle}
 .n{text-align:right;font-family:ui-monospace,monospace;white-space:nowrap}
 .cz{color:#94a3b8;font-size:11px}
+#caixa-lista th[data-ord]{cursor:pointer;user-select:none}#caixa-lista th[data-ord]:hover{color:#1e40af}
+#caixa-lista th[data-ord]::after{content:' ' attr(data-seta);color:#cbd5e1;font-size:10px}#caixa-lista th.ord-on{color:#1e40af}#caixa-lista th.ord-on::after{color:#1e40af}
 tr.conf td:first-child{box-shadow:inset 4px 0 #1e40af}.ck-conf{width:18px;height:18px;cursor:pointer;accent-color:#1e40af}tr.abonar td{background:#f0fdf4}tr.descontar td{background:#fff7ed}
 .dec{display:flex;gap:4px}
 .dec button{border:1px solid #e2e8f0;background:#fff;border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;color:#64748b;white-space:nowrap}
@@ -117,9 +119,9 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
   <div id="abon" style="display:none"></div>
   <div class="tab" id="caixa-lista"><table>
     <thead><tr>
-      <th>Emissão / SA</th><th title="Centro de custo e quem fez a SA no Protheus (CP_SOLICIT)">CC / Solicitante</th><th>Funcionário</th><th>Produto</th>
-      <th class="n" title="Vida útil do material e quanto faltava quando trocou">Vida útil / faltava</th><th class="n">Custo do material</th><th class="n">Desconto</th>
-      <th>Observação da SA</th><th>Resposta do gerente</th><th>Decisão final</th><th title="Marque o que você já avaliou, para não se perder">Já<br>avaliei</th>
+      <th data-ord="emissao">Emissão / SA</th><th data-ord="cc" title="Centro de custo e quem fez a SA no Protheus (CP_SOLICIT)">CC / Solicitante</th><th data-ord="nome">Funcionário</th><th data-ord="produto">Produto</th>
+      <th class="n" data-ord="vida" title="Vida útil do material e quanto faltava quando trocou">Vida útil / faltava</th><th class="n" data-ord="valor">Custo do material</th><th class="n" data-ord="desconto">Desconto</th>
+      <th data-ord="obs">Observação da SA</th><th data-ord="gerente">Resposta do gerente</th><th data-ord="decisao">Decisão final</th><th data-ord="conf" title="Marque o que você já avaliou, para não se perder">Já<br>avaliei</th>
     </tr></thead>
     <tbody id="tb"><tr><td colspan="11" class="vazio">Carregando...</td></tr></tbody>
   </table></div>
@@ -268,7 +270,16 @@ function desenharKpis(L){
     <div>Pendentes de decisão<b>${pe.length}</b>${fmtR(soma(pe))}</div>
     <div>Já avaliei<b style="color:#1e40af">${L.filter(d=>(DEC[d.chave]||{}).conferido_em).length}</b>falta ${L.filter(d=>!(DEC[d.chave]||{}).conferido_em).length}</div>`;
 }
+// ordenar clicando no cabeçalho: 1º clique crescente, 2º decrescente, 3º volta à ordem normal
+let ORD={k:'',dir:1};
+const ORD_VAL={emissao:d=>String(d.emissao||'')+String(d.sa||''),cc:d=>String(d.cc||''),nome:d=>String(d.nome||'').toLowerCase(),produto:d=>String(d.descricao||'').toLowerCase(),
+  vida:d=>{let p=faltaPct(d);return p==null?-1:p},valor:d=>Number(d.valor)||0,desconto:d=>Number(d.valor_desconto)||0,obs:d=>String(d.observacao||'').toLowerCase(),
+  gerente:d=>(DEC[d.chave]||{}).gerente_decisao||'',decisao:d=>decDe(d),conf:d=>(DEC[d.chave]||{}).conferido_em?1:0};
+function ordenarPor(k){ORD=ORD.k!==k?{k,dir:1}:ORD.dir===1?{k,dir:-1}:{k:'',dir:1};desenhar()}
+document.addEventListener('click',e=>{let th=e.target.closest&&e.target.closest('#caixa-lista th[data-ord]');if(th)ordenarPor(th.dataset.ord)});
 function desenharLista(L){
+  if(ORD.k){let f=ORD_VAL[ORD.k];L=L.map((d,i)=>[d,f(d),i]).sort((a,b)=>a[1]<b[1]?-ORD.dir:a[1]>b[1]?ORD.dir:a[2]-b[2]).map(x=>x[0])}
+  document.querySelectorAll('#caixa-lista th[data-ord]').forEach(th=>{let on=th.dataset.ord===ORD.k;th.classList.toggle('ord-on',on);th.dataset.seta=on?(ORD.dir===1?'▲':'▼'):'⇅'});
   $('tb').innerHTML=L.map(d=>{
     let dc=DEC[d.chave]||{},de=decDe(d),p=faltaPct(d),falta=p!=null&&d.vida_util!=null?Math.round(p*Number(d.vida_util)):null;
     return `<tr class="${de}${dc.conferido_em?' conf':''}" id="l-${esc(d.chave)}">
