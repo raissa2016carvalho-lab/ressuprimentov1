@@ -800,6 +800,9 @@ async function histItem(chave){
     .eq('matricula',d.matricula).eq('produto',d.produto).order('emissao').limit(500);
   if(error){cx.innerHTML=cab+'<div style="color:#b91c1c;margin-top:12px">Não consegui buscar o histórico: '+esc(error.message)+'</div>';return}
   let iso=v=>{let s=String(v||'').replace(/\D/g,'');return s.length>=8?s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8):''};
+  // o histórico vai só até a SA que está sendo tratada: retiradas depois dela não aparecem
+  let iAt=-1,depois=0;(data||[]).forEach((r,i)=>{if(String(r.num_req)===String(d.sa)&&String(r.filial)===String(d.filial))iAt=i});
+  if(iAt>=0){depois=data.length-iAt-1;data=data.slice(0,iAt+1)}
   // descontos desta pessoa neste item em TODOS os períodos (não só o período escolhido na tela), com a decisão de cada um
   let desc={},todosD=[],decH={};
   try{let r1=await db.from('descontos_epi').select('chave,filial,sa,datinc,matricula,valor_desconto,integrado').eq('matricula',d.matricula).eq('produto',d.produto).limit(500);
@@ -844,8 +847,9 @@ async function histItem(chave){
   let trocas=pecas.filter(pc=>pc.n>2),cedo=trocas.filter(pc=>pc.uso!=null&&vu&&pc.uso<vu).length;
   let resumo=farda?` · kit inicial: ${Math.min(2,pecas.length)} de 2 peças · <b>${trocas.length}</b> troca${trocas.length===1?'':'s'}${vu&&trocas.length?` (<b style="color:${cedo?'#b91c1c':'#15803d'}">${cedo}</b> antes da vida útil)`:''}`
     :(vu?' · em vermelho: trocou antes da vida útil':'');
-  cx.innerHTML=cab+`<div style="margin-top:10px;font-size:13px"><b>${n}</b> retirada${n===1?'':'s'} desde jan/2025 · <b>${tot.toLocaleString('pt-BR')}</b> peça${tot===1?'':'s'}${resumo}</div>`+
+  cx.innerHTML=cab+`<div style="margin-top:10px;font-size:13px"><b>${n}</b> retirada${n===1?'':'s'} desde jan/2025${iAt>=0?' até esta SA':''} · <b>${tot.toLocaleString('pt-BR')}</b> peça${tot===1?'':'s'}${resumo}</div>`+
     (n?`<table><thead><tr><th>Data</th><th>SA</th><th class="n">Qtd</th><th>${farda?'Qual fardamento <span class="cz" title="Fardamento é entregue de 2 em 2: a 3ª peça é a troca do 1º, a 4ª a troca do 2º... Os dias de uso contam da entrega da peça trocada.">(de 2 em 2) ⓘ</span>':'Dias desde a anterior'}</th><th>CC</th><th>Solicitante</th><th>Desconto</th></tr></thead><tbody>${linhas.join('')}</tbody></table>
+      ${depois?`<div class="cz" style="margin-top:8px">${depois} retirada${depois===1?'':'s'} depois desta SA não aparece${depois===1?'':'m'} (o histórico vai só até a linha que você está tratando).</div>`:''}
       <div class="cz" style="margin-top:8px">Linha azul: a SA deste desconto. Retiradas do almoxarifado (todas as SAs deste item para esta matrícula). Desconto: só o da linha azul (o que você está tratando); "(folha)" = período já fechado (S descontado, N abonado); "antes do painel" = retirada anterior a 21/12/2025, quando os descontos começaram a vir para o painel; "sem decisão" = desconto gerado que ainda não tem decisão final (se o gerente já respondeu, aparece embaixo); "sem desconto" = o Protheus não gerou desconto para essa retirada.${farda?' Fardamento: 1ª e 2ª peças = kit inicial; 3ª = troca do 1º, 4ª = troca do 2º, e assim por diante; os dias de uso contam da entrega da peça trocada'+(vu?' (vermelho = antes dos '+vu+' dias de vida útil)':'')+'.':''}</div>`
       :'<div class="cz" style="margin-top:12px">Nenhuma retirada deste item para esta matrícula nas entregas do almoxarifado.</div>');
 }
