@@ -92,6 +92,25 @@ def ler(conn, desde):
     return df
 
 
+def ler_cnpjs(conn):
+    """(código, loja) → CNPJ só com dígitos, do cadastro de fornecedores (SA2)"""
+    for tab in ("LWHSA2001", "LWHSA2010"):
+        try:
+            a = pd.read_sql("SELECT LTRIM(RTRIM(A2_COD)) AS cod, LTRIM(RTRIM(A2_LOJA)) AS loja, LTRIM(RTRIM(A2_CGC)) AS cgc "
+                            "FROM BEQ_LWH.dbo." + tab, conn)
+            print(f"   fornecedores: {len(a)} ({tab})", flush=True)
+            por_loja, por_cod = {}, {}
+            for r in a.itertuples():
+                c = re.sub(r"\D", "", s(r.cgc))
+                if c:
+                    por_loja[(s(r.cod), s(r.loja))] = c
+                    por_cod.setdefault(s(r.cod), c)
+            return por_loja, por_cod
+        except Exception as e:
+            print(f"   (sem {tab}: {str(e).splitlines()[0][:120]})", flush=True)
+    return {}, {}
+
+
 def main():
     desde = DESDE
     if "--desde" in sys.argv:
@@ -100,6 +119,7 @@ def main():
     print(f"\n🔄 Títulos das notas — {datetime.datetime.now():%d/%m/%Y %H:%M}", flush=True)
     conn = conectar()
     df = ler(conn, desde)
+    cnpj_loja, cnpj_cod = ler_cnpjs(conn)
     conn.close()
 
     # faturas (FINA290): baixa e saldo de cada uma, para os títulos que ela agrupou
@@ -133,6 +153,7 @@ def main():
                 saldo, baixa = 1.0, None   # fatura fora do período lido: não dá para afirmar a baixa
         k = "|".join([fil, pref, doc, forn, loja])
         n = notas.setdefault(k, dict(id=k, filial=fil, prefixo=pref or None, doc=doc, fornecedor=forn, loja=loja or None,
+                                     cnpj=cnpj_loja.get((forn, loja)) or cnpj_cod.get(forn),
                                      emissao=data(r.E2_EMISSAO), parcelas=0, valor=0.0, saldo=0.0,
                                      _baixas=[], _venc_aberto=[], _venc=[], fatura=None))
         n["parcelas"] += 1

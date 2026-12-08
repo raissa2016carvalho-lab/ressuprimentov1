@@ -23,11 +23,27 @@ grant select on public.titulos_nf to authenticated;
 drop policy if exists titulos_nf_ler on public.titulos_nf;
 create policy titulos_nf_ler on public.titulos_nf for select to authenticated using (true);
 
--- baixa do título de cada nota do NFe Master já lançada (nfe_sd1_painel dá o fornecedor da SD1)
+alter table public.titulos_nf add column if not exists cnpj text;   -- CNPJ do fornecedor (SA2), só dígitos
+create index if not exists titulos_nf_cnpj on public.titulos_nf (filial, cnpj);
+
+-- baixa do título de cada nota do NFe Master: mesma filial + número, com o mesmo CNPJ ou o mesmo fornecedor da SD1;
+-- NFS-e com número longo (2026000000957 × título 957): mesma filial, CNPJ e emissão. Não depende da nota estar na SD1.
 create or replace view public.nfe_baixa with (security_invoker = true) as
-select distinct on (n.id) n.id as nfe_id, t.baixa, t.baixa_parcial, t.saldo, t.valor, t.vencto, t.parcelas, t.fatura
+select n.id as nfe_id, t.baixa, t.baixa_parcial, t.saldo, t.valor, t.vencto, t.parcelas, t.fatura
 from public.nfe_master n
-join public.nfe_sd1_painel m on m.nfe_id = n.id
-join public.titulos_nf t on t.filial = n.filial and t.doc = n.numero::text and t.fornecedor = m.sd1_fornecedor
-order by n.id, (t.emissao = to_date(m.sd1_emissao, 'YYYYMMDD')) desc nulls last, t.saldo nulls last;
+cross join lateral (
+  select x.* from (
+    select t.*, 1 as pri from public.titulos_nf t
+     where t.filial = n.filial and t.doc = n.numero::text
+       and (t.cnpj = regexp_replace(coalesce(n.fornecedor_cnpj,''),'\D','','g')
+            or t.fornecedor = (select m.sd1_fornecedor from public.nfe_sd1_painel m where m.nfe_id = n.id))
+    union all
+    select t.*, 2 from public.titulos_nf t
+     where n.modelo = 'NFSE' and t.filial = n.filial
+       and t.cnpj = regexp_replace(coalesce(n.fornecedor_cnpj,''),'\D','','g')
+       and t.emissao = n.emissao::date and length(t.doc) >= 3 and n.numero::text like '%' || t.doc
+  ) x
+  order by x.pri, (x.emissao = n.emissao::date) desc nulls last, x.saldo nulls last
+  limit 1
+) t;
 grant select on public.nfe_baixa to authenticated;

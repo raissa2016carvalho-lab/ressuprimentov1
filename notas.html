@@ -394,7 +394,7 @@ function chavesDe(k){
   return {
     notas:[null,n=>n.filial,n=>n.emissao,_nnum,n=>setorDa(n).setor,n=>n.fornecedor_nome||n.fornecedor_fantasia,n=>Number(n.valor_total)||0,n=>entregaDe(n),
       n=>{let f=_fl(n);return f.entrega_real||(f.recebido_em?String(f.recebido_em).slice(0,10):'')},n=>_fl(n).pedido||'',
-      n=>{let m=typeof medicaoDa==='function'?medicaoDa(n):null;return m?m.medicao:''},n=>_fl(n).obs_compras||'',n=>_tx(statusUnico(n))],
+      n=>{let m=typeof medicaoDa==='function'?medicaoDa(n):null;return m?m.medicao:''},n=>_fl(n).obs_compras||'',n=>(BAIXA[n.id]||{}).baixa||'',n=>_tx(statusUnico(n))],
     sla:[n=>n.filial,_nnum,n=>n.fornecedor_nome||n.fornecedor_fantasia,n=>Number(n.valor_total)||0,n=>slaDa(n).emi,n=>slaDa(n).pre,
       n=>{let x=slaDa(n);return x.dig||x.lanc},n=>{let x=slaDa(n);return x.almox!=null?x.almox:(x.lanc?null:x.aberto)},
       n=>{let x=slaDa(n);return x.fiscal!=null?x.fiscal:x.aguardaFiscal},n=>{let x=slaDa(n);return x.total!=null?x.total:x.aberto},
