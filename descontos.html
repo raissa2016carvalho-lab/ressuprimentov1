@@ -791,9 +791,9 @@ function abrirEmail(){
   DADOS.forEach(d=>{let v=Number(d.valor_desconto)||0,r=(DEC[d.chave]||{}).gerente_decisao||decDe(d);T.n++;T.vtot+=v;
     if(r){T.resp++;r==='abonar'?T.ab++:T.de++}else{T.pend++;T.vpend+=v}});
   let pct=g=>g.n?Math.round(g.resp/g.n*100)+'%':'–',pctN=g=>g.n?(100-Math.round(g.resp/g.n*100))+'%':'–';
-  // prazo: dia 20 do mês em que o período termina (fechamento da folha)
-  let fim=String(per.value||'').split('|')[1]||'',prazo=fim?new Date(fim.slice(0,8)+'20T23:59'):null,h0=new Date();h0.setHours(0,0,0,0);
-  let dias=prazo?Math.ceil((new Date(prazo.toDateString())-h0)/864e5):null,prazoTxt=prazo?prazo.toLocaleDateString('pt-BR'):'dia 20';
+  // prazo: o último dia do período (dia 15), quando a folha fecha
+  let fim=String(per.value||'').split('|')[1]||'',prazo=fim?new Date(fim+'T23:59'):null,h0=new Date();h0.setHours(0,0,0,0);
+  let dias=prazo?Math.ceil((new Date(prazo.toDateString())-h0)/864e5):null,prazoTxt=prazo?prazo.toLocaleDateString('pt-BR'):'dia 15';
   let quando=dias==null?'':dias<0?'o prazo já passou':dias===0?'<b>o prazo é HOJE</b>':dias===1?'falta <b>1 dia</b>':`faltam <b>${dias} dias</b>`;
   const URL_GER='https://ressuprimentov1.vercel.app/gerente.html';
   const F='font-family:Arial,Helvetica,sans-serif;';
@@ -817,7 +817,7 @@ function abrirEmail(){
 <tr><td bgcolor="#fef2f2" style="background:#fef2f2;padding:12px 20px;border-left:1px solid #fecaca;border-right:1px solid #fecaca">
   <div style="${F}font-size:14px;color:#7f1d1d"><b>O que ficar sem resposta até ${esc(prazoTxt)} será DESCONTADO do funcionário.</b> Se o EPI teve desgaste normal, defeito ou outro motivo justo, responda <b>Abonar</b> com a justificativa.</div></td></tr></table>
 <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:14px 0"><tr>
-  ${card('Pendentes',T.pend,fR(T.vpend)+' a decidir','#dc2626','#fef2f2')}${card('Já tratado',pT+'%',T.resp+' de '+T.n+' linhas','#16a34a','#f0fdf4')}${card('Prazo',dias==null?'dia 20':dias<0?'vencido':dias===0?'HOJE':dias+(dias===1?' dia':' dias'),'fechamento em '+esc(prazoTxt),'#1e40af','#eff6ff')}
+  ${card('Pendentes',T.pend,fR(T.vpend)+' a decidir','#dc2626','#fef2f2')}${card('Já tratado',pT+'%',T.resp+' de '+T.n+' linhas','#16a34a','#f0fdf4')}${card('Prazo',dias==null?'dia 15':dias<0?'vencido':dias===0?'HOJE':dias+(dias===1?' dia':' dias'),'fechamento em '+esc(prazoTxt),'#1e40af','#eff6ff')}
 </tr></table>
 <table cellpadding="0" cellspacing="0" border="0" align="center" style="margin:6px auto 16px"><tr><td bgcolor="#1e40af" style="background:#1e40af;border-radius:10px;padding:14px 30px;text-align:center">
   <a href="${URL_GER}" target="_blank" style="${F}font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;display:inline-block">👉 RESPONDER MEUS DESCONTOS AGORA</a></td></tr></table>
