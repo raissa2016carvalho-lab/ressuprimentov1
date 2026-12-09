@@ -805,33 +805,37 @@ function abrirEmail(){
     :g.resp===0?`<span style="${F}background:#fee2e2;color:#991b1b;padding:3px 8px;border-radius:10px;font-size:11px;font-weight:bold;white-space:nowrap">🔴 Não começou</span>`
     :`<span style="${F}background:#fef3c7;color:#92400e;padding:3px 8px;border-radius:10px;font-size:11px;font-weight:bold;white-space:nowrap">🟡 Em andamento</span>`;
   let cel='style="'+F+'padding:8px 10px;border-bottom:1px solid #e5e7eb;font-size:13px;color:#0f172a"',celN='style="'+F+'padding:8px 10px;border-bottom:1px solid #e5e7eb;font-size:13px;text-align:right;color:#0f172a;white-space:nowrap"';
-  let thE='style="'+F+'padding:8px 10px;background:#f1f5f9;color:#475569;font-size:11px;text-transform:uppercase;letter-spacing:.5px;text-align:left;border-bottom:2px solid #cbd5e1"';
+  let thE='style="'+F+'padding:8px 10px;background:#1b2e6b;color:#ffffff;font-size:11px;text-transform:uppercase;letter-spacing:.5px;text-align:left;border-bottom:2px solid #f26522"';
   let card=(rot,val,sub,cor,fundo)=>`<td width="33%" valign="top" style="padding:0 4px"><table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr><td bgcolor="${fundo}" style="background:${fundo};border-radius:10px;padding:12px 14px;border-left:5px solid ${cor}">
       <div style="${F}font-size:11px;color:#475569;text-transform:uppercase;letter-spacing:.5px">${rot}</div><div style="${F}font-size:26px;font-weight:bold;color:${cor};line-height:1.2">${val}</div><div style="${F}font-size:12px;color:#475569">${sub}</div></td></tr></table></td>`;
   let pT=T.n?Math.round(T.resp/T.n*100):0;
+  const NAVY='#1b2e6b',LAR='#f26522',LOGO='https://ressuprimentov1.vercel.app/logo-bq.png';
   let html=`<table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;max-width:680px"><tr><td>
-<table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr><td bgcolor="#b91c1c" style="background:#b91c1c;border-radius:12px 12px 0 0;padding:18px 20px">
-  <div style="${F}font-size:12px;color:#fecaca;letter-spacing:1px;text-transform:uppercase;font-weight:bold">⚠️ Ação necessária · prazo ${esc(prazoTxt)}</div>
+<table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr><td bgcolor="#f8fafc" style="background:#f8fafc;padding:14px 20px;border-radius:12px 12px 0 0;border:1px solid #e5e7eb;border-bottom:0">
+  <table width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td><img src="${LOGO}" alt="B&amp;Q Energia" width="130" height="41" style="display:block;border:0;width:130px;height:41px"></td>
+  <td align="right" style="${F}font-size:12px;color:${NAVY};text-align:right">Almoxarifado · Descontos de EPI</td></tr></table></td></tr>
+<tr><td bgcolor="${NAVY}" style="background:${NAVY};padding:18px 20px;border-left:6px solid ${LAR}">
+  <div style="${F}font-size:12px;color:#fdba74;letter-spacing:1px;text-transform:uppercase;font-weight:bold">⚠️ Ação necessária · prazo ${esc(prazoTxt)}</div>
   <div style="${F}font-size:22px;color:#ffffff;font-weight:bold;line-height:1.3;margin-top:4px">${T.pend} desconto${T.pend===1?'':'s'} de EPI aguardando a resposta dos gerentes</div>
-  <div style="${F}font-size:13px;color:#fee2e2;margin-top:4px">Período da folha ${esc(rot)} · atualizado em ${hoje}${quando?' · '+quando+' para o fechamento':''}</div></td></tr>
-<tr><td bgcolor="#fef2f2" style="background:#fef2f2;padding:12px 20px;border-left:1px solid #fecaca;border-right:1px solid #fecaca">
-  <div style="${F}font-size:14px;color:#7f1d1d"><b>O que ficar sem resposta até ${esc(prazoTxt)} será DESCONTADO do funcionário.</b> Se o EPI teve desgaste normal, defeito ou outro motivo justo, responda <b>Abonar</b> com a justificativa.</div></td></tr></table>
+  <div style="${F}font-size:13px;color:#cbd5e1;margin-top:4px">Período da folha ${esc(rot)} · atualizado em ${hoje}${quando?' · '+quando+' para o fechamento':''}</div></td></tr>
+<tr><td bgcolor="#fff7ed" style="background:#fff7ed;padding:12px 20px;border:1px solid #fed7aa;border-top:0">
+  <div style="${F}font-size:14px;color:#7c2d12"><b>O que ficar sem resposta até ${esc(prazoTxt)} será DESCONTADO do funcionário.</b> Se o EPI teve desgaste normal, defeito ou outro motivo justo, responda <b>Abonar</b> com a justificativa.</div></td></tr></table>
 <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:14px 0"><tr>
-  ${card('Pendentes',T.pend,fR(T.vpend)+' a decidir','#dc2626','#fef2f2')}${card('Já tratado',pT+'%',T.resp+' de '+T.n+' linhas','#16a34a','#f0fdf4')}${card('Prazo',dias==null?'dia 15':dias<0?'vencido':dias===0?'HOJE':dias+(dias===1?' dia':' dias'),'fechamento em '+esc(prazoTxt),'#1e40af','#eff6ff')}
+  ${card('Pendentes',T.pend,fR(T.vpend)+' a decidir',LAR,'#fff7ed')}${card('Já tratado',pT+'%',T.resp+' de '+T.n+' linhas',NAVY,'#f1f5f9')}${card('Prazo',dias==null?'dia 15':dias<0?'vencido':dias===0?'HOJE':dias+(dias===1?' dia':' dias'),'fechamento em '+esc(prazoTxt),NAVY,'#f1f5f9')}
 </tr></table>
-<table cellpadding="0" cellspacing="0" border="0" align="center" style="margin:6px auto 16px"><tr><td bgcolor="#1e40af" style="background:#1e40af;border-radius:10px;padding:14px 30px;text-align:center">
+<table cellpadding="0" cellspacing="0" border="0" align="center" style="margin:6px auto 16px"><tr><td bgcolor="${LAR}" style="background:${LAR};border-radius:10px;padding:14px 30px;text-align:center">
   <a href="${URL_GER}" target="_blank" style="${F}font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;display:inline-block">👉 RESPONDER MEUS DESCONTOS AGORA</a></td></tr></table>
-<div style="${F}font-size:15px;font-weight:bold;color:#0f172a;margin:4px 0 6px">📊 Situação por gerente</div>
+<div style="${F}font-size:15px;font-weight:bold;color:${NAVY};margin:4px 0 6px;border-left:4px solid ${LAR};padding-left:8px">📊 Situação por gerente</div>
 <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:1px solid #e5e7eb">
-<tr><th ${thE}>Gerente</th><th ${thE}>Situação</th><th ${thE}>Progresso</th><th ${thE} style="${F}padding:8px 10px;background:#f1f5f9;color:#475569;font-size:11px;text-transform:uppercase;text-align:right;border-bottom:2px solid #cbd5e1">Pendentes</th></tr>
+<tr><th ${thE}>Gerente</th><th ${thE}>Situação</th><th ${thE}>Progresso</th><th ${thE} style="${F}padding:8px 10px;background:${NAVY};color:#ffffff;font-size:11px;text-transform:uppercase;text-align:right;border-bottom:2px solid ${LAR}">Pendentes</th></tr>
 ${L.map(([e,g])=>`<tr><td ${cel}><b>${esc(e==='(sem gerente)'?e:_nomeGer(e))}</b></td><td ${cel}>${selo(g)}</td>
   <td ${cel}><table cellpadding="0" cellspacing="0" border="0"><tr><td>${barra(g)}</td><td style="${F}padding-left:8px;font-size:12px;font-weight:bold;color:#334155;white-space:nowrap">${pct(g)}</td></tr></table></td>
   <td ${celN}>${g.pend?`<b style="color:#b91c1c">${g.pend}</b><div style="${F}font-size:11px;color:#64748b">${fR(g.vpend)}</div>`:'<span style="color:#16a34a;font-weight:bold">0</span>'}</td></tr>`).join('')}
 <tr><td ${cel} bgcolor="#f8fafc"><b>Total</b></td><td ${cel} bgcolor="#f8fafc"></td><td ${cel} bgcolor="#f8fafc"><table cellpadding="0" cellspacing="0" border="0"><tr><td>${barra(T)}</td><td style="${F}padding-left:8px;font-size:12px;font-weight:bold;white-space:nowrap">${pct(T)}</td></tr></table></td><td ${celN} bgcolor="#f8fafc"><b>${T.pend}</b></td></tr></table>
-<div style="${F}font-size:15px;font-weight:bold;color:#0f172a;margin:18px 0 6px">✅ Como responder (leva poucos minutos)</div>
+<div style="${F}font-size:15px;font-weight:bold;color:${NAVY};margin:18px 0 6px;border-left:4px solid ${LAR};padding-left:8px">✅ Como responder (leva poucos minutos)</div>
 <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr>
-${[['1','Entre no painel','Clique no botão azul acima e faça login.'],['2','Abra "Descontos de EPI"','Aparecem só os descontos dos seus centros de custo.'],['3','Abonar ou Descontar','Em cada linha. Para abonar, escreva a justificativa (pode anexar foto).']].map(([n,t,x])=>`<td width="33%" valign="top" style="padding:0 4px;vertical-align:top"><table width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td valign="top" height="90" style="background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px;vertical-align:top">
-  <div style="${F}font-size:20px;font-weight:bold;color:#1e40af">${n}</div><div style="${F}font-size:13px;font-weight:bold;color:#0f172a">${t}</div><div style="${F}font-size:12px;color:#475569">${x}</div></td></tr></table></td>`).join('')}
+${[['1','Entre no painel','Clique no botão laranja acima e faça login.'],['2','Abra "Descontos de EPI"','Aparecem só os descontos dos seus centros de custo.'],['3','Abonar ou Descontar','Em cada linha. Para abonar, escreva a justificativa (pode anexar foto).']].map(([n,t,x])=>`<td width="33%" valign="top" style="padding:0 4px;vertical-align:top"><table width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td valign="top" height="90" style="background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px;vertical-align:top">
+  <div style="${F}font-size:20px;font-weight:bold;color:${LAR}">${n}</div><div style="${F}font-size:13px;font-weight:bold;color:#0f172a">${t}</div><div style="${F}font-size:12px;color:#475569">${x}</div></td></tr></table></td>`).join('')}
 </tr></table>
 <p style="${F}margin:14px 0 4px;font-size:11px;color:#94a3b8">% sobre as linhas de desconto geradas nos centros de custo de cada gerente. Tratado = já tem resposta do gerente ou decisão do almoxarifado. Centro de custo com dois gerentes aparece na linha dos dois; o total conta cada desconto uma vez só.${L.some(([e])=>e==='(sem gerente)')?' "(sem gerente)" = desconto sem centro de custo ou com CC sem gerente cadastrado.':''}</p>
 <p style="${F}margin:10px 0 0;font-size:13px;color:#0f172a">Obrigada!</p>
