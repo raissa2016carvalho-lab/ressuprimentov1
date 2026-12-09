@@ -809,7 +809,7 @@ async function histItem(chave){
   let d=DADOS.find(x=>x.chave===chave);if(!d)return;
   let cx=$('hist-caixa'),fd=$('hist-fundo');
   let cab=`<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><div style="font-size:16px;font-weight:800">${esc(d.descricao||d.produto)}</div>
-    <div class="cz">${esc(d.produto)} · ${esc(d.nome||'(sem nome)')} · matr. ${esc(d.matricula)}${d.funcao?' · '+esc(d.funcao):''}${d.vida_util!=null?' · vida útil '+Number(d.vida_util).toLocaleString('pt-BR')+' dias':''}</div></div>
+    <div class="cz">${esc(d.produto)} · ${esc(d.nome||'(sem nome)')} · matr. ${esc(d.matricula)}${d.funcao?' · '+esc(d.funcao):''}${d.vida_util!=null?' · vida útil '+Number(d.vida_util).toLocaleString('pt-BR')+' dias':''}${usoPct(d)!=null?` · <b style="color:${usoPct(d)<.5?'#b91c1c':usoPct(d)<1?'#c2410c':'#15803d'}">esta troca: usou ${Math.round(usoPct(d)*100)}% (${Math.round(Number(d.qtd_dias))} d de ${Number(d.vida_util).toLocaleString('pt-BR')} d)</b>`:''}</div></div>
     <button class="btn" onclick="$('hist-fundo').style.display='none'">Fechar</button></div>`;
   cx.innerHTML=cab+'<div class="cz" style="margin-top:12px">Buscando as retiradas…</div>';fd.style.display='flex';
   let{data,error}=await db.from('entregas_almoxarife').select('emissao,filial,num_req,item,quantidade,cc,solicitante,motivo')
@@ -847,14 +847,14 @@ async function histItem(chave){
           :dd.gerente_decisao?` · ${sd}<div class="cz">gerente: <b style="color:${cor(dd.gerente_decisao)}">${dd.gerente_decisao==='abonar'?'abonar':'descontar'}</b></div>`
           :` · gerado · ${sd}`)}).join('<br>')
       :(dt&&dt<INI_PAINEL?'<span class="cz" title="Os descontos só vêm para o painel a partir de 21/12/2025">antes do painel</span>':'<span class="cz" title="O Protheus não gerou desconto para esta retirada">sem desconto</span>');
-    let cor=dias!=null&&vu?(dias<vu?'#b91c1c':'#15803d'):'',col;
+    let cor=dias!=null&&vu?(dias<vu?'#b91c1c':'#15803d'):'',col,pctU=x=>vu&&x!=null?` (${Math.round(x/vu*100)}%)`:'';
     if(farda){
       let q=Math.min(50,Math.max(1,Math.round(Number(r.quantidade)||1))),ps=[];
       for(let k=0;k<q;k++){let n=pecas.length+1,sub=n>2?pecas[n-3]:null,uso=sub&&sub.dt&&dt?Math.round((new Date(dt)-new Date(sub.dt))/864e5):null;
         let pc={n,dt,rot:rotPeca(n),uso};pecas.push(pc);ps.push(pc)}
       col=ps.map(pc=>{let c=pc.uso!=null&&vu?(pc.uso<vu?'#b91c1c':'#15803d'):'';
-        return `<div><b>${pc.rot}</b>${pc.uso!=null?` · <span style="${c?'color:'+c+';font-weight:700':''}" title="Dias desde a entrega da peça que esta substitui${vu?' (vida útil '+vu+' dias)':''}">${pc.uso} d de uso</span>`:''}</div>`}).join('');
-    }else col=`<span style="${cor?'color:'+cor+';font-weight:700':''}" title="${vu?'Vida útil: '+vu+' dias':''}">${dias!=null?dias+' d':'<span class="cz">1ª</span>'}</span>`;
+        return `<div><b>${pc.rot}</b>${pc.uso!=null?` · <span style="${c?'color:'+c+';font-weight:700':''}" title="Dias desde a entrega da peça que esta substitui${vu?' (vida útil '+vu+' dias)':''}">${pc.uso} d de uso${pctU(pc.uso)}</span>`:''}</div>`}).join('');
+    }else col=`<span style="${cor?'color:'+cor+';font-weight:700':''}" title="${vu?'Vida útil: '+vu+' dias':''}">${dias!=null?dias+' d'+pctU(dias):'<span class="cz">1ª</span>'}</span>`;
     return `<tr class="${atual?'atual':''}"><td style="white-space:nowrap">${fmtD(dt)}</td><td>SA ${esc(r.num_req)}<div class="cz">fil. ${esc(r.filial)} · item ${esc(r.item||'')}</div></td>
       <td class="n">${Number(r.quantidade||0).toLocaleString('pt-BR')}</td>
       <td style="white-space:nowrap">${col}</td>
