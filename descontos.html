@@ -90,6 +90,7 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
     <div class="f"><label>Centro de custo</label><select id="f-cc" class="inp" onchange="desenhar()" style="max-width:260px"><option value="">Todos</option></select></div>
     <div class="f"><label>Gerente</label><select id="f-ger" class="inp" onchange="desenhar()" style="max-width:200px"><option value="">Todos</option></select></div>
     <div class="f"><label>Grupo</label><select id="f-grp" class="inp" onchange="desenhar()" style="max-width:200px"><option value="">Todos</option></select></div>
+    <div class="f"><label>Motivo</label><select id="f-mot" class="inp" onchange="desenhar()" style="max-width:200px"><option value="">Todos</option></select></div>
     <div class="f"><label>Decisão</label><select id="f-dec" class="inp" onchange="desenhar()"><option value="">Todas</option><option value="pend">Pendentes</option><option value="descontar">Descontar</option><option value="abonar">Abonar</option></select></div>
     <div class="f"><label>Já avaliei</label><select id="f-conf" class="inp" onchange="desenhar()"><option value="">Todos</option><option value="nao">Falta avaliar</option><option value="sim">Já avaliei</option></select></div>
     <div class="f"><label>Buscar</label><input id="f-q" class="inp" placeholder="Nome, matrícula, SA ou produto..." oninput="desenhar()"></div>
@@ -120,7 +121,7 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
   <div class="tab" id="caixa-lista"><table>
     <thead><tr>
       <th data-ord="emissao">Emissão / SA</th><th data-ord="cc" title="Centro de custo e quem fez a SA no Protheus (CP_SOLICIT)">CC / Solicitante</th><th data-ord="nome">Funcionário</th><th data-ord="produto">Produto</th>
-      <th class="n" data-ord="vida" title="Vida útil do material e quanto faltava quando trocou">Vida útil / faltava</th><th class="n" data-ord="valor">Custo do material</th><th class="n" data-ord="desconto">Desconto</th>
+      <th class="n" data-ord="vida" title="Dias de uso (desde a entrega anterior) ÷ vida útil do material, e quantos dias faltavam quando trocou">Vida útil / uso / faltava</th><th class="n" data-ord="valor">Custo do material</th><th class="n" data-ord="desconto">Desconto</th>
       <th data-ord="obs">Observação da SA</th><th data-ord="gerente">Resposta do gerente</th><th data-ord="decisao">Decisão final</th><th data-ord="conf" title="Marque o que você já avaliou, para não se perder">Já<br>avaliei</th>
     </tr></thead>
     <tbody id="tb"><tr><td colspan="11" class="vazio">Carregando...</td></tr></tbody>
@@ -211,6 +212,8 @@ async function carregar(){
   HIST=[];gerOpcoes();desenhar();carregarExportacao();
 }
 const decDe=d=>FECHADO?(d.integrado==='S'?'descontar':'abonar'):((DEC[d.chave]||{}).decisao||(DEC[d.chave]||{}).gerente_decisao||'');
+// quanto foi usado: dias desde a entrega anterior (qtd_dias do Protheus) ÷ vida útil
+const usoPct=d=>d.qtd_dias!=null&&Number(d.vida_util)>0?Number(d.qtd_dias)/Number(d.vida_util):null;
 const faltaPct=d=>Number(d.valor)>0?Math.min(1,Math.max(0,(Number(d.valor_desconto)||0)/Number(d.valor))):null;
 // filtro de gerente: lista os gerentes do cadastro (sem administradores e visualizadores)
 function gerOpcoes(){
@@ -232,10 +235,18 @@ async function carregarGrupos(){
   let s=$('f-grp');if(!s)return;let v=s.value,cont={};DADOS.forEach(d=>{let g=grupoDe(d);cont[g]=(cont[g]||0)+1});
   s.innerHTML='<option value="">Todos</option>'+Object.keys(cont).sort((a,b)=>cont[b]-cont[a]).map(g=>`<option value="${esc(g)}">${esc(g==='(sem grupo)'?g:nomeGrupo(g))} (${cont[g]})</option>`).join('');
   s.value=[...s.options].some(o=>o.value===v)?v:'';
+  motOpcoes();
+}
+// filtro de motivo: só os motivos que aparecem no período, com a contagem
+function motOpcoes(){
+  let s=$('f-mot');if(!s)return;let v=s.value,cont={};DADOS.forEach(d=>{let m=d.motivo||'';cont[m]=(cont[m]||0)+1});
+  s.innerHTML='<option value="">Todos</option>'+Object.keys(cont).sort((a,b)=>cont[b]-cont[a]).map(m=>`<option value="${esc(m||'(sem motivo)')}">${esc(m?(MOTIVO[m]||'motivo '+m):'(sem motivo)')} (${cont[m]})</option>`).join('');
+  s.value=[...s.options].some(o=>o.value===v)?v:'';
 }
 function filtrados(){
-  let f=$('f-fil').value,c=$('f-cc').value,dc=$('f-dec').value,q=$('f-q').value.toLowerCase().trim(),g=$('f-ger').value,gr=($('f-grp')||{}).value,cf=($('f-conf')||{}).value;
+  let f=$('f-fil').value,c=$('f-cc').value,dc=$('f-dec').value,q=$('f-q').value.toLowerCase().trim(),g=$('f-ger').value,gr=($('f-grp')||{}).value,cf=($('f-conf')||{}).value,mt=($('f-mot')||{}).value;
   return DADOS.filter(d=>{
+    if(mt&&(d.motivo||'(sem motivo)')!==mt)return false;
     let de=decDe(d);
     if(f&&d.filial!==f)return false; if(c&&d.cc!==c)return false; if(!doGerente(d,g))return false; if(gr&&grupoDe(d)!==gr)return false;
     if(cf&&!!(DEC[d.chave]||{}).conferido_em!==(cf==='sim'))return false;
@@ -273,7 +284,7 @@ function desenharKpis(L){
 // ordenar clicando no cabeçalho: 1º clique crescente, 2º decrescente, 3º volta à ordem normal
 let ORD={k:'',dir:1};
 const ORD_VAL={emissao:d=>String(d.emissao||'')+String(d.sa||''),cc:d=>String(d.cc||''),nome:d=>String(d.nome||'').toLowerCase(),produto:d=>String(d.descricao||'').toLowerCase(),
-  vida:d=>{let p=faltaPct(d);return p==null?-1:p},valor:d=>Number(d.valor)||0,desconto:d=>Number(d.valor_desconto)||0,obs:d=>String(d.observacao||'').toLowerCase(),
+  vida:d=>{let u=usoPct(d);return u==null?9:u},valor:d=>Number(d.valor)||0,desconto:d=>Number(d.valor_desconto)||0,obs:d=>String(d.observacao||'').toLowerCase(),
   gerente:d=>(DEC[d.chave]||{}).gerente_decisao||'',decisao:d=>decDe(d),conf:d=>(DEC[d.chave]||{}).conferido_em?1:0};
 function ordenarPor(k){ORD=ORD.k!==k?{k,dir:1}:ORD.dir===1?{k,dir:-1}:{k:'',dir:1};desenhar()}
 document.addEventListener('click',e=>{let th=e.target.closest&&e.target.closest('#caixa-lista th[data-ord]');if(th)ordenarPor(th.dataset.ord)});
@@ -287,7 +298,10 @@ function desenharLista(L){
       <td style="max-width:150px"><span style="font-family:ui-monospace,monospace">${esc(d.cc||'')}</span><div class="cz">${esc(NOME_CC[d.cc]||d.desc_cc||'')}</div>${d.solicitante?`<div style="font-size:11.5px;color:#475569;margin-top:2px">👤 ${esc(d.solicitante)}</div>`:''}</td>
       <td><div style="font-weight:600">${esc(d.nome||'(sem nome)')}</div><div class="cz">${esc(d.matricula)}${d.funcao?' · '+esc(d.funcao):''}</div></td>
       <td><div>${isAdmin?`<a class="lk-hist" onclick="histItem('${esc(d.chave)}')" title="Ver todas as retiradas deste item por esta pessoa">${esc(d.descricao||'')} 🕘</a>`:esc(d.descricao||'')}</div><div class="cz">${esc(d.produto)}${Number(d.quantidade)>1?' · qtd '+Number(d.quantidade).toLocaleString('pt-BR'):''}</div></td>
-      <td class="n">${d.vida_util!=null?Number(d.vida_util).toLocaleString('pt-BR')+' d':'–'}<div class="cz">${falta!=null?'faltava '+falta+' d ('+Math.round(p*100)+'%)':''}</div></td>
+      <td class="n" style="white-space:nowrap">${(()=>{let u=usoPct(d),vu=Number(d.vida_util);
+        if(u==null)return (d.vida_util!=null?vu.toLocaleString('pt-BR')+' d':'–')+`<div class="cz">${falta!=null?'faltava '+falta+' d':''}</div>`;
+        let up=Math.round(u*100),fd=Math.max(0,Math.round(vu-Number(d.qtd_dias))),cor=up<50?'#b91c1c':up<100?'#c2410c':'#15803d';
+        return `${vu.toLocaleString('pt-BR')} d<div style="font-size:11.5px;font-weight:700;color:${cor}">usou ${up}% · ${Math.round(Number(d.qtd_dias)).toLocaleString('pt-BR')} d</div><div class="cz">${fd?'faltava '+fd.toLocaleString('pt-BR')+' d ('+(100-up)+'%)':'vida útil cumprida'}</div>`})()}</td>
       <td class="n">${fmtR(d.valor)}</td><td class="n" style="font-weight:700">${fmtR(d.valor_desconto)}</td>
       <td style="max-width:190px;font-size:11.5px">${esc(d.observacao||'')}${d.motivo?`<div class="cz">${esc(MOTIVO[d.motivo]||'motivo '+d.motivo)}</div>`:''}</td>
       <td style="font-size:11.5px;max-width:170px">${dc.foto_path?`<div><a href="#" onclick="verFoto('${esc(d.chave)}');return false" title="Foto enviada por ${esc(String(dc.foto_por||'').split('@')[0])}${dc.foto_em?' em '+fmtD(dc.foto_em):''}">🖼 Ver foto</a> · <a href="#" onclick="apagarFoto('${esc(d.chave)}');return false" title="Apagar a foto" style="text-decoration:none">🗑️</a></div>`:''}${dc.gerente_decisao?`<b style="color:${dc.gerente_decisao==='abonar'?'#16a34a':'#ea580c'}">${dc.gerente_decisao==='abonar'?'Abonar':'Descontar'}</b><div class="cz">${esc(String(dc.gerente_por||'').split('@')[0])}${COORD.has(String(dc.gerente_por||'').toLowerCase())?' <span title="Coordenador" style="color:#7c3aed">🧭 coord.</span>':''} · ${fmtD(dc.gerente_em)}</div>${dc.gerente_obs?`<div style="color:#475569">“${esc(dc.gerente_obs)}”</div>`:''}`:'<span class="cz">aguardando</span>'}</td>
@@ -545,7 +559,7 @@ async function exportar(){
   let z=new JSZip();ccs.forEach(c=>z.file(c+'_'+ini+'.csv',csvDe(porCC[c])));
   baixar(await z.generateAsync({type:'blob'}),'descontos_'+ini+'.zip');
 }
-function limparFiltros(){['f-fil','f-cc','f-ger','f-grp','f-dec','f-conf','f-q'].forEach(id=>{if($(id))$(id).value=''});desenhar()}
+function limparFiltros(){['f-fil','f-cc','f-ger','f-grp','f-mot','f-dec','f-conf','f-q'].forEach(id=>{if($(id))$(id).value=''});desenhar()}
 // checkbox "já avaliei": só para o admin se organizar (o banco grava quem e quando)
 async function conferir(chave,el){
   let marcar=el.checked,reg={chave,conferido_por:marcar?userEmail:null,conferido_em:marcar?new Date().toISOString():null};
@@ -804,7 +818,7 @@ async function histItem(chave){
   let d=DADOS.find(x=>x.chave===chave);if(!d)return;
   let cx=$('hist-caixa'),fd=$('hist-fundo');
   let cab=`<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><div style="font-size:16px;font-weight:800">${esc(d.descricao||d.produto)}</div>
-    <div class="cz">${esc(d.produto)} · ${esc(d.nome||'(sem nome)')} · matr. ${esc(d.matricula)}${d.funcao?' · '+esc(d.funcao):''}${d.vida_util!=null?' · vida útil '+Number(d.vida_util).toLocaleString('pt-BR')+' dias':''}</div></div>
+    <div class="cz">${esc(d.produto)} · ${esc(d.nome||'(sem nome)')} · matr. ${esc(d.matricula)}${d.funcao?' · '+esc(d.funcao):''}${d.vida_util!=null?' · vida útil '+Number(d.vida_util).toLocaleString('pt-BR')+' dias':''}${usoPct(d)!=null?` · <b style="color:${usoPct(d)<.5?'#b91c1c':usoPct(d)<1?'#c2410c':'#15803d'}">esta troca: usou ${Math.round(usoPct(d)*100)}% (${Math.round(Number(d.qtd_dias))} d de ${Number(d.vida_util).toLocaleString('pt-BR')} d)</b>`:''}</div></div>
     <button class="btn" onclick="$('hist-fundo').style.display='none'">Fechar</button></div>`;
   cx.innerHTML=cab+'<div class="cz" style="margin-top:12px">Buscando as retiradas…</div>';fd.style.display='flex';
   let{data,error}=await db.from('entregas_almoxarife').select('emissao,filial,num_req,item,quantidade,cc,solicitante,motivo')
@@ -842,14 +856,14 @@ async function histItem(chave){
           :dd.gerente_decisao?` · ${sd}<div class="cz">gerente: <b style="color:${cor(dd.gerente_decisao)}">${dd.gerente_decisao==='abonar'?'abonar':'descontar'}</b></div>`
           :` · gerado · ${sd}`)}).join('<br>')
       :(dt&&dt<INI_PAINEL?'<span class="cz" title="Os descontos só vêm para o painel a partir de 21/12/2025">antes do painel</span>':'<span class="cz" title="O Protheus não gerou desconto para esta retirada">sem desconto</span>');
-    let cor=dias!=null&&vu?(dias<vu?'#b91c1c':'#15803d'):'',col;
+    let cor=dias!=null&&vu?(dias<vu?'#b91c1c':'#15803d'):'',col,pctU=x=>vu&&x!=null?` (${Math.round(x/vu*100)}%)`:'';
     if(farda){
       let q=Math.min(50,Math.max(1,Math.round(Number(r.quantidade)||1))),ps=[];
       for(let k=0;k<q;k++){let n=pecas.length+1,sub=n>2?pecas[n-3]:null,uso=sub&&sub.dt&&dt?Math.round((new Date(dt)-new Date(sub.dt))/864e5):null;
         let pc={n,dt,rot:rotPeca(n),uso};pecas.push(pc);ps.push(pc)}
       col=ps.map(pc=>{let c=pc.uso!=null&&vu?(pc.uso<vu?'#b91c1c':'#15803d'):'';
-        return `<div><b>${pc.rot}</b>${pc.uso!=null?` · <span style="${c?'color:'+c+';font-weight:700':''}" title="Dias desde a entrega da peça que esta substitui${vu?' (vida útil '+vu+' dias)':''}">${pc.uso} d de uso</span>`:''}</div>`}).join('');
-    }else col=`<span style="${cor?'color:'+cor+';font-weight:700':''}" title="${vu?'Vida útil: '+vu+' dias':''}">${dias!=null?dias+' d':'<span class="cz">1ª</span>'}</span>`;
+        return `<div><b>${pc.rot}</b>${pc.uso!=null?` · <span style="${c?'color:'+c+';font-weight:700':''}" title="Dias desde a entrega da peça que esta substitui${vu?' (vida útil '+vu+' dias)':''}">${pc.uso} d de uso${pctU(pc.uso)}</span>`:''}</div>`}).join('');
+    }else col=`<span style="${cor?'color:'+cor+';font-weight:700':''}" title="${vu?'Vida útil: '+vu+' dias':''}">${dias!=null?dias+' d'+pctU(dias):'<span class="cz">1ª</span>'}</span>`;
     return `<tr class="${atual?'atual':''}"><td style="white-space:nowrap">${fmtD(dt)}</td><td>SA ${esc(r.num_req)}<div class="cz">fil. ${esc(r.filial)} · item ${esc(r.item||'')}</div></td>
       <td class="n">${Number(r.quantidade||0).toLocaleString('pt-BR')}</td>
       <td style="white-space:nowrap">${col}</td>
