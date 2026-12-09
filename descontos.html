@@ -42,6 +42,8 @@ td{border-bottom:1px solid #f1f5f9;padding:7px 8px;vertical-align:middle}
 #caixa-lista th[data-ord]::after{content:' ' attr(data-seta);color:#cbd5e1;font-size:10px}#caixa-lista th.ord-on{color:#1e40af}#caixa-lista th.ord-on::after{color:#1e40af}
 tr.conf td:first-child{box-shadow:inset 4px 0 #1e40af}.ck-conf{width:18px;height:18px;cursor:pointer;accent-color:#1e40af}tr.abonar td{background:#f0fdf4}tr.descontar td{background:#fff7ed}
 .dec{display:flex;gap:4px}
+.obs-dec{display:block;width:100%;min-width:150px;box-sizing:border-box;margin-top:5px;border:1px solid #e2e8f0;border-radius:7px;padding:4px 6px;font-size:11.5px;font-family:inherit;resize:vertical;min-height:30px;color:#334155}
+.obs-dec.falta{border-color:#dc2626;background:#fef2f2}
 .dec button{border:1px solid #e2e8f0;background:#fff;border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;color:#64748b;white-space:nowrap}
 .dec button.on-ab{background:#16a34a;border-color:#16a34a;color:#fff}
 .dec button.on-de{background:#ea580c;border-color:#ea580c;color:#fff}
@@ -309,7 +311,7 @@ function desenharLista(L){
         `<div class="dec"><button class="${de==='abonar'?'on-ab':''}" onclick="decidir('${esc(d.chave)}','abonar')">Abonar</button><button class="${de==='descontar'?'on-de':''}" onclick="decidir('${esc(d.chave)}','descontar')">Descontar</button></div>`}
         ${!FECHADO&&!dc.decisao&&dc.gerente_decisao?'<div class="cz">pela resposta do gerente</div>':''}
         ${!FECHADO&&dc.decidido_por&&dc.decisao?`<div class="cz" title="${esc(dc.decidido_por)}">${esc(String(dc.decidido_por).split('@')[0])} · ${fmtD(dc.decidido_em)}</div>`:''}
-        ${!FECHADO&&dc.decisao==='abonar'&&dc.obs?`<div style="color:#475569;font-size:11.5px">“${esc(dc.obs)}”</div>`:''}</td>
+        ${FECHADO?(dc.decisao==='abonar'&&dc.obs?`<div style="color:#475569;font-size:11.5px">“${esc(dc.obs)}”</div>`:''):`<textarea class="obs-dec" id="obs-${esc(d.chave)}" rows="2" placeholder="Observação (obrigatória para abonar)" oninput="OBS_RASC[this.id.slice(4)]=this.value;this.classList.remove('falta')" onchange="obsMudou('${esc(d.chave)}',this)">${esc(obsTxt(d.chave))}</textarea>`}</td>
       <td style="text-align:center">${isAdmin?`<input type="checkbox" class="ck-conf" ${dc.conferido_em?'checked':''} onchange="conferir('${esc(d.chave)}',this)" title="${dc.conferido_em?'Avaliado por '+esc(String(dc.conferido_por||'').split('@')[0])+' em '+fmtD(dc.conferido_em):'Marcar como já avaliado'}">`:''}</td>
     </tr>`}).join('')||'<tr><td colspan="11" class="vazio">Nenhum desconto com esses filtros.</td></tr>';
 }
@@ -569,21 +571,31 @@ async function conferir(chave,el){
   let y=$('tb').parentElement.parentElement.scrollTop;desenhar();$('tb').parentElement.parentElement.scrollTop=y;
 }
 // clicar na mesma decisão desfaz; clicar na outra troca
+// observação embaixo dos botões: o que foi digitado e ainda não salvo (por chave); senão a salva, ou a do gerente se ele abonou
+const OBS_RASC={};
+function obsTxt(chave){let dc=DEC[chave]||{};return chave in OBS_RASC?OBS_RASC[chave]:String(dc.obs||(dc.gerente_decisao==='abonar'?dc.gerente_obs:'')||'')}
+// já abonado e mudou o texto → salva a observação nova (abono não fica sem observação)
+async function obsMudou(chave,el){
+  let dc=DEC[chave]||{},v=el.value.trim();if(dc.decisao!=='abonar'||v===String(dc.obs||'').trim())return;
+  if(!v){el.value=dc.obs||'';delete OBS_RASC[chave];return alert('Abono precisa de observação. Para tirar o abono, clique em Abonar de novo.')}
+  let{error}=await db.from('descontos_decisao').upsert({chave,obs:v},{onConflict:'chave'});
+  if(error)return alert('Não consegui salvar a observação: '+error.message);
+  DEC[chave]=Object.assign({},dc,{obs:v});delete OBS_RASC[chave];
+}
 async function decidir(chave,decisao){
   let atual=(DEC[chave]||{}).decisao,dc=DEC[chave]||{};
   let reg=atual===decisao?{chave,decisao:null,decidido_por:null,decidido_em:null,lote:null}:{chave,decisao,decidido_por:userEmail,decidido_em:new Date().toISOString(),lote:null};
+  let el=$('obs-'+chave),obs=String(el?el.value:obsTxt(chave)).trim();
   if(reg.decisao==='abonar'){
-    // abono exige justificativa: sugere a do gerente (se ele abonou) ou a que já existe
-    let sug=String(dc.obs||(dc.gerente_decisao==='abonar'?dc.gerente_obs:'')||'').trim();
-    let obs=(prompt('Justificativa do ABONO (obrigatória):',sug)||'').trim();
-    if(!obs)return alert('Para abonar é obrigatório escrever a justificativa.');
+    // abono só com a observação escrita embaixo dos botões
+    if(!obs){if(el){el.classList.add('falta');el.focus()}return}
     reg.obs=obs;
-  }
+  }else if(reg.decisao&&obs)reg.obs=obs;
   // avaliou → marca "Já avaliei" sozinho (se já estava marcado, fica como está)
   if(reg.decisao&&!dc.conferido_em)Object.assign(reg,{conferido_por:userEmail,conferido_em:new Date().toISOString()});
   let{error}=await db.from('descontos_decisao').upsert(reg,{onConflict:'chave'});
   if(error)return alert('Não consegui salvar: '+error.message);
-  DEC[chave]=Object.assign({},DEC[chave]||{},reg);
+  DEC[chave]=Object.assign({},DEC[chave]||{},reg);delete OBS_RASC[chave];
   let y=$('tb').parentElement.parentElement.scrollTop;desenhar();$('tb').parentElement.parentElement.scrollTop=y;
 }
 async function emMassa(decisao){
