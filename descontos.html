@@ -120,7 +120,7 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
   <div class="tab" id="caixa-lista"><table>
     <thead><tr>
       <th data-ord="emissao">Emissão / SA</th><th data-ord="cc" title="Centro de custo e quem fez a SA no Protheus (CP_SOLICIT)">CC / Solicitante</th><th data-ord="nome">Funcionário</th><th data-ord="produto">Produto</th>
-      <th class="n" data-ord="vida" title="Vida útil do material e quanto faltava quando trocou">Vida útil / faltava</th><th class="n" data-ord="valor">Custo do material</th><th class="n" data-ord="desconto">Desconto</th>
+      <th class="n" data-ord="vida" title="Dias de uso (desde a entrega anterior) ÷ vida útil do material, e quantos dias faltavam quando trocou">Uso / vida útil</th><th class="n" data-ord="valor">Custo do material</th><th class="n" data-ord="desconto">Desconto</th>
       <th data-ord="obs">Observação da SA</th><th data-ord="gerente">Resposta do gerente</th><th data-ord="decisao">Decisão final</th><th data-ord="conf" title="Marque o que você já avaliou, para não se perder">Já<br>avaliei</th>
     </tr></thead>
     <tbody id="tb"><tr><td colspan="11" class="vazio">Carregando...</td></tr></tbody>
@@ -211,6 +211,8 @@ async function carregar(){
   HIST=[];gerOpcoes();desenhar();carregarExportacao();
 }
 const decDe=d=>FECHADO?(d.integrado==='S'?'descontar':'abonar'):((DEC[d.chave]||{}).decisao||(DEC[d.chave]||{}).gerente_decisao||'');
+// quanto foi usado: dias desde a entrega anterior (qtd_dias do Protheus) ÷ vida útil
+const usoPct=d=>d.qtd_dias!=null&&Number(d.vida_util)>0?Number(d.qtd_dias)/Number(d.vida_util):null;
 const faltaPct=d=>Number(d.valor)>0?Math.min(1,Math.max(0,(Number(d.valor_desconto)||0)/Number(d.valor))):null;
 // filtro de gerente: lista os gerentes do cadastro (sem administradores e visualizadores)
 function gerOpcoes(){
@@ -273,7 +275,7 @@ function desenharKpis(L){
 // ordenar clicando no cabeçalho: 1º clique crescente, 2º decrescente, 3º volta à ordem normal
 let ORD={k:'',dir:1};
 const ORD_VAL={emissao:d=>String(d.emissao||'')+String(d.sa||''),cc:d=>String(d.cc||''),nome:d=>String(d.nome||'').toLowerCase(),produto:d=>String(d.descricao||'').toLowerCase(),
-  vida:d=>{let p=faltaPct(d);return p==null?-1:p},valor:d=>Number(d.valor)||0,desconto:d=>Number(d.valor_desconto)||0,obs:d=>String(d.observacao||'').toLowerCase(),
+  vida:d=>{let u=usoPct(d);return u==null?9:u},valor:d=>Number(d.valor)||0,desconto:d=>Number(d.valor_desconto)||0,obs:d=>String(d.observacao||'').toLowerCase(),
   gerente:d=>(DEC[d.chave]||{}).gerente_decisao||'',decisao:d=>decDe(d),conf:d=>(DEC[d.chave]||{}).conferido_em?1:0};
 function ordenarPor(k){ORD=ORD.k!==k?{k,dir:1}:ORD.dir===1?{k,dir:-1}:{k:'',dir:1};desenhar()}
 document.addEventListener('click',e=>{let th=e.target.closest&&e.target.closest('#caixa-lista th[data-ord]');if(th)ordenarPor(th.dataset.ord)});
@@ -287,7 +289,10 @@ function desenharLista(L){
       <td style="max-width:150px"><span style="font-family:ui-monospace,monospace">${esc(d.cc||'')}</span><div class="cz">${esc(NOME_CC[d.cc]||d.desc_cc||'')}</div>${d.solicitante?`<div style="font-size:11.5px;color:#475569;margin-top:2px">👤 ${esc(d.solicitante)}</div>`:''}</td>
       <td><div style="font-weight:600">${esc(d.nome||'(sem nome)')}</div><div class="cz">${esc(d.matricula)}${d.funcao?' · '+esc(d.funcao):''}</div></td>
       <td><div>${isAdmin?`<a class="lk-hist" onclick="histItem('${esc(d.chave)}')" title="Ver todas as retiradas deste item por esta pessoa">${esc(d.descricao||'')} 🕘</a>`:esc(d.descricao||'')}</div><div class="cz">${esc(d.produto)}${Number(d.quantidade)>1?' · qtd '+Number(d.quantidade).toLocaleString('pt-BR'):''}</div></td>
-      <td class="n">${d.vida_util!=null?Number(d.vida_util).toLocaleString('pt-BR')+' d':'–'}<div class="cz">${falta!=null?'faltava '+falta+' d ('+Math.round(p*100)+'%)':''}</div></td>
+      <td class="n" style="white-space:nowrap">${(()=>{let u=usoPct(d),vu=Number(d.vida_util);
+        if(u==null)return (d.vida_util!=null?vu.toLocaleString('pt-BR')+' d':'–')+`<div class="cz">${falta!=null?'faltava '+falta+' d':''}</div>`;
+        let up=Math.round(u*100),fd=Math.max(0,Math.round(vu-Number(d.qtd_dias))),cor=up<50?'#b91c1c':up<100?'#c2410c':'#15803d';
+        return `<b style="color:${cor}">usou ${up}%</b><div class="cz">${Math.round(Number(d.qtd_dias)).toLocaleString('pt-BR')} d de ${vu.toLocaleString('pt-BR')} d${fd?' · faltavam '+fd.toLocaleString('pt-BR')+' d':''}</div>`})()}</td>
       <td class="n">${fmtR(d.valor)}</td><td class="n" style="font-weight:700">${fmtR(d.valor_desconto)}</td>
       <td style="max-width:190px;font-size:11.5px">${esc(d.observacao||'')}${d.motivo?`<div class="cz">${esc(MOTIVO[d.motivo]||'motivo '+d.motivo)}</div>`:''}</td>
       <td style="font-size:11.5px;max-width:170px">${dc.foto_path?`<div><a href="#" onclick="verFoto('${esc(d.chave)}');return false" title="Foto enviada por ${esc(String(dc.foto_por||'').split('@')[0])}${dc.foto_em?' em '+fmtD(dc.foto_em):''}">🖼 Ver foto</a> · <a href="#" onclick="apagarFoto('${esc(d.chave)}');return false" title="Apagar a foto" style="text-decoration:none">🗑️</a></div>`:''}${dc.gerente_decisao?`<b style="color:${dc.gerente_decisao==='abonar'?'#16a34a':'#ea580c'}">${dc.gerente_decisao==='abonar'?'Abonar':'Descontar'}</b><div class="cz">${esc(String(dc.gerente_por||'').split('@')[0])}${COORD.has(String(dc.gerente_por||'').toLowerCase())?' <span title="Coordenador" style="color:#7c3aed">🧭 coord.</span>':''} · ${fmtD(dc.gerente_em)}</div>${dc.gerente_obs?`<div style="color:#475569">“${esc(dc.gerente_obs)}”</div>`:''}`:'<span class="cz">aguardando</span>'}</td>
