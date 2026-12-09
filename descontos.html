@@ -90,6 +90,7 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
     <div class="f"><label>Centro de custo</label><select id="f-cc" class="inp" onchange="desenhar()" style="max-width:260px"><option value="">Todos</option></select></div>
     <div class="f"><label>Gerente</label><select id="f-ger" class="inp" onchange="desenhar()" style="max-width:200px"><option value="">Todos</option></select></div>
     <div class="f"><label>Grupo</label><select id="f-grp" class="inp" onchange="desenhar()" style="max-width:200px"><option value="">Todos</option></select></div>
+    <div class="f"><label>Motivo</label><select id="f-mot" class="inp" onchange="desenhar()" style="max-width:200px"><option value="">Todos</option></select></div>
     <div class="f"><label>Decisão</label><select id="f-dec" class="inp" onchange="desenhar()"><option value="">Todas</option><option value="pend">Pendentes</option><option value="descontar">Descontar</option><option value="abonar">Abonar</option></select></div>
     <div class="f"><label>Já avaliei</label><select id="f-conf" class="inp" onchange="desenhar()"><option value="">Todos</option><option value="nao">Falta avaliar</option><option value="sim">Já avaliei</option></select></div>
     <div class="f"><label>Buscar</label><input id="f-q" class="inp" placeholder="Nome, matrícula, SA ou produto..." oninput="desenhar()"></div>
@@ -234,10 +235,18 @@ async function carregarGrupos(){
   let s=$('f-grp');if(!s)return;let v=s.value,cont={};DADOS.forEach(d=>{let g=grupoDe(d);cont[g]=(cont[g]||0)+1});
   s.innerHTML='<option value="">Todos</option>'+Object.keys(cont).sort((a,b)=>cont[b]-cont[a]).map(g=>`<option value="${esc(g)}">${esc(g==='(sem grupo)'?g:nomeGrupo(g))} (${cont[g]})</option>`).join('');
   s.value=[...s.options].some(o=>o.value===v)?v:'';
+  motOpcoes();
+}
+// filtro de motivo: só os motivos que aparecem no período, com a contagem
+function motOpcoes(){
+  let s=$('f-mot');if(!s)return;let v=s.value,cont={};DADOS.forEach(d=>{let m=d.motivo||'';cont[m]=(cont[m]||0)+1});
+  s.innerHTML='<option value="">Todos</option>'+Object.keys(cont).sort((a,b)=>cont[b]-cont[a]).map(m=>`<option value="${esc(m||'(sem motivo)')}">${esc(m?(MOTIVO[m]||'motivo '+m):'(sem motivo)')} (${cont[m]})</option>`).join('');
+  s.value=[...s.options].some(o=>o.value===v)?v:'';
 }
 function filtrados(){
-  let f=$('f-fil').value,c=$('f-cc').value,dc=$('f-dec').value,q=$('f-q').value.toLowerCase().trim(),g=$('f-ger').value,gr=($('f-grp')||{}).value,cf=($('f-conf')||{}).value;
+  let f=$('f-fil').value,c=$('f-cc').value,dc=$('f-dec').value,q=$('f-q').value.toLowerCase().trim(),g=$('f-ger').value,gr=($('f-grp')||{}).value,cf=($('f-conf')||{}).value,mt=($('f-mot')||{}).value;
   return DADOS.filter(d=>{
+    if(mt&&(d.motivo||'(sem motivo)')!==mt)return false;
     let de=decDe(d);
     if(f&&d.filial!==f)return false; if(c&&d.cc!==c)return false; if(!doGerente(d,g))return false; if(gr&&grupoDe(d)!==gr)return false;
     if(cf&&!!(DEC[d.chave]||{}).conferido_em!==(cf==='sim'))return false;
@@ -550,7 +559,7 @@ async function exportar(){
   let z=new JSZip();ccs.forEach(c=>z.file(c+'_'+ini+'.csv',csvDe(porCC[c])));
   baixar(await z.generateAsync({type:'blob'}),'descontos_'+ini+'.zip');
 }
-function limparFiltros(){['f-fil','f-cc','f-ger','f-grp','f-dec','f-conf','f-q'].forEach(id=>{if($(id))$(id).value=''});desenhar()}
+function limparFiltros(){['f-fil','f-cc','f-ger','f-grp','f-mot','f-dec','f-conf','f-q'].forEach(id=>{if($(id))$(id).value=''});desenhar()}
 // checkbox "já avaliei": só para o admin se organizar (o banco grava quem e quando)
 async function conferir(chave,el){
   let marcar=el.checked,reg={chave,conferido_por:marcar?userEmail:null,conferido_em:marcar?new Date().toISOString():null};
