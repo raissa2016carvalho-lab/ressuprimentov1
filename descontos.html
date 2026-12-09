@@ -795,7 +795,6 @@ function abrirEmail(){
   let fim=String(per.value||'').split('|')[1]||'',prazo=fim?new Date(fim+'T23:59'):null,h0=new Date();h0.setHours(0,0,0,0);
   let dias=prazo?Math.ceil((new Date(prazo.toDateString())-h0)/864e5):null,prazoTxt=prazo?prazo.toLocaleDateString('pt-BR'):'dia 15';
   let quando=dias==null?'':dias<0?'o prazo já passou':dias===0?'<b>o prazo é HOJE</b>':dias===1?'falta <b>1 dia</b>':`faltam <b>${dias} dias</b>`;
-  const URL_GER='https://ressuprimentov1.vercel.app/gerente.html';
   const F='font-family:Arial,Helvetica,sans-serif;';
   let fR=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   // barra de progresso feita com tabela (funciona no Outlook)
@@ -818,13 +817,10 @@ function abrirEmail(){
   <div style="${F}font-size:12px;color:#fdba74;letter-spacing:1px;text-transform:uppercase;font-weight:bold">⚠️ Ação necessária · prazo ${esc(prazoTxt)}</div>
   <div style="${F}font-size:22px;color:#ffffff;font-weight:bold;line-height:1.3;margin-top:4px">${T.pend} desconto${T.pend===1?'':'s'} de EPI aguardando a resposta dos gerentes</div>
   <div style="${F}font-size:13px;color:#cbd5e1;margin-top:4px">Período da folha ${esc(rot)} · atualizado em ${hoje}${quando?' · '+quando+' para o fechamento':''}</div></td></tr>
-<tr><td bgcolor="#fff7ed" style="background:#fff7ed;padding:12px 20px;border:1px solid #fed7aa;border-top:0">
-  <div style="${F}font-size:14px;color:#7c2d12"><b>O que ficar sem resposta até ${esc(prazoTxt)} será DESCONTADO do funcionário.</b> Se o EPI teve desgaste normal, defeito ou outro motivo justo, responda <b>Abonar</b> com a justificativa.</div></td></tr></table>
+</table>
 <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:14px 0"><tr>
   ${card('Pendentes',T.pend,fR(T.vpend)+' a decidir',LAR,'#fff7ed')}${card('Já tratado',pT+'%',T.resp+' de '+T.n+' linhas',NAVY,'#f1f5f9')}${card('Prazo',dias==null?'dia 15':dias<0?'vencido':dias===0?'HOJE':dias+(dias===1?' dia':' dias'),'fechamento em '+esc(prazoTxt),NAVY,'#f1f5f9')}
 </tr></table>
-<table cellpadding="0" cellspacing="0" border="0" align="center" style="margin:6px auto 16px"><tr><td bgcolor="${LAR}" style="background:${LAR};border-radius:10px;padding:14px 30px;text-align:center">
-  <a href="${URL_GER}" target="_blank" style="${F}font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;display:inline-block">👉 RESPONDER MEUS DESCONTOS AGORA</a></td></tr></table>
 <div style="${F}font-size:15px;font-weight:bold;color:${NAVY};margin:4px 0 6px;border-left:4px solid ${LAR};padding-left:8px">📊 Situação por gerente</div>
 <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:1px solid #e5e7eb">
 <tr><th ${thE}>Gerente</th><th ${thE}>Situação</th><th ${thE}>Progresso</th><th ${thE} style="${F}padding:8px 10px;background:${NAVY};color:#ffffff;font-size:11px;text-transform:uppercase;text-align:right;border-bottom:2px solid ${LAR}">Pendentes</th></tr>
@@ -832,11 +828,6 @@ ${L.map(([e,g])=>`<tr><td ${cel}><b>${esc(e==='(sem gerente)'?e:_nomeGer(e))}</b
   <td ${cel}><table cellpadding="0" cellspacing="0" border="0"><tr><td>${barra(g)}</td><td style="${F}padding-left:8px;font-size:12px;font-weight:bold;color:#334155;white-space:nowrap">${pct(g)}</td></tr></table></td>
   <td ${celN}>${g.pend?`<b style="color:#b91c1c">${g.pend}</b><div style="${F}font-size:11px;color:#64748b">${fR(g.vpend)}</div>`:'<span style="color:#16a34a;font-weight:bold">0</span>'}</td></tr>`).join('')}
 <tr><td ${cel} bgcolor="#f8fafc"><b>Total</b></td><td ${cel} bgcolor="#f8fafc"></td><td ${cel} bgcolor="#f8fafc"><table cellpadding="0" cellspacing="0" border="0"><tr><td>${barra(T)}</td><td style="${F}padding-left:8px;font-size:12px;font-weight:bold;white-space:nowrap">${pct(T)}</td></tr></table></td><td ${celN} bgcolor="#f8fafc"><b>${T.pend}</b></td></tr></table>
-<div style="${F}font-size:15px;font-weight:bold;color:${NAVY};margin:18px 0 6px;border-left:4px solid ${LAR};padding-left:8px">✅ Como responder (leva poucos minutos)</div>
-<table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr>
-${[['1','Entre no painel','Clique no botão laranja acima e faça login.'],['2','Abra "Descontos de EPI"','Aparecem só os descontos dos seus centros de custo.'],['3','Abonar ou Descontar','Em cada linha. Para abonar, escreva a justificativa (pode anexar foto).']].map(([n,t,x])=>`<td width="33%" valign="top" style="padding:0 4px;vertical-align:top"><table width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td valign="top" height="90" style="background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px;vertical-align:top">
-  <div style="${F}font-size:20px;font-weight:bold;color:${LAR}">${n}</div><div style="${F}font-size:13px;font-weight:bold;color:#0f172a">${t}</div><div style="${F}font-size:12px;color:#475569">${x}</div></td></tr></table></td>`).join('')}
-</tr></table>
 <p style="${F}margin:14px 0 4px;font-size:11px;color:#94a3b8">% sobre as linhas de desconto geradas nos centros de custo de cada gerente. Tratado = já tem resposta do gerente ou decisão do almoxarifado. Centro de custo com dois gerentes aparece na linha dos dois; o total conta cada desconto uma vez só.${L.some(([e])=>e==='(sem gerente)')?' "(sem gerente)" = desconto sem centro de custo ou com CC sem gerente cadastrado.':''}</p>
 <p style="${F}margin:10px 0 0;font-size:13px;color:#0f172a">Obrigada!</p>
 </td></tr></table>`;
@@ -845,7 +836,7 @@ ${[['1','Entre no painel','Clique no botão laranja acima e faça login.'],['2',
     let soObs=(NAO_GER.has(e)&&!COORD.has(e))||!!(a&&(a.ver||a.admin));if(e.includes('@')&&!soObs)todos.add(e)}));
   let para=[...todos].sort();
   let assunto=`⚠️ AÇÃO NECESSÁRIA: ${T.pend} desconto${T.pend===1?'':'s'} de EPI sem resposta – prazo ${prazoTxt} – ${pct(T)} tratado`;
-  EMAIL_TXT=`Olá, gerentes!\n\nSituação dos descontos de EPI do período ${rot}, atualizada em ${hoje}.\n${T.pend} desconto(s) aguardando resposta (${fR(T.vpend)}). Prazo: ${prazoTxt}. O que ficar sem resposta será DESCONTADO.\nResponda em: ${URL_GER} (aba Descontos de EPI).\n\n`+
+  EMAIL_TXT=`Olá, gerentes!\n\nSituação dos descontos de EPI do período ${rot}, atualizada em ${hoje}.\n${T.pend} desconto(s) aguardando resposta (${fR(T.vpend)}). Prazo: ${prazoTxt}.\n\n`+
     L.map(([e,g])=>`${e==='(sem gerente)'?e:_nomeGer(e)}: ${pct(g)} tratado · ${pctN(g)} não tratado`).join('\n')+
     `\n\nTotal: ${pct(T)} tratado · ${pctN(T)} não tratado.\n\nObrigada!`;
   $('em-para').value=para.join('; ');$('em-n').textContent=para.length;$('em-assunto').textContent=assunto;$('em-corpo').innerHTML=html;
