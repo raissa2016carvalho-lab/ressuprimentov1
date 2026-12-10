@@ -2355,12 +2355,16 @@ window.toggleOcultosMob=toggleOcultosMob;
 function _grupoMob(m){return String(m.grupo||'').trim()||_SEM_GRUPO_MOB}
 function _ondaMob(nome){let x=String(nome||'').match(/(\d+)\s*[ªºo°]?\s*onda/i);return x?Number(x[1]):0}
 function _nomeOndaMob(o){return o?o+'ª onda':'Sem onda'}
+// Total de pessoas = soma dos números da composição (ex.: "1 Chefe · 4 Eletricistas") × nº de equipes
+function _pessoasMob(m){let n=(String(m.composicao||'').match(/\d+/g)||[]).reduce((a,x)=>a+Number(x),0);return n*(Number(m.num_equipes)||0)}
 function _cardMobHtml(m){return `
       <div class="card" data-mob-id="${m.id}">
         <div class="card-topo" onclick="toggleMob(${m.id})">
           <div>
             <div class="card-titulo">${_escV(m.nome)}</div>
             <div class="card-sub">${m.num_equipes} equipe(s) · criada em ${m.criado_em?fmtData(m.criado_em):'—'}</div>
+            ${m.composicao?`<div class="card-sub" style="margin-top:2px;color:#334155">👷 Por equipe: ${_escV(m.composicao)} <b>(${_pessoasMob(m)} pessoas no total)</b></div>`:''}
+            ${m.preco_fixado_em?`<div class="card-sub" style="margin-top:2px;color:#0f766e">📌 Preço fixado em ${fmtData(m.preco_fixado_em)}</div>`:''}
           </div>
           <div style="display:flex;align-items:center;gap:16px;flex-shrink:0">
             <div id="mob-resumo-${m.id}" style="display:flex;gap:10px;align-items:center;font-size:12px;color:#64748b">
@@ -2468,13 +2472,18 @@ function stResiduo(s){let u=(s||'').toLowerCase();return u.includes('elimin')&&(
 let gruposR={};
 (itensMob||[]).forEach(it=>{
   let chave=it.codigo&&String(it.codigo||'').trim()?String(it.codigo||'').trim():`desc:${String(it.descricao||'').trim()}`;
-  if(!gruposR[chave])gruposR[chave]={codigo:it.codigo,total_mob:0};
+  if(!gruposR[chave])gruposR[chave]={codigo:it.codigo,total_mob:0,preco_fixo:null};
   gruposR[chave].total_mob+=Number(it.total_mob)||0;
+  if(it.preco_fixo!=null)gruposR[chave].preco_fixo=Number(it.preco_fixo);
 });
 let itensAgrupados=Object.values(gruposR);
 // valor estimado: quantidade da mobilização × último preço de compra (ou preço do cadastro)
+// Mobilização com preço fixado (m.preco_fixado_em): usa o preço gravado em cada item, que não muda com compras novas
 let _valMob=null,_semPreco=0;
-if(_mobComPreco(m))try{
+if(m.preco_fixado_em){
+  _valMob=0;
+  itensAgrupados.forEach(it=>{let p=Number(it.preco_fixo)||0;if(p>0)_valMob+=p*(Number(it.total_mob)||0);else _semPreco++});
+}else if(_mobComPreco(m))try{
   _valMob=0;
   let _codsM=itensAgrupados.map(it=>String(it.codigo||'').trim()).filter(c=>c&&c!=='MANUAL');
   await _precosMob(_codsM);
@@ -2497,7 +2506,7 @@ itensAgrupados.forEach(it=>{
   }
 });
 let total=(itensAgrupados.length-eliminados)||1;
-let totalAtend=recebidos+estoque;let pct=Math.round(totalAtend/total*100);_resumoMob[m.id]={total,atend:totalAtend,recebidos,estoque,valor:_valMob,semPreco:_semPreco};_atualizarCardTotalMob();_atualizarGruposMob();let cor=pct===100?'#16a34a':pct>0?'#1e40af':'#94a3b8';el.innerHTML=`<span style="font-weight:800;font-size:15px;color:${cor}">${pct}%</span><span style="color:#94a3b8;font-size:11px">atendimento</span>`+(_valMob==null?'':`<span class="mob-valor" title="Valor estimado: quantidade da mobilização × último preço de compra (sem compra: preço do cadastro)${_semPreco?' · '+_semPreco+' item(ns) sem preço':''}">${_fmtRMob(_valMob)}${_semPreco?' <i>+'+_semPreco+' s/ preço</i>':''}</span>`);} catch(e){console.error('resumo mob',e);}}}
+let totalAtend=recebidos+estoque;let pct=Math.round(totalAtend/total*100);_resumoMob[m.id]={total,atend:totalAtend,recebidos,estoque,valor:_valMob,semPreco:_semPreco};_atualizarCardTotalMob();_atualizarGruposMob();let cor=pct===100?'#16a34a':pct>0?'#1e40af':'#94a3b8';el.innerHTML=`<span style="font-weight:800;font-size:15px;color:${cor}">${pct}%</span><span style="color:#94a3b8;font-size:11px">atendimento</span>`+(_valMob==null?'':`<span class="mob-valor" title="${m.preco_fixado_em?'Valor estimado com preço FIXADO em '+fmtData(m.preco_fixado_em)+' (último preço de compra daquele dia; não muda com compras novas)':'Valor estimado: quantidade da mobilização × último preço de compra (sem compra: preço do cadastro)'}${_semPreco?' · '+_semPreco+' item(ns) sem preço':''}">${m.preco_fixado_em?'📌 ':''}${_fmtRMob(_valMob)}${_semPreco?' <i>+'+_semPreco+' s/ preço</i>':''}</span>`);} catch(e){console.error('resumo mob',e);}}}
 
 let _catsGlobal=null,_mobIdExcel=null;
 async function renderDetalheMob(mobId,container){container.innerHTML=`<div style="padding:6px;color:#64748b;font-size:13px">Carregando itens...</div>`;let[{data:mob},{data:itens},{data:scsLista},{data:estoqueData}]=await Promise.all([db.from(`mobilizacoes`).select(`*`).eq(`id`,mobId).maybeSingle(),db.from(`mobilizacao_itens`).select(`*`).eq(`mobilizacao_id`,mobId).order(`descricao`),db.from(`mobilizacao_scs`).select(`*`).eq(`mobilizacao_id`,mobId).order(`criado_em`),db.from(`mobilizacao_estoque`).select(`*`).eq(`mobilizacao_id`,mobId)]);if(!mob){container.innerHTML=`<div style="padding:12px;color:#ef4444">Mobilização não encontrada.</div>`;return;}mapaEstoque={};(estoqueData||[]).forEach(e=>{e.codigo&&(mapaEstoque[String(e.codigo||'').trim()]=Number(e.qtd_estoque)||0)});let numEquipes=mob.num_equipes,grupos={},_gExcl={};(itens||[]).filter(it=>{if(!it.excluido)return true;let k=String(it.codigo||'').trim()||('desc:'+String(it.descricao||'').trim());let g=_gExcl[k]=_gExcl[k]||{descricao:it.descricao,codigo:it.codigo,total_mob:0,ids:[],por:it.excluido_por,em:it.excluido_em,motivo:it.motivo_exclusao};g.total_mob+=Number(it.total_mob)||0;g.ids.push(it.id);return false}).forEach(it=>{let chave=it.codigo&&String(it.codigo||'').trim()?`cod:`+String(it.codigo||'').trim():`desc:`+String(it.descricao||'').trim();grupos[chave]||(grupos[chave]={descricao:it.descricao,codigo:it.codigo,total_mob:0,ids:[],observacao:it.observacao||null,dt_entrega_manual:it.dt_entrega_manual||null}),grupos[chave].total_mob+=Number(it.total_mob)||0,grupos[chave].ids.push(it.id),it.observacao&&(grupos[chave].observacao=it.observacao),it.dt_entrega_manual&&(grupos[chave].dt_entrega_manual=it.dt_entrega_manual)});let itensExcluidosMob=Object.values(_gExcl),itensConsolidados=Object.values(grupos),numerosSc=(scsLista||[]).map(s=>s.sc_numero.trim()).filter(Boolean);function normalizarSc(sc){let s=String(sc||``).trim();return/^\d+$/.test(s)?s.replace(/^0+/,``)||`0`:s}function normalizarCodigo(cod){let s=String(cod||``).trim();return/^\d+$/.test(s)?s.replace(/^0+/,``)||`0`:s}function variantesSc(sc){let v=new Set([sc]);return/^\d+$/.test(sc)&&v.add(normalizarSc(sc)),[...v]}let numerosScNormalizados=new Set(numerosSc.map(normalizarSc)),pcsEncontrados=[],scSemPedido=[],avisoProtheus=``;if(numerosSc.length>0){let _scFilialMob={};(scsLista||[]).forEach(s=>{if(s.sc_numero&&s.filial)_scFilialMob[s.sc_numero.trim()]=s.filial;});let _scsPorFilial={};numerosSc.forEach(sc=>{let f=_scFilialMob[sc]||'';if(!_scsPorFilial[f])_scsPorFilial[f]=[];_scsPorFilial[f].push(sc);});let ePcs=null;// Buscar via sc_pedidos_v2 usando sc_numero + filial de cada SC da mobilização
