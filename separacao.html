@@ -140,7 +140,7 @@ function desenharLista(){
     let pct=m._tot?Math.round(m._conf/m._tot*100):0;
     return `<div class="mob" onclick="abrir(${m.id})">
       <div style="flex:1;min-width:0"><div class="nome">${esc(m.nome)} <span class="pill p-${m._st}">${STATUS[m._st]||m._st}</span></div>
-        <div class="sub">${m.num_equipes?m.num_equipes+' equipe(s) · ':''}${m._tot} item(ns) · criada em ${fmtDH(m.criado_em)}${m._st==='concluida'&&m.sep_operador?' · separada por '+esc(m.sep_operador)+' em '+fmtDH(m.sep_concluida_em):''}</div></div>
+        <div class="sub">${m.num_equipes?m.num_equipes+' equipe(s) · ':''}${m._tot} item(ns) · criada em ${fmtDH(m.criado_em)}${m._st==='concluida'&&m.sep_operador?' · separada por '+esc(m.sep_operador)+' em '+fmtDH(m.sep_concluida_em):''}</div>${m.composicao?`<div class="sub" style="color:#334155">👷 Por equipe: ${esc(m.composicao)}</div>`:''}</div>
       <div style="text-align:right"><div style="font-size:12px;color:#64748b">${m._conf}/${m._tot} conferidos</div><div class="barra"><i style="width:${pct}%"></i></div></div>
       <span style="color:#1e40af;font-weight:700">→</span></div>`}).join('')).join('');
   $('corpo').innerHTML=abasHtml()+`<div class="filtros">${chips}<input class="busca" id="busca" placeholder="Buscar mobilização ou grupo..." value="${esc(q)}" oninput="desenharLista();this.focus();this.setSelectionRange(this.value.length,this.value.length)"></div>`+
