@@ -2192,6 +2192,7 @@ if(linhasComEstoque.length>0){
     await db.from(`mobilizacao_estoque`).upsert(regEstoque.slice(i,i+500),{onConflict:`mobilizacao_id,codigo`});
   }
 }
+await _fixarPrecoMob(mob.id);
 $(`btn-salvar-mob`).textContent=`Salvar mobilização`,mostrarListaMob(),carregarMobilizacoes()}// ── ITENS MANUAIS NA MOBILIZAÇÃO ─────────────────────────────────────────────
 let mobItensManual=[],mobItemSelecionado=null;
 let debMobBusca=null;
@@ -2330,22 +2331,9 @@ _montarFiltroMob();_atualizarGruposMob();
 let reabrir=_gruposMob.findIndex(g=>g.nome===_grupoMobAberto);if(reabrir>=0)abrirGrupoMob(reabrir);
 setTimeout(()=>carregarResumosMob(_mobsTodas),300);}
 const _SEM_GRUPO_MOB='Outras mobilizações';
-// ── Preço das mobilizações: último preço de compra (pedido mais recente, qualquer filial); sem compra, o preço do cadastro
-let _precoMobCache={};
-// Preço só nas mobilizações criadas depois de 25/11/2026 (a última que existia era a nº 45). As antigas ficam sem valor.
-const MOB_PRECO_A_PARTIR_ID=46;
-const _mobComPreco=m=>Number(m&&m.id)>=MOB_PRECO_A_PARTIR_ID;
-async function _precosMob(cods){
-  let falta=[...new Set(cods)].filter(c=>!(c in _precoMobCache));if(!falta.length)return;
-  for(let i=0;i<falta.length;i+=500){
-    let lote=falta.slice(i,i+500);
-    let{data:u}=await db.rpc('ultimo_preco_compra',{p_codigos:lote});
-    (u||[]).forEach(r=>{if(Number(r.preco)>0)_precoMobCache[String(r.codigo).trim()]=Number(r.preco)});
-    let sem=lote.filter(c=>!(c in _precoMobCache));
-    if(sem.length){let{data:pr}=await db.from('itens').select('codigo,preco').in('codigo',sem);(pr||[]).forEach(r=>{if(Number(r.preco)>0)_precoMobCache[String(r.codigo).trim()]=Number(r.preco)})}
-    lote.forEach(c=>{if(!(c in _precoMobCache))_precoMobCache[c]=0});
-  }
-}
+// ── Preço das mobilizações: fixado no dia da criação (mobilizacao_itens.preco_fixo, gravado pela função
+// fixar_preco_mobilizacao). Mobilização sem preço fixado (ex.: as da ENEL SP) não mostra valor.
+async function _fixarPrecoMob(mobId){try{let{error}=await db.rpc('fixar_preco_mobilizacao',{p_mob:Number(mobId)});if(error)console.warn('[fixar preço]',error.message)}catch(e){console.warn('[fixar preço]',e)}}
 function _fmtRMob(v){v=Number(v)||0;return 'R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:v>=1000?0:2,maximumFractionDigits:v>=1000?0:2})}
 let _gruposMob=[],_grupoMobAberto=null;
 // Grupo cujo nome começa com "OCULTO" não aparece na tela inicial (fica em "Mostrar ocultos")
@@ -2483,12 +2471,7 @@ let _valMob=null,_semPreco=0;
 if(m.preco_fixado_em){
   _valMob=0;
   itensAgrupados.forEach(it=>{let p=Number(it.preco_fixo)||0;if(p>0)_valMob+=p*(Number(it.total_mob)||0);else _semPreco++});
-}else if(_mobComPreco(m))try{
-  _valMob=0;
-  let _codsM=itensAgrupados.map(it=>String(it.codigo||'').trim()).filter(c=>c&&c!=='MANUAL');
-  await _precosMob(_codsM);
-  itensAgrupados.forEach(it=>{let c=String(it.codigo||'').trim(),p=_precoMobCache[c]||0;if(p>0)_valMob+=p*(Number(it.total_mob)||0);else _semPreco++});
-}catch(e){console.warn('[preço mobilização]',e)}
+}
 let recebidos=0,estoque=0,eliminados=0;
 itensAgrupados.forEach(it=>{
   let cod=String(it.codigo||'').trim();
@@ -2506,7 +2489,7 @@ itensAgrupados.forEach(it=>{
   }
 });
 let total=(itensAgrupados.length-eliminados)||1;
-let totalAtend=recebidos+estoque;let pct=Math.round(totalAtend/total*100);_resumoMob[m.id]={total,atend:totalAtend,recebidos,estoque,valor:_valMob,semPreco:_semPreco};_atualizarCardTotalMob();_atualizarGruposMob();let cor=pct===100?'#16a34a':pct>0?'#1e40af':'#94a3b8';el.innerHTML=`<span style="font-weight:800;font-size:15px;color:${cor}">${pct}%</span><span style="color:#94a3b8;font-size:11px">atendimento</span>`+(_valMob==null?'':`<span class="mob-valor" title="${m.preco_fixado_em?'Valor estimado com preço FIXADO em '+fmtData(m.preco_fixado_em)+' (último preço de compra daquele dia; não muda com compras novas)':'Valor estimado: quantidade da mobilização × último preço de compra (sem compra: preço do cadastro)'}${_semPreco?' · '+_semPreco+' item(ns) sem preço':''}">${m.preco_fixado_em?'📌 ':''}${_fmtRMob(_valMob)}${_semPreco?' <i>+'+_semPreco+' s/ preço</i>':''}</span>`);} catch(e){console.error('resumo mob',e);}}}
+let totalAtend=recebidos+estoque;let pct=Math.round(totalAtend/total*100);_resumoMob[m.id]={total,atend:totalAtend,recebidos,estoque,valor:_valMob,semPreco:_semPreco};_atualizarCardTotalMob();_atualizarGruposMob();let cor=pct===100?'#16a34a':pct>0?'#1e40af':'#94a3b8';el.innerHTML=`<span style="font-weight:800;font-size:15px;color:${cor}">${pct}%</span><span style="color:#94a3b8;font-size:11px">atendimento</span>`+(_valMob==null?'':`<span class="mob-valor" title="Valor estimado com preço FIXADO em ${fmtData(m.preco_fixado_em)} (último preço de compra daquele dia; sem compra, preço do cadastro). Não muda com compras novas.${_semPreco?' · '+_semPreco+' item(ns) sem preço':''}">${m.preco_fixado_em?'📌 ':''}${_fmtRMob(_valMob)}${_semPreco?' <i>+'+_semPreco+' s/ preço</i>':''}</span>`);} catch(e){console.error('resumo mob',e);}}}
 
 let _catsGlobal=null,_mobIdExcel=null;
 async function renderDetalheMob(mobId,container){container.innerHTML=`<div style="padding:6px;color:#64748b;font-size:13px">Carregando itens...</div>`;let[{data:mob},{data:itens},{data:scsLista},{data:estoqueData}]=await Promise.all([db.from(`mobilizacoes`).select(`*`).eq(`id`,mobId).maybeSingle(),db.from(`mobilizacao_itens`).select(`*`).eq(`mobilizacao_id`,mobId).order(`descricao`),db.from(`mobilizacao_scs`).select(`*`).eq(`mobilizacao_id`,mobId).order(`criado_em`),db.from(`mobilizacao_estoque`).select(`*`).eq(`mobilizacao_id`,mobId)]);if(!mob){container.innerHTML=`<div style="padding:12px;color:#ef4444">Mobilização não encontrada.</div>`;return;}mapaEstoque={};(estoqueData||[]).forEach(e=>{e.codigo&&(mapaEstoque[String(e.codigo||'').trim()]=Number(e.qtd_estoque)||0)});let numEquipes=mob.num_equipes,grupos={},_gExcl={};(itens||[]).filter(it=>{if(!it.excluido)return true;let k=String(it.codigo||'').trim()||('desc:'+String(it.descricao||'').trim());let g=_gExcl[k]=_gExcl[k]||{descricao:it.descricao,codigo:it.codigo,total_mob:0,ids:[],por:it.excluido_por,em:it.excluido_em,motivo:it.motivo_exclusao};g.total_mob+=Number(it.total_mob)||0;g.ids.push(it.id);return false}).forEach(it=>{let chave=it.codigo&&String(it.codigo||'').trim()?`cod:`+String(it.codigo||'').trim():`desc:`+String(it.descricao||'').trim();grupos[chave]||(grupos[chave]={descricao:it.descricao,codigo:it.codigo,total_mob:0,ids:[],observacao:it.observacao||null,dt_entrega_manual:it.dt_entrega_manual||null}),grupos[chave].total_mob+=Number(it.total_mob)||0,grupos[chave].ids.push(it.id),it.observacao&&(grupos[chave].observacao=it.observacao),it.dt_entrega_manual&&(grupos[chave].dt_entrega_manual=it.dt_entrega_manual)});let itensExcluidosMob=Object.values(_gExcl),itensConsolidados=Object.values(grupos),numerosSc=(scsLista||[]).map(s=>s.sc_numero.trim()).filter(Boolean);function normalizarSc(sc){let s=String(sc||``).trim();return/^\d+$/.test(s)?s.replace(/^0+/,``)||`0`:s}function normalizarCodigo(cod){let s=String(cod||``).trim();return/^\d+$/.test(s)?s.replace(/^0+/,``)||`0`:s}function variantesSc(sc){let v=new Set([sc]);return/^\d+$/.test(sc)&&v.add(normalizarSc(sc)),[...v]}let numerosScNormalizados=new Set(numerosSc.map(normalizarSc)),pcsEncontrados=[],scSemPedido=[],avisoProtheus=``;if(numerosSc.length>0){let _scFilialMob={};(scsLista||[]).forEach(s=>{if(s.sc_numero&&s.filial)_scFilialMob[s.sc_numero.trim()]=s.filial;});let _scsPorFilial={};numerosSc.forEach(sc=>{let f=_scFilialMob[sc]||'';if(!_scsPorFilial[f])_scsPorFilial[f]=[];_scsPorFilial[f].push(sc);});let ePcs=null;// Buscar via sc_pedidos_v2 usando sc_numero + filial de cada SC da mobilização
@@ -2929,6 +2912,8 @@ async function adicionarItemNaMob(mobId){
   if(msgEl)msgEl.innerHTML='<span style="color:#64748b">Salvando...</span>';
   let{error}=await db.from('mobilizacao_itens').upsert({mobilizacao_id:mobId,codigo:item.codigo,descricao:item.descricao,total_mob:qtd},{onConflict:'mobilizacao_id,codigo'});
   if(error){if(msgEl)msgEl.innerHTML='<span style="color:#ef4444">Erro: '+error.message+'</span>';return}
+  let _mobAtual=(typeof _mobsTodas!=='undefined'&&_mobsTodas||[]).find(x=>Number(x.id)===Number(mobId));
+  if(_mobAtual&&_mobAtual.preco_fixado_em)await _fixarPrecoMob(mobId);
   if(msgEl)msgEl.innerHTML='<span style="color:#16a34a">✓ Item adicionado!</span>';
   delete _mobAddItem[mobId];
   let inp=document.getElementById('mob-add-busca-'+mobId);if(inp)inp.value='';
