@@ -155,8 +155,10 @@ select -n.id                                           as id,
        n.flagemtratativa                               as em_tratativa,
        n.motivoemtratativa                             as motivo_tratativa,
        n.dataemtratativa                               as data_tratativa,
-       n.ultimoeventomanifestacao::text                as manifestacao,
-       n.dataultimoeventomanifestacao                  as data_manifestacao,
+       -- recusa feita direto no NFe Master (dtrecusa/statusnfse 3, ex. "NOTA CANCELADA PELO EMITENTE") sem o evento
+       -- de manifestação: conta como recusa (203206) para o painel não deixar a nota como pendente
+       coalesce(n.ultimoeventomanifestacao::text, case when n.dtrecusa is not null then '203206' end) as manifestacao,
+       coalesce(n.dataultimoeventomanifestacao, n.dtrecusa) as data_manifestacao,
        n.dsoutrasinfo                                  as rodape,
        n.numeropedido::text                            as xped
 from nfse.tb_nfse n
@@ -313,7 +315,9 @@ def rodar(desde=None):
     itens = _enviar(sb, con, "nfe_master_itens", SQL_ITENS.format(filtro=filtro), "itens")
     # notas de serviço (NFS-e): mesmo período, pelas datas da própria NFS-e
     print("Agora as notas de serviço (NFS-e)...", flush=True)
-    filtro_nfse = (f"greatest(n.dataalteracao, n.datainclusao) >= now() - interval '{dias} days'" if ultimo
+    # + as recusadas sem evento de manifestação, sempre (são poucas): corrige as que já estavam no painel como pendentes
+    filtro_nfse = (f"greatest(n.dataalteracao, n.datainclusao) >= now() - interval '{dias} days'"
+                   " or (n.dtrecusa is not null and n.ultimoeventomanifestacao is null)" if ultimo
                    else f"n.dtemissaonfse >= '{(desde or DESDE)[:4]}-{(desde or DESDE)[4:6]}-{(desde or DESDE)[6:8]}'")
     try:
         nfse = _enviar(sb, con, "nfe_master", SQL_NFSE.format(filtro=filtro_nfse), "notas de serviço")
