@@ -133,8 +133,9 @@ function desenharLista(){
   let q=($('busca')?.value||'').toLowerCase().trim();
   let lista=MOBS.filter(m=>FILTRO==='todas'||(FILTRO==='concluidas'?m._st==='concluida':m._st!=='concluida'))
     .filter(m=>!q||(m.nome||'').toLowerCase().includes(q)||(m.grupo||'').toLowerCase().includes(q));
-  let chips=[['abertas','Para separar'],['concluidas','Concluídas'],['todas','Todas']].map(([k,t])=>
-    `<button class="chip${FILTRO===k?' ativo':''}" onclick="FILTRO='${k}';desenharLista()">${t} (${MOBS.filter(m=>k==='todas'||(k==='concluidas'?m._st==='concluida':m._st!=='concluida')).length})</button>`).join('');
+  // A tela mostra só o que ainda não foi separado; as concluídas ficam num link discreto no fim
+  let nAbertas=MOBS.filter(m=>m._st!=='concluida').length,nConc=MOBS.length-nAbertas;
+  let chips=FILTRO==='concluidas'?`<button class="chip" onclick="FILTRO='abertas';desenharLista()">← Voltar para as que faltam separar</button>`:`<span style="font-size:13px;font-weight:700;color:#0f172a">Para separar (${nAbertas})</span>`;
   let grupos={};lista.forEach(m=>{(grupos[m.grupo||'Sem grupo']=grupos[m.grupo||'Sem grupo']||[]).push(m)});
   let html=Object.keys(grupos).sort((a,b)=>a==='Sem grupo'?1:b==='Sem grupo'?-1:a.localeCompare(b)).map(g=>'<div class="grupo-tit">'+esc(g)+'</div>'+grupos[g].map(m=>{
     let pct=m._tot?Math.round(m._conf/m._tot*100):0;
@@ -144,7 +145,8 @@ function desenharLista(){
       <div style="text-align:right"><div style="font-size:12px;color:#64748b">${m._conf}/${m._tot} conferidos</div><div class="barra"><i style="width:${pct}%"></i></div></div>
       <span style="color:#1e40af;font-weight:700">→</span></div>`}).join('')).join('');
   $('corpo').innerHTML=abasHtml()+`<div class="filtros">${chips}<input class="busca" id="busca" placeholder="Buscar mobilização ou grupo..." value="${esc(q)}" oninput="desenharLista();this.focus();this.setSelectionRange(this.value.length,this.value.length)"></div>`+
-    (html||'<div class="vazio">Nenhuma mobilização '+(FILTRO==='concluidas'?'concluída':'para separar')+'.</div>');
+    (html||'<div class="vazio">Nenhuma mobilização '+(FILTRO==='concluidas'?'concluída':'para separar')+'.</div>')+
+    (FILTRO!=='concluidas'&&nConc?`<div style="margin-top:18px;text-align:center"><a href="#" onclick="FILTRO='concluidas';desenharLista();return false" style="font-size:12px;color:#94a3b8">ver as ${nConc} já separadas</a></div>`:'');
 }
 
 // ── Separação de uma mobilização ───────────────────────────────────────────
