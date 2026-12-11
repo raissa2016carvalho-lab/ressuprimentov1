@@ -704,7 +704,7 @@ let TIT=null,TIT_CARREG=false,TIT_ERRO='',TIT_PAG=0,TIT_F={q:'',fil:'',sit:'',ca
 const TIT_POR_PAG=100;
 async function carregarTitulos(){
   if(TIT_CARREG)return;TIT_CARREG=true;TIT_ERRO='';let out=[];
-  try{for(let de=0;;de+=1000){let{data,error}=await db.from('medicoes_titulos').select('*').order('chave').range(de,de+999);
+  try{for(let de=0;;de+=1000){let{data,error}=await db.from('medicoes_titulos_v').select('*').order('chave').range(de,de+999);
       if(error)throw error;out=out.concat(data||[]);if(!data||data.length<1000)break}
     TIT=out}catch(e){TIT_ERRO=e.message||String(e);TIT=[]}
   TIT_CARREG=false;if(aba==='titulos')render()}

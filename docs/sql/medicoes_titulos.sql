@@ -20,3 +20,34 @@ alter table public.medicoes_titulos enable row level security;
 grant select on public.medicoes_titulos to authenticated;
 drop policy if exists medicoes_titulos_ler on public.medicoes_titulos;
 create policy medicoes_titulos_ler on public.medicoes_titulos for select to authenticated using (true);
+
+-- tipo da nota pelo NFe Master (a cópia da LWHSF1010 no BEQ_LWH parou em 15/02/2025):
+-- filial + CNPJ + 6 últimos dígitos do nº da nota, emissão até 45 dias de diferença. A tela lê esta view.
+create or replace view public.medicoes_titulos_v with (security_invoker = true) as
+with t as (
+  select *, ltrim(right(regexp_replace(coalesce(nota,''),'\D','','g'),6),'0') as n6 from public.medicoes_titulos
+),
+m as (
+  select filial, regexp_replace(coalesce(fornecedor_cnpj,''),'\D','','g') as cnpj,
+         ltrim(right(regexp_replace(numero::text,'\D','','g'),6),'0') as n6, modelo, emissao::date as em
+  from public.nfe_master where emissao >= '2025-06-01'
+),
+x as (
+  select distinct on (t.chave) t.chave, m.modelo
+  from t join m on m.filial = t.filial and m.cnpj = t.cnpj and m.n6 = t.n6 and abs(m.em - t.dt_emissao_nf) <= 45
+  where t.nota is not null
+  order by t.chave, abs(m.em - t.dt_emissao_nf)
+)
+select t.chave, t.filial, t.contrato, t.medicao, t.pedido, t.produtos, t.qtd_produtos,
+       t.dt_criacao, t.dt_encerramento, t.dt_pedido, t.origem,
+       t.fornecedor, t.loja, t.nome_fornecedor, t.nome_fantasia, t.cnpj, t.valor_pedido,
+       t.nota, t.serie, t.especie,
+       coalesce(t.tipo_nota,
+                case x.modelo when '55' then 'NF-e' when 'NFSE' then 'NFS-e' end,
+                case when t.nota is not null then 'não está no NFe Master' end) as tipo_nota,
+       t.dt_emissao_nf, t.dt_lancamento, t.valor_nf,
+       t.titulo_prefixo, t.titulo_numero, t.titulo_parcela, t.titulo_tipo,
+       t.dt_emissao_titulo, t.dt_vencimento, t.dt_vencimento_real, t.dt_baixa,
+       t.valor_titulo, t.saldo_titulo, t.atualizado_em
+from t left join x on x.chave = t.chave;
+grant select on public.medicoes_titulos_v to authenticated;
