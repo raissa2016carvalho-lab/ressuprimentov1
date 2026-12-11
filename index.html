@@ -2671,7 +2671,46 @@ async function baixarExcelMobCompleto(nomeArq){
   XLSX.utils.book_append_sheet(wb,ws,'Mobilização');
   XLSX.writeFile(wb,(nomeArq||'mobilizacao')+'.xlsx');
 }
-window.baixarExcelMobCompleto=baixarExcelMobCompleto;function toggleCatMob(mobId,catKey){let uid=`cat-`+mobId+`-`+catKey,el=document.getElementById(uid);if(!el)return;let aberto=el.style.display!==`none`;[`recebido`,`estoque`,`aprovacao`,`pendente`,`semPedido`,`eliminado`].forEach(k=>{let outro=document.getElementById(`cat-`+mobId+`-`+k);outro&&(outro.style.display=`none`)}),aberto||(el.style.display=`block`)}window.toggleCatMob=toggleCatMob;function renderCardCat(catKey,label,cor,icone,itens){let uid=`cat-`+mobId+`-`+catKey,pct=Math.round(itens.length/total*100);return`
+window.baixarExcelMobCompleto=baixarExcelMobCompleto;
+// Excel no layout de importação de SC do Protheus (mesmo das solicitações: C1_XTIPOSC 004 ... C1_ESTOQUE S).
+// Quantidade = o que falta comprar: total da mobilização − estoque digitado − quantidade já em SC/PC válidos.
+async function baixarExcelMobProtheus(mobId,btn){
+  if(!_catsGlobal||String(_mobIdExcel)!==String(mobId)){
+    let container=document.getElementById('corpo-mob-'+mobId);
+    if(!container){alert('Abra a mobilização antes de exportar.');return;}
+    if(btn){btn.disabled=true;btn.textContent='Carregando...';}
+    container.dataset.carregado='0';
+    await renderDetalheMob(mobId,container);
+    btn=document.getElementById('bt-protheus-'+mobId);
+    if(!_catsGlobal){alert('Não foi possível carregar os dados da mobilização.');return;}
+  }
+  const {data:estData}=await db.from('mobilizacao_estoque').select('codigo,qtd_estoque').eq('mobilizacao_id',Number(mobId));
+  const est={};(estData||[]).forEach(e=>{if(e.codigo)est[String(e.codigo).trim()]=Number(e.qtd_estoque)||0;});
+  const vistos=new Set();
+  const itens=[..._catsGlobal.recebido,..._catsGlobal.estoque,..._catsGlobal.aprovacao,..._catsGlobal.pendente,..._catsGlobal.semPedido].filter(it=>{
+    const k=String(it.codigo||it.descricao||'').trim();if(vistos.has(k))return false;vistos.add(k);return true;});
+  const faltas=itens.map(it=>{
+    const cod=String(it.codigo||'').trim();
+    const qEst=cod in est?est[cod]:(it.qtdEst||0);
+    const qPed=(it.linhas||[]).filter(l=>!isResiduoMob(l)).reduce((a,l)=>a+(Number(l.c7_quant)||0),0);
+    return {it,cod,falta:Math.max(0,(Number(it.total_mob)||0)-qEst-qPed)};
+  }).filter(x=>x.falta>0);
+  if(!faltas.length){alert('Nada a comprar: estoque e pedidos já cobrem toda a mobilização.');return;}
+  const chave='mob_sc_'+mobId,ult=JSON.parse(localStorage.getItem(chave)||'{}');
+  let cc=prompt('Centro de custo (C1_CC) para a SC desta mobilização:',ult.cc||'');if(cc===null)return;cc=cc.trim();
+  if(!cc){alert('Informe o centro de custo.');return;}
+  const {data:mobRow}=await db.from('mobilizacoes').select('nome').eq('id',Number(mobId)).maybeSingle();const nomeMob=(mobRow?.nome||'').trim();
+  let obs=prompt('Observação (C1_OBS):',ult.obs||('MOBILIZACAO '+(nomeMob||mobId)));if(obs===null)return;obs=obs.trim();
+  localStorage.setItem(chave,JSON.stringify({cc,obs}));
+  const linhas=faltas.map((x,i)=>({C1_XTIPOSC:'004',C1_ITEM:String(i+1).padStart(2,'0'),C1_PRODUTO:x.cod&&x.cod!=='MANUAL'?x.cod:'',
+    C1_DESCRI:x.it.descricao||'',C1_QUANT:x.falta,C1_CC:cc,C1_OBS:obs,C1_ESTOQUE:'S'}));
+  const ws=XLSX.utils.json_to_sheet(linhas),wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'SC');XLSX.writeFile(wb,'SC_mobilizacao_'+mobId+'.xlsx');
+  const semCod=linhas.filter(l=>!l.C1_PRODUTO).length;
+  if(semCod)alert(semCod+' item(ns) sem código foram incluídos com C1_PRODUTO em branco — preencha antes de importar no Protheus.');
+}
+function isResiduoMob(p){let s=(p.status_desc||p.pc_status||'').toLowerCase();return s.includes('elimin')&&(s.includes('residu')||s.includes('resíduo'));}
+window.baixarExcelMobProtheus=baixarExcelMobProtheus;function toggleCatMob(mobId,catKey){let uid=`cat-`+mobId+`-`+catKey,el=document.getElementById(uid);if(!el)return;let aberto=el.style.display!==`none`;[`recebido`,`estoque`,`aprovacao`,`pendente`,`semPedido`,`eliminado`].forEach(k=>{let outro=document.getElementById(`cat-`+mobId+`-`+k);outro&&(outro.style.display=`none`)}),aberto||(el.style.display=`block`)}window.toggleCatMob=toggleCatMob;function renderCardCat(catKey,label,cor,icone,itens){let uid=`cat-`+mobId+`-`+catKey,pct=Math.round(itens.length/total*100);return`
         <div onclick="toggleCatMob('${mobId}','${catKey}')" style="border:2px solid ${cor}30;border-radius:12px;padding:18px 12px 14px;cursor:pointer;background:#fff;user-select:none;text-align:center;position:relative"
              onmouseover="this.style.boxShadow='0 4px 18px ${cor}28';this.style.borderColor='${cor}80'"
              onmouseout="this.style.boxShadow='none';this.style.borderColor='${cor}30'">
@@ -2743,6 +2782,7 @@ window.baixarExcelMobCompleto=baixarExcelMobCompleto;function toggleCatMob(mobId
         `).join(``);container.innerHTML=avisoProtheus+`
       <div style="display:flex;justify-content:flex-end;margin-bottom:12px">
         <button onclick="baixarExcelMobCompleto('mobilizacao_'+${mobId})" style="background:#16a34a;color:#fff;border:none;border-radius:6px;padding:7px 16px;font-size:12.5px;font-weight:700;cursor:pointer">⬇ Excel completo</button>
+        <button id="bt-protheus-${mobId}" onclick="baixarExcelMobProtheus(${mobId},this)" title="Planilha no layout de importação de SC do Protheus, só com o que falta comprar (total − estoque − SC/PC)" style="background:#1e40af;color:#fff;border:none;border-radius:6px;padding:7px 16px;font-size:12.5px;font-weight:700;cursor:pointer;margin-left:8px">⬇ SC p/ Protheus</button>
       </div>
       <div style="margin-bottom:16px">
         <label style="font-size:11.5px;font-weight:600;color:#64748b;display:block;margin-bottom:8px">SCs desta mobilização</label>
