@@ -26,6 +26,17 @@ DESDE = "20260101"            # medições criadas a partir desta data (AAAAMMDD
 FOLGA_DIAS = 31               # notas, pedidos e títulos lidos desde (DESDE - FOLGA_DIAS)
 LOTE = 1000
 
+# ── ACESSO (preencha aqui) ──────────────────────────────────────────────────────────────────────────
+# Troque cada "XXXX" pelo valor que você usa nos outros syncs. Se deixar "XXXX", o script pega o valor
+# do sync.py que está na mesma pasta.
+SERVIDOR   = "XXXX"        # servidor do SQL Server do Protheus
+PORTA      = "XXXX"        # porta do SQL Server (ex.: 1433)
+USUARIO    = "XXXX"        # usuário do banco do Protheus
+SENHA      = "XXXX"        # senha do banco do Protheus
+BANCO      = "XXXX"        # nome do banco (ex.: BEQ_LWH)
+RESSUP_URL = "XXXX"        # endereço do Supabase (https://....supabase.co)
+RESSUP_KEY = "XXXX"        # chave do Supabase (a mesma dos outros syncs)
+
 
 def _config_do_sync_py():
     arq = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sync.py")
@@ -44,7 +55,19 @@ def _config_do_sync_py():
     return cfg
 
 
-CFG = _config_do_sync_py()
+def _config():
+    aqui = dict(SERVIDOR=SERVIDOR, PORTA=PORTA, USUARIO=USUARIO, SENHA=SENHA, BANCO=BANCO,
+                RESSUP_URL=RESSUP_URL, RESSUP_KEY=RESSUP_KEY)
+    if all(str(v).strip() and v != "XXXX" for v in aqui.values()):
+        return {k: str(v) for k, v in aqui.items()}
+    cfg = _config_do_sync_py()
+    for k, v in aqui.items():
+        if str(v).strip() and v != "XXXX":
+            cfg[k] = str(v)
+    return cfg
+
+
+CFG = _config()
 
 
 def conectar():
