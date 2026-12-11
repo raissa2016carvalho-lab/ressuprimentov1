@@ -14,7 +14,10 @@ Uma linha por medição × pedido × nota × parcela do título:
   título   = LWHSE2010: com nota, pelo nº da nota + fornecedor; sem nota, pelo título da própria medição
              (E2_MDCONTR + E2_MEDNUME); emissão, vencimento, vencimento real, baixa, valor e saldo;
   produtos = códigos dos itens da medição/pedido, separados por vírgula.
-Entram as medições criadas desde DESDE (ou, se só vieram pelo pedido, com pedido emitido desde DESDE).
+  SEM MEDIÇÃO = pedidos de serviço (algum produto começando com 7) feitos sem medição: nenhum item com
+             C7_MEDICAO e o pedido não aparece em item de medição (LWHCNE010). Ex.: pedido avulso para lançar a nota.
+Entram as medições criadas desde DESDE (ou, se só vieram pelo pedido, com pedido emitido desde DESDE)
+e os pedidos sem medição emitidos desde DESDE.
 O que não veio nesta rodada sai da tabela.
 Precisa: pip install pyodbc pandas supabase
 """
@@ -24,6 +27,7 @@ warnings.filterwarnings("ignore", message=".*SQLAlchemy.*")
 
 DESDE = "20260101"            # medições criadas a partir desta data (AAAAMMDD)
 FOLGA_DIAS = 31               # notas, pedidos e títulos lidos desde (DESDE - FOLGA_DIAS)
+PREFIXO_SERVICO = "7"         # pedido sem medição entra se tiver algum produto com este começo (serviço)
 LOTE = 1000
 
 # ── ACESSO (preencha aqui) ──────────────────────────────────────────────────────────────────────────
@@ -124,6 +128,28 @@ def T(c):
     return f"LTRIM(RTRIM({c}))"
 
 
+# pedidos de serviço sem medição (CTEs CNEP + PSM), usados na consulta principal e na de produtos
+def ctes_sem_medicao(desde):
+    return f"""
+CNEP AS (
+    SELECT DISTINCT {T('CNE_FILIAL')} AS FIL, {T('CNE_PEDIDO')} AS PED
+    FROM BEQ_LWH.dbo.LWHCNE010
+    WHERE CNE_PEDIDO <> ''
+),
+PSM AS (
+    SELECT P.FIL, P.PED, P.DTPED
+    FROM (
+        SELECT {T('C7_FILIAL')} AS FIL, {T('C7_NUM')} AS PED, MIN({D('C7_EMISSAO')}) AS DTPED
+        FROM BEQ_LWH.dbo.LWHSC7010
+        WHERE C7_EMISSAO >= '{desde}'
+        GROUP BY {T('C7_FILIAL')}, {T('C7_NUM')}
+        HAVING MAX({T("ISNULL(C7_MEDICAO,'')")}) = ''
+           AND MAX(CASE WHEN {T('C7_PRODUTO')} LIKE '{PREFIXO_SERVICO}%' THEN 1 ELSE 0 END) = 1
+    ) P
+    WHERE NOT EXISTS (SELECT 1 FROM CNEP WHERE CNEP.FIL = P.FIL AND CNEP.PED = P.PED)
+)"""
+
+
 def montar_sql(conn, desde, pre):
     sf1, se2, sa2 = colunas(conn, "LWHSF1010"), colunas(conn, "LWHSE2010"), tabela_fornecedores(conn)
     tem_sf1 = bool(sf1)
@@ -151,6 +177,7 @@ WITH CND AS (
     WHERE CND_DTINIC >= '{desde}' OR CND_DTFIM >= '{desde}'
     GROUP BY {T('CND_FILIAL')}, {T('CND_CONTRA')}, {T('CND_NUMMED')}
 ),
+{ctes_sem_medicao(desde).strip()},
 U AS (
     SELECT FIL, CONTRA, MED, CAST('' AS VARCHAR(20)) AS PED, CAST(NULL AS VARCHAR(8)) AS DTPED, 0 AS SRC FROM CND
     UNION ALL
@@ -161,11 +188,14 @@ U AS (
     SELECT {T('C7_FILIAL')}, {T('C7_CONTRA')}, {T('C7_MEDICAO')}, {T('C7_NUM')}, {D('C7_EMISSAO')}, 2
     FROM BEQ_LWH.dbo.LWHSC7010
     WHERE C7_MEDICAO <> '' AND C7_EMISSAO >= '{pre}'
+    UNION ALL
+    SELECT FIL, '', '', PED, DTPED, 3 FROM PSM
 ),
 G AS (
     SELECT FIL, CONTRA, MED, PED, MIN(DTPED) AS DTPED,
            MAX(CASE WHEN SRC IN (0,1) THEN 1 ELSE 0 END) AS TEM_CN,
-           MAX(CASE WHEN SRC = 2 THEN 1 ELSE 0 END) AS TEM_PC
+           MAX(CASE WHEN SRC = 2 THEN 1 ELSE 0 END) AS TEM_PC,
+           MAX(CASE WHEN SRC = 3 THEN 1 ELSE 0 END) AS TEM_SM
     FROM U GROUP BY FIL, CONTRA, MED, PED
 ),
 MM AS (
@@ -204,7 +234,8 @@ A2 AS (
 )
 SELECT M.FIL AS filial, M.CONTRA AS contrato, M.MED AS medicao, M.PED AS pedido,
        C.DTINIC AS dt_criacao, C.DTFIM AS dt_encerramento, M.DTPED AS dt_pedido,
-       CASE WHEN M.TEM_CN = 1 AND M.TEM_PC = 1 THEN 'CONTRATO + PEDIDO'
+       CASE WHEN M.TEM_SM = 1 THEN 'SEM MEDICAO'
+            WHEN M.TEM_CN = 1 AND M.TEM_PC = 1 THEN 'CONTRATO + PEDIDO'
             WHEN M.TEM_CN = 1 THEN 'SO CONTRATO' ELSE 'SO PEDIDO' END AS origem,
        COALESCE(N.FORNECE, P.FORNECE, T1.FORNECE, T2.FORNECE) AS fornecedor,
        COALESCE(N.LOJA, P.LOJA, T1.LOJA, T2.LOJA) AS loja,
@@ -238,7 +269,7 @@ WITH CND AS (
     SELECT DISTINCT {T('CND_FILIAL')} AS FIL, {T('CND_CONTRA')} AS CONTRA, {T('CND_NUMMED')} AS MED
     FROM BEQ_LWH.dbo.LWHCND010
     WHERE CND_DTINIC >= '{desde}' OR CND_DTFIM >= '{desde}'
-)
+),{ctes_sem_medicao(desde)}
 SELECT C.FIL AS filial, C.CONTRA AS contrato, C.MED AS medicao, {T("ISNULL(E.CNE_PEDIDO,'')")} AS pedido,
        {T('E.CNE_PRODUT')} AS produto
 FROM BEQ_LWH.dbo.LWHCNE010 E
@@ -247,6 +278,11 @@ UNION
 SELECT {T('C7_FILIAL')}, {T('C7_CONTRA')}, {T('C7_MEDICAO')}, {T('C7_NUM')}, {T('C7_PRODUTO')}
 FROM BEQ_LWH.dbo.LWHSC7010
 WHERE C7_MEDICAO <> '' AND C7_EMISSAO >= '{pre}'
+UNION
+SELECT P.FIL, '', '', P.PED, {T('S.C7_PRODUTO')}
+FROM BEQ_LWH.dbo.LWHSC7010 S
+JOIN PSM P ON P.FIL = {T('S.C7_FILIAL')} AND P.PED = {T('S.C7_NUM')}
+WHERE S.C7_EMISSAO >= '{desde}'
 """
 
 
@@ -296,10 +332,10 @@ def main():
         chave = "|".join([fil, contra, med, ped, nota, s(r.serie), s(r.fornecedor),
                           s(r.titulo_prefixo), s(r.titulo_numero), s(r.titulo_parcela), s(r.titulo_tipo)])
         regs[chave] = dict(
-            chave=chave, filial=fil, contrato=contra or None, medicao=med, pedido=ped or None,
+            chave=chave, filial=fil, contrato=contra or None, medicao=med or None, pedido=ped or None,
             produtos=", ".join(ps) or None, qtd_produtos=len(ps) or None,
             dt_criacao=data(r.dt_criacao), dt_encerramento=data(r.dt_encerramento), dt_pedido=data(r.dt_pedido),
-            origem=s(r.origem) or None, fornecedor=s(r.fornecedor) or None, loja=s(r.loja) or None,
+            origem=("SEM MEDIÇÃO" if s(r.origem) == "SEM MEDICAO" else s(r.origem)) or None, fornecedor=s(r.fornecedor) or None, loja=s(r.loja) or None,
             nome_fornecedor=s(r.nome_fornecedor) or None, nome_fantasia=s(r.nome_fantasia) or None, cnpj=cnpj or None,
             valor_pedido=num(r.valor_pedido), nota=nota or None, serie=s(r.serie) or None,
             especie=s(r.especie) or None, tipo_nota=tipo_nota(s(r.especie), nota),
@@ -310,7 +346,8 @@ def main():
             dt_vencimento_real=data(r.dt_vencimento_real), dt_baixa=data(r.dt_baixa),
             valor_titulo=num(r.valor_titulo), saldo_titulo=num(r.saldo_titulo), atualizado_em=inicio)
     regs = list(regs.values())
-    print(f"   {len(regs)} linhas para gravar ({sum(1 for x in regs if x['dt_baixa'])} com título baixado)", flush=True)
+    print(f"   {len(regs)} linhas para gravar ({sum(1 for x in regs if x['dt_baixa'])} com título baixado, "
+          f"{sum(1 for x in regs if x['origem'] == 'SEM MEDIÇÃO')} de pedidos sem medição)", flush=True)
 
     from supabase import create_client
     sb = create_client(CFG["RESSUP_URL"], CFG["RESSUP_KEY"])

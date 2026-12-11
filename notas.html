@@ -740,6 +740,7 @@ function titFiltrados(){
     if(TIT_F.fil&&r.filial!==TIT_F.fil)return false;
     if(TIT_F.sit&&titSituacao(r)!==TIT_F.sit)return false;
     if(TIT_F.st&&titStatus(r)!==TIT_F.st)return false;
+    if(TIT_F.org==='com'&&!r.medicao||TIT_F.org==='sem'&&r.medicao)return false;
     let d=String(r[c]||(c==='dt_criacao'?r.dt_pedido:'')||'').slice(0,10);
     if((de||ate)&&!d)return false;if(de&&d<de)return false;if(ate&&d>ate)return false;
     if(q){let t=[r.filial,r.contrato,r.medicao,r.pedido,r.produtos,r.fornecedor,r.nome_fornecedor,r.nome_fantasia,r.cnpj,r.nota,r.titulo_numero].join(' ').toLowerCase();
@@ -748,7 +749,7 @@ function titFiltrados(){
 // colunas da tabela e do Excel: [título, valor, tipo]
 const TIT_COLS=[
   ['Status',r=>titStatus(r)],['Filial',r=>r.filial],['Contrato',r=>r.contrato],['Medição',r=>r.medicao],['Pedido',r=>r.pedido],['Produtos',r=>r.produtos],['Qtd produtos',r=>r.qtd_produtos,'n'],
-  ['Criação medição',r=>r.dt_criacao,'d'],['Encerramento medição',r=>r.dt_encerramento||r.dt_pedido,'d'],['Data pedido',r=>r.dt_pedido,'d'],['Origem',r=>r.origem],
+  ['Criação medição',r=>r.dt_criacao,'d'],['Encerramento medição',r=>r.dt_encerramento||(r.medicao?r.dt_pedido:null),'d'],['Data pedido',r=>r.dt_pedido,'d'],['Origem',r=>r.origem],
   ['Fornecedor',r=>r.fornecedor],['Loja',r=>r.loja],['Nome fornecedor',r=>r.nome_fornecedor],['Nome fantasia',r=>r.nome_fantasia],['CNPJ',r=>r.cnpj,'cnpj'],
   ['Valor pedido',r=>r.valor_pedido,'r'],['Nota',r=>r.nota],['Série',r=>r.serie],['Espécie',r=>r.especie],['Tipo nota',r=>r.tipo_nota],
   ['Emissão nota',r=>r.dt_emissao_nf,'d'],['Lançamento Protheus',r=>r.dt_lancamento,'d'],['Integração Protheus',r=>r.dt_integracao,'d'],['Valor nota',r=>r.valor_nf,'r'],
@@ -763,14 +764,15 @@ function renderTitulos(){
   if(TIT===null){$('paginador').innerHTML='';$('tabela').innerHTML='<div class="msg-vazio">Carregando os títulos…</div>';carregarTitulos();return}
   if(TIT_ERRO){$('tabela').innerHTML='<div class="msg-vazio">Não consegui carregar os títulos: '+esc(TIT_ERRO)+'</div>';return}
   if(!TIT.length){$('paginador').innerHTML='';$('tabela').innerHTML='<div class="msg-vazio">Ainda não há títulos carregados. Eles chegam quando o <b>sync_medicoes_titulos.py</b> rodar no computador do Protheus.</div>';return}
-  let l=titFiltrados(),sit=k=>l.filter(r=>titSituacao(r)===k),meds=new Set(l.map(r=>r.filial+'|'+r.contrato+'|'+r.medicao));
+  let l=titFiltrados(),sit=k=>l.filter(r=>titSituacao(r)===k),meds=new Set(l.filter(r=>r.medicao).map(r=>r.filial+'|'+r.contrato+'|'+r.medicao)),psm=new Set(l.filter(r=>!r.medicao).map(r=>r.filial+'|'+r.pedido));
   let ab=sit('em aberto'),ve=sit('vencido'),bx=sit('baixado'),soma=(a,c)=>a.reduce((t,r)=>t+(Number(r[c])||0),0);
   let atu=TIT.reduce((m,r)=>r.atualizado_em>m?r.atualizado_em:m,'');
   let fils=[...new Set(TIT.map(r=>r.filial).filter(Boolean))].sort();
   let opt=(v,t,cur)=>'<option value="'+esc(v)+'"'+(cur===v?' selected':'')+'>'+esc(t)+'</option>';
   let pags=Math.max(1,Math.ceil(l.length/TIT_POR_PAG));if(TIT_PAG>=pags)TIT_PAG=pags-1;
   let parte=TIT_VIS=l.slice(TIT_PAG*TIT_POR_PAG,(TIT_PAG+1)*TIT_POR_PAG),TCOLS=TIT_COLS.filter(c=>c[2]!=='s');
-  let cel=(c,r)=>{let v=c[1](r),t=c[2];if(v==null||v==='')return '<td><span style="color:#cbd5e1">—</span></td>';
+  let cel=(c,r)=>{let v=c[1](r),t=c[2];if(c[0]==='Medição'&&!v)return '<td><span style="color:#7c3aed;font-size:11px;font-weight:700" title="Pedido de serviço feito sem medição">sem medição</span></td>';if(v==null||v==='')return '<td><span style="color:#cbd5e1">—</span></td>';
+    if(c[0]==='Encerramento medição'&&!r.dt_encerramento&&!r.medicao)return '<td><span class="herdado">sem medição</span></td>';
     if(c[0]==='Encerramento medição'&&!r.dt_encerramento)return '<td style="white-space:nowrap" title="A medição não está na cópia da LWHCND010 (parou em 22/06/2026): vale a data do pedido, que o Protheus gera no encerramento da medição">'+tD(v)+'<div class="herdado">pelo pedido</div></td>';
     if(c[0]==='Status'){let k=TIT_ST_COR[v];let tt=r.dt_lancamento?'Lançada em '+tD(r.dt_lancamento)+' · vencimento '+tD(r.dt_vencimento_real||r.dt_vencimento):'Ainda não lançada no Protheus · vencimento '+(tD(r.dt_vencimento_real||r.dt_vencimento)||'sem título');
       return '<td style="white-space:nowrap" title="'+tt+'"><span style="background:'+k[1]+';color:'+k[0]+';font-weight:700;font-size:11.5px;padding:2px 8px;border-radius:99px">'+esc(v)+'</span>'+(!r.dt_lancamento&&v!=='Não lançada'?'<div class="herdado">não lançada</div>':'')+'</td>'}
@@ -787,12 +789,13 @@ function renderTitulos(){
   let lado='<aside class="tit-side">'+
     '<label>Buscar</label><input id="tit-q" placeholder="Medição, contrato, pedido, nota, fornecedor, CNPJ, produto…" value="'+esc(TIT_F.q)+'" oninput="TIT_F.q=this.value;TIT_PAG=0;clearTimeout(window._titT);window._titT=setTimeout(()=>{render();let e=$(\'tit-q\');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},300)">'+
     '<label>Filial</label><select onchange="TIT_F.fil=this.value;TIT_PAG=0;render()">'+opt('','Todas',TIT_F.fil)+fils.map(f=>opt(f,f,TIT_F.fil)).join('')+'</select>'+
+    '<label>Medição</label><select onchange="TIT_F.org=this.value;TIT_PAG=0;render()">'+[['','Com e sem medição'],['com','Só com medição'],['sem','Só pedidos sem medição']].map(([v,t])=>opt(v,t,TIT_F.org||'')).join('')+'</select>'+
     '<label>Status do lançamento</label><select onchange="TIT_F.st=this.value;TIT_PAG=0;render()">'+opt('','Todos',TIT_F.st||'')+['Em dia','Atrasada','Vencida','Não lançada'].map(v=>opt(v,v,TIT_F.st||'')).join('')+'</select>'+
     '<label>Situação do título</label><select onchange="TIT_F.sit=this.value;TIT_PAG=0;render()">'+[['','Todas'],['baixado','Baixado'],['em aberto','Em aberto (no prazo)'],['vencido','Vencido sem baixa'],['sem título','Com nota, sem título'],['sem nota','Sem nota']].map(([v,t])=>opt(v,t,TIT_F.sit)).join('')+'</select>'+
     '<label>Período pela</label><select onchange="TIT_F.campo=this.value;TIT_PAG=0;render()">'+TIT_CAMPOS.map(([v,t])=>opt(v,t,TIT_F.campo)).join('')+'</select>'+
     '<div><div><label>De</label><input type="date" value="'+esc($('f-de').value)+'" onchange="$(\'f-de\').value=this.value;TIT_PAG=0;render()"></div><div><label>Até</label><input type="date" value="'+esc($('f-ate').value)+'" onchange="$(\'f-ate\').value=this.value;TIT_PAG=0;render()"></div></div>'+
     '<div style="display:flex;gap:6px;margin-top:6px"><button class="tit-bt" onclick="titPeriodo(30)">30 dias</button><button class="tit-bt" onclick="titPeriodo(90)">90 dias</button><button class="tit-bt" onclick="titPeriodo(0)">Tudo</button></div>'+
-    '<div class="tit-kpis">'+kpi(meds.size.toLocaleString('pt-BR'),'Medições',l.length.toLocaleString('pt-BR')+' linhas')+kpi(bx.length.toLocaleString('pt-BR'),'Baixados',fmtR0(soma(bx,'valor_titulo')),'#16a34a')+
+    '<div class="tit-kpis">'+kpi(meds.size.toLocaleString('pt-BR'),'Medições',l.length.toLocaleString('pt-BR')+' linhas')+kpi(psm.size.toLocaleString('pt-BR'),'Pedidos sem medição','serviço feito fora da medição','#7c3aed')+kpi(bx.length.toLocaleString('pt-BR'),'Baixados',fmtR0(soma(bx,'valor_titulo')),'#16a34a')+
       kpi(ab.length.toLocaleString('pt-BR'),'Em aberto',fmtR0(soma(ab,'saldo_titulo')),'#b45309')+kpi(ve.length.toLocaleString('pt-BR'),'Vencidos sem baixa',fmtR0(soma(ve,'saldo_titulo')),'#dc2626')+
       kpi((sit('sem título').length+sit('sem nota').length).toLocaleString('pt-BR'),'Sem título',sit('sem nota').length+' sem nota','#64748b')+'</div>'+
     '<button class="tit-bt" onclick="titSlaGeral()" style="margin-bottom:6px">⏱ SLA geral (filtro atual)</button><button class="tit-bt az" onclick="excelTitulos()" title="Linhas do filtro atual, com status, situação e todas as etapas do SLA">⬇ Excel (filtro atual)</button><button class="tit-bt az" style="margin-top:6px" onclick="excelTitulos(true)" title="Todas as linhas, sem filtro, com status, situação e todas as etapas do SLA">⬇ Excel (tudo)</button><button class="tit-bt" onclick="TIT=null;render()">↻ Recarregar</button>'+
@@ -807,7 +810,7 @@ function renderTitulos(){
 }
 // SLA de data a data, num pop-up (fora da tabela). Sem a etapa final, conta até hoje ("em aberto").
 let TIT_VIS=[];
-function titEtapas(r){let ini=r.dt_criacao||r.dt_encerramento||r.dt_pedido,rot=r.dt_criacao?'Criação da medição':r.dt_encerramento?'Encerramento da medição':'Medição (pelo pedido)',hoje=_iso(new Date());
+function titEtapas(r){let ini=r.dt_criacao||r.dt_encerramento||r.dt_pedido,rot=!r.medicao?'Pedido (sem medição)':r.dt_criacao?'Criação da medição':r.dt_encerramento?'Encerramento da medição':'Medição (pelo pedido)',hoje=_iso(new Date());
   let e=(nome,a,b,aberto)=>({nome,a,b,d:a&&(b||aberto)?tDias(a,b||hoje):null,aberto:!b&&aberto&&!!a});
   return [
     e('Criação → encerramento da medição',r.dt_criacao,r.dt_encerramento,false),
@@ -820,15 +823,15 @@ function titEtapas(r){let ini=r.dt_criacao||r.dt_encerramento||r.dt_pedido,rot=r
     Object.assign(e('Vencimento → baixa (atraso)',r.dt_vencimento_real,r.dt_baixa,!!r.titulo_numero&&!r.dt_baixa&&r.dt_vencimento_real<hoje),{atraso:true})]}
 function titSla(i){let r=TIT_VIS[i];if(!r)return;
   let z=String(r.contrato||'').replace(/^0+/,'');
-  $('pop-cab').innerHTML='<div style="font-size:16px;font-weight:800">⏱ SLA · Medição '+esc(r.medicao||'—')+' · Filial '+esc(r.filial||'—')+'</div><div style="font-size:12.5px;color:#64748b;margin-top:3px">'+esc(r.nome_fornecedor||r.fornecedor||'')+' · contrato '+(z?esc(z):'sem contrato')+' · pedido '+esc(r.pedido||'—')+' · nota '+esc(r.nota||'—')+' · título '+esc(r.titulo_numero||'—')+'</div>';
-  let datas=[['Criação medição',r.dt_criacao],['Encerramento medição',r.dt_encerramento||r.dt_pedido,!r.dt_encerramento&&r.dt_pedido?'pelo pedido':''],['Data pedido',r.dt_pedido],['Emissão nota',r.dt_emissao_nf],['Lançamento Protheus',r.dt_lancamento],['Integração Protheus',r.dt_integracao,r.dt_integracao?'NFe Master':r.nota?'não achada no NFe Master':''],['Emissão título',r.dt_emissao_titulo],['Vencimento real',r.dt_vencimento_real],['Baixa',r.dt_baixa]];
+  $('pop-cab').innerHTML='<div style="font-size:16px;font-weight:800">⏱ SLA · '+(r.medicao?'Medição '+esc(r.medicao):'Pedido '+esc(r.pedido||'—')+' (sem medição)')+' · Filial '+esc(r.filial||'—')+'</div><div style="font-size:12.5px;color:#64748b;margin-top:3px">'+esc(r.nome_fornecedor||r.fornecedor||'')+' · contrato '+(z?esc(z):'sem contrato')+' · pedido '+esc(r.pedido||'—')+' · nota '+esc(r.nota||'—')+' · título '+esc(r.titulo_numero||'—')+'</div>';
+  let datas=[['Criação medição',r.dt_criacao],['Encerramento medição',r.dt_encerramento||(r.medicao?r.dt_pedido:null),!r.dt_encerramento&&r.dt_pedido?(r.medicao?'pelo pedido':'sem medição'):''],['Data pedido',r.dt_pedido],['Emissão nota',r.dt_emissao_nf],['Lançamento Protheus',r.dt_lancamento],['Integração Protheus',r.dt_integracao,r.dt_integracao?'NFe Master':r.nota?'não achada no NFe Master':''],['Emissão título',r.dt_emissao_titulo],['Vencimento real',r.dt_vencimento_real],['Baixa',r.dt_baixa]];
   let nd='<span style="color:#cbd5e1">—</span>';
   $('pop-corpo').innerHTML='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">'+datas.map(([t,v,o])=>'<div style="border:1px solid #e2e8f0;border-radius:9px;padding:8px 10px;min-width:118px"><div style="font-size:11px;color:#64748b;font-weight:600">'+t+'</div><div style="font-weight:700;margin-top:2px">'+(v?tD(v):nd)+'</div>'+(o?'<div class="herdado">'+o+'</div>':'')+'</div>').join('')+'</div>'+
     '<table class="pop-sla"><thead><tr><th>Etapa</th><th>De</th><th>Até</th><th class="num sla">Dias</th></tr></thead><tbody>'+
     titEtapas(r).map(x=>'<tr><td>'+esc(x.nome)+'</td><td>'+(x.a?tD(x.a):nd)+'</td><td>'+(x.b?tD(x.b):x.aberto?'<span class="herdado">hoje</span>':nd)+'</td><td class="num">'+(x.d==null?nd:'<b style="color:'+(x.atraso?(x.d>0?'#dc2626':'#16a34a'):x.folga?(x.d>=10?'#16a34a':x.d>=0?'#b45309':'#dc2626'):_corSla(Math.abs(x.d)))+'">'+x.d+(x.aberto?' <span style="font-weight:400;font-size:11px">em aberto</span>':'')+'</b>')+'</td></tr>').join('')+
-    '</tbody></table><div class="herdado" style="margin-top:8px">Dias corridos. Verde até '+SLA_META+' dias, laranja até '+(SLA_META*2)+', vermelho acima. "em aberto" = a etapa ainda não terminou, contada até hoje. No atraso: negativo = pago antes do vencimento. Na folga: 10 dias ou mais = em dia, de 0 a 9 = atrasada, negativo = lançada depois do vencimento.'+(r.dt_criacao?'':' Sem a data de criação (a cópia da LWHCND010 parou em 22/06/2026), o início da medição é o encerramento/pedido.')+'</div>';
+    '</tbody></table><div class="herdado" style="margin-top:8px">Dias corridos. Verde até '+SLA_META+' dias, laranja até '+(SLA_META*2)+', vermelho acima. "em aberto" = a etapa ainda não terminou, contada até hoje. No atraso: negativo = pago antes do vencimento. Na folga: 10 dias ou mais = em dia, de 0 a 9 = atrasada, negativo = lançada depois do vencimento.'+(!r.medicao?' Pedido feito sem medição: o início é a data do pedido.':r.dt_criacao?'':' Sem a data de criação (a cópia da LWHCND010 parou em 22/06/2026), o início da medição é o encerramento/pedido.')+'</div>';
   $('pop-itens').style.display='block'}
-function titSlaGeral(){let l=titFiltrados(),nomes=titEtapas({}).map(x=>x.nome.replace('Medição (pelo pedido)','Início da medição')),cols=nomes.map(()=>[]);
+function titSlaGeral(){let l=titFiltrados(),nomes=titEtapas({medicao:'x'}).map(x=>x.nome.replace('Medição (pelo pedido)','Início da medição')),cols=nomes.map(()=>[]);
   l.forEach(r=>titEtapas(r).forEach((x,k)=>{if(x.d!=null&&!x.aberto)cols[k].push(x.d)}));
   let mediana=a=>{if(!a.length)return null;let b=[...a].sort((x,y)=>x-y),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2};
   let f=v=>v==null?'<span style="color:#cbd5e1">—</span>':v.toLocaleString('pt-BR',{maximumFractionDigits:1});
@@ -850,11 +853,11 @@ function excelTitulos(tudo){
   let l=tudo?[...(TIT||[])].sort((a,b)=>String(b.dt_criacao||b.dt_pedido||'').localeCompare(String(a.dt_criacao||a.dt_pedido||''))):titFiltrados();
   if(!l.length)return alert('Nenhum título com esses filtros.');
   if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
-  let cols=TIT_COLS.filter(c=>c[2]!=='s'),nomes=titEtapas({}).map(x=>x.nome.replace('Medição (pelo pedido)','Início da medição'));
+  let cols=TIT_COLS.filter(c=>c[2]!=='s'),nomes=titEtapas({medicao:'x'}).map(x=>x.nome.replace('Medição (pelo pedido)','Início da medição'));
   let cab=cols.map(c=>c[0]).concat(nomes.map(n=>'SLA '+n+' (dias)'),['Etapas em aberto (contadas até hoje)']);
   let linhas=l.map(r=>{let o={};cols.forEach(c=>{let v=c[1](r),t=c[2];
       o[c[0]]=v==null||v===''?null:t==='d'?tDt(v):t==='r'||t==='n'?Number(v):t==='cnpj'?fmtCnpj(v):v});
-    if(!r.dt_encerramento&&r.dt_pedido)o['Encerramento medição']=tDt(r.dt_pedido);
+    
     let et=titEtapas(r);et.forEach((x,k)=>{o[cab[cols.length+k]]=x.d});
     o[cab[cab.length-1]]=et.filter(x=>x.aberto).map((x,k)=>nomes[et.indexOf(x)]).join('; ')||null;return o});
   let ws=XLSX.utils.json_to_sheet(linhas,{header:cab,cellDates:true,dateNF:'dd/mm/yyyy'});
@@ -870,7 +873,7 @@ function excelTitulos(tudo){
   XLSX.utils.sheet_add_json(ws2,[{}].concat(Object.entries(st).map(([k,v])=>({'Etapa':'Status: '+k,'Linhas':v}))),{origin:-1,skipHeader:true});
   let leg=[['Legenda'],['Status: lançada 10 dias ou mais antes do vencimento = Em dia; nos 10 dias antes = Atrasada; depois do vencimento = Vencida; sem lançamento conta até hoje.'],
     ['SLA em dias corridos. Etapa em aberto (ainda não terminou) é contada até hoje e fica fora do SLA geral.'],['Atraso (vencimento → baixa): negativo = pago antes do vencimento.'],
-    ['Encerramento medição sem data na CND (cópia parou em 22/06/2026) = data do pedido.'],['Integração Protheus = data de integração do NFe Master (só quando a nota foi achada lá).'],
+    ['Encerramento medição sem data na CND (cópia parou em 22/06/2026) = data do pedido.'],['Origem SEM MEDIÇÃO = pedido de serviço feito sem medição; o SLA começa na data do pedido.'],['Integração Protheus = data de integração do NFe Master (só quando a nota foi achada lá).'],
     [tudo?'Todas as linhas carregadas (sem filtro).':'Linhas do filtro aplicado na tela.']];
   XLSX.utils.sheet_add_aoa(ws2,[[]].concat(leg),{origin:-1});
   let wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Títulos');XLSX.utils.book_append_sheet(wb,ws2,'SLA geral');
