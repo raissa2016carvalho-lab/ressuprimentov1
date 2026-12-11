@@ -29,11 +29,11 @@ with t as (
 ),
 m as (
   select filial, regexp_replace(coalesce(fornecedor_cnpj,''),'\D','','g') as cnpj,
-         ltrim(right(regexp_replace(numero::text,'\D','','g'),6),'0') as n6, modelo, emissao::date as em
+         ltrim(right(regexp_replace(numero::text,'\D','','g'),6),'0') as n6, modelo, emissao::date as em, integracao
   from public.nfe_master where emissao >= '2025-06-01'
 ),
 x as (
-  select distinct on (t.chave) t.chave, m.modelo
+  select distinct on (t.chave) t.chave, m.modelo, m.integracao
   from t join m on m.filial = t.filial and m.cnpj = t.cnpj and m.n6 = t.n6 and abs(m.em - t.dt_emissao_nf) <= 45
   where t.nota is not null
   order by t.chave, abs(m.em - t.dt_emissao_nf)
@@ -48,6 +48,7 @@ select t.chave, t.filial, t.contrato, t.medicao, t.pedido, t.produtos, t.qtd_pro
        t.dt_emissao_nf, t.dt_lancamento, t.valor_nf,
        t.titulo_prefixo, t.titulo_numero, t.titulo_parcela, t.titulo_tipo,
        t.dt_emissao_titulo, t.dt_vencimento, t.dt_vencimento_real, t.dt_baixa,
-       t.valor_titulo, t.saldo_titulo, t.atualizado_em
+       t.valor_titulo, t.saldo_titulo, t.atualizado_em,
+       x.integracao as dt_integracao  -- data de integração no Protheus (NFe Master)
 from t left join x on x.chave = t.chave;
 grant select on public.medicoes_titulos_v to authenticated;
