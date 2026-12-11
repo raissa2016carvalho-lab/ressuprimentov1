@@ -66,10 +66,16 @@ input.cb{width:16px;height:16px;cursor:pointer;accent-color:#1e40af}
 .mtz td.fn{position:sticky;left:0;background:#fff;z-index:1;min-width:220px;max-width:280px}.mtz th.fn{position:sticky;left:0;z-index:2}
 .mtz .vir{display:inline-block;margin-left:4px;background:#fff;border:1px solid #0f172a33;color:#0f172a;border-radius:6px;padding:0 4px;font-size:10.5px;font-weight:800;line-height:15px;vertical-align:1px}
 .mtz tr.tot td{background:#f1f5f9;font-weight:700}
+.tit-lay{display:flex;gap:14px;align-items:flex-start}.tit-main{flex:1;min-width:0}
+.tit-side{width:240px;flex:none;position:sticky;top:8px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:12px;max-height:calc(100vh - 16px);overflow:auto;font-size:12.5px}
+.tit-side label{display:block;font-size:11px;font-weight:700;color:#475569;margin:8px 0 3px;text-transform:uppercase;letter-spacing:.3px}
+.tit-side input,.tit-side select{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:7px;padding:6px 8px;font-family:inherit;font-size:12.5px}
+.tit-bt{flex:1;width:100%;margin-top:6px;background:#fff;color:#1e40af;border:1px solid #1e40af;border-radius:7px;padding:6px 8px;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer}.tit-bt.az{background:#1e40af;color:#fff}
+.tit-kpis{margin:12px 0 4px;border-top:1px solid #e2e8f0;padding-top:8px}.tit-kpi{display:flex;gap:8px;align-items:baseline;padding:4px 0}.tit-kpi b{font-size:17px;min-width:44px;text-align:right}.tit-kpi span{color:#475569}.tit-kpi i{display:block;font-style:normal;font-size:11px;color:#94a3b8}
 .tit-caixa{overflow:auto;max-height:calc(100vh - 130px);border:1px solid #e2e8f0;border-radius:10px;background:#fff}
 .tit-caixa::-webkit-scrollbar{width:14px;height:14px}.tit-caixa::-webkit-scrollbar-thumb{background:#94a3b8;border-radius:8px;border:3px solid #f1f5f9}.tit-caixa::-webkit-scrollbar-track{background:#f1f5f9}
 .tit{border-collapse:separate;border-spacing:0;overflow:visible;border:0;border-radius:0}.tit thead th{position:sticky;top:0;z-index:2;background:#f8fafc}
-.tit .fx{position:sticky;background:#fff;z-index:1}.tit thead th.fx{z-index:3;background:#f8fafc}.tit .fx0{left:0;min-width:52px;max-width:52px}.tit .fx1{left:52px;min-width:78px;max-width:78px}.tit .fx2{left:130px;min-width:78px;max-width:78px;box-shadow:2px 0 0 #e2e8f0}
+.tit .fx{position:sticky;background:#fff;z-index:1}.tit thead th.fx{z-index:3;background:#f8fafc}.tit .fx0{left:0;min-width:52px;max-width:52px}.tit .fx1{left:52px;min-width:78px;max-width:78px;overflow:hidden;text-overflow:ellipsis}.tit .fx2{left:130px;min-width:78px;max-width:78px;box-shadow:2px 0 0 #e2e8f0}
 .tit th{white-space:nowrap;font-size:11.5px}.tit th.sla{background:#f5f3ff;color:#5b21b6}.tit td{font-size:12.5px}
 .pop-sla th.sla{background:#f5f3ff;color:#5b21b6;white-space:normal;min-width:78px;font-size:11.5px}.pop-sla td,.pop-sla th{vertical-align:top}
 .gval{font-size:12.5px;color:#0f172a;font-variant-numeric:tabular-nums;white-space:nowrap}.gval span{color:#64748b}
@@ -302,7 +308,7 @@ function setAba(a){aba=a;pag=0;['notas','forn','setor','sla','matriz','titulos']
   if(a==='sla'&&!window._slaIni){window._slaIni=1;msSet('f-status',[]);msSet('f-manif',[])}
   document.querySelectorAll('.so-notas').forEach(e=>e.style.display=a==='forn'||a==='titulos'?'none':'');
   document.querySelectorAll('.so-gestao:not(.so-notas)').forEach(e=>{if(e.querySelector('#f-setor'))e.style.display=a==='titulos'?'none':''});
-  document.querySelectorAll('.f-busca').forEach(e=>e.style.display=a==='titulos'?'none':'');$('paginador').innerHTML='';render()}
+  document.querySelectorAll('.filtros-wrap').forEach(e=>e.style.display=a==='titulos'?'none':'');$('paginador').innerHTML='';render()}
 
 // setor da nota: o escolhido na nota; se não tiver, o do fornecedor
 function setorDa(n){let s=setNota[n.id];if(s)return {setor:s.setor,origem:'nota'};let f=setForn[chaveCnpj(n.fornecedor_cnpj)];return f?{setor:f.setor,origem:'forn'}:{setor:'',origem:''}}
@@ -733,7 +739,7 @@ function titFiltrados(){
 // colunas da tabela e do Excel: [título, valor, tipo]
 const TIT_COLS=[
   ['Filial',r=>r.filial],['Contrato',r=>r.contrato],['Medição',r=>r.medicao],['Pedido',r=>r.pedido],['Produtos',r=>r.produtos],['Qtd produtos',r=>r.qtd_produtos,'n'],
-  ['Criação medição',r=>r.dt_criacao,'d'],['Encerramento medição',r=>r.dt_encerramento,'d'],['Data pedido',r=>r.dt_pedido,'d'],['Origem',r=>r.origem],
+  ['Criação medição',r=>r.dt_criacao,'d'],['Encerramento medição',r=>r.dt_encerramento||r.dt_pedido,'d'],['Data pedido',r=>r.dt_pedido,'d'],['Origem',r=>r.origem],
   ['Fornecedor',r=>r.fornecedor],['Loja',r=>r.loja],['Nome fornecedor',r=>r.nome_fornecedor],['Nome fantasia',r=>r.nome_fantasia],['CNPJ',r=>r.cnpj,'cnpj'],
   ['Valor pedido',r=>r.valor_pedido,'r'],['Nota',r=>r.nota],['Série',r=>r.serie],['Espécie',r=>r.especie],['Tipo nota',r=>r.tipo_nota],
   ['Emissão nota',r=>r.dt_emissao_nf,'d'],['Lançamento Protheus',r=>r.dt_lancamento,'d'],['Valor nota',r=>r.valor_nf,'r'],
@@ -744,23 +750,20 @@ const TIT_COLS=[
   ['SLA lançamento → baixa',r=>tDias(r.dt_lancamento,r.dt_baixa),'s'],['SLA medição → baixa',r=>tDias(r.dt_criacao,r.dt_baixa),'s'],
   ['Dias de atraso na baixa',r=>r.dt_baixa&&r.dt_vencimento_real?tDias(r.dt_vencimento_real,r.dt_baixa):null,'s']];
 function renderTitulos(){
-  if(TIT===null){$('resumo').innerHTML='';$('paginador').innerHTML='';$('tabela').innerHTML='<div class="msg-vazio">Carregando os títulos…</div>';carregarTitulos();return}
+  $('resumo').innerHTML='';
+  if(TIT===null){$('paginador').innerHTML='';$('tabela').innerHTML='<div class="msg-vazio">Carregando os títulos…</div>';carregarTitulos();return}
   if(TIT_ERRO){$('tabela').innerHTML='<div class="msg-vazio">Não consegui carregar os títulos: '+esc(TIT_ERRO)+'</div>';return}
-  if(!TIT.length){$('resumo').innerHTML='';$('paginador').innerHTML='';$('tabela').innerHTML='<div class="msg-vazio">Ainda não há títulos carregados. Eles chegam quando o <b>sync_medicoes_titulos.py</b> rodar no computador do Protheus.</div>';return}
+  if(!TIT.length){$('paginador').innerHTML='';$('tabela').innerHTML='<div class="msg-vazio">Ainda não há títulos carregados. Eles chegam quando o <b>sync_medicoes_titulos.py</b> rodar no computador do Protheus.</div>';return}
   let l=titFiltrados(),sit=k=>l.filter(r=>titSituacao(r)===k),meds=new Set(l.map(r=>r.filial+'|'+r.contrato+'|'+r.medicao));
   let ab=sit('em aberto'),ve=sit('vencido'),bx=sit('baixado'),soma=(a,c)=>a.reduce((t,r)=>t+(Number(r[c])||0),0);
   let atu=TIT.reduce((m,r)=>r.atualizado_em>m?r.atualizado_em:m,'');
-  $('resumo').innerHTML='<div class="resumo-card azul"><div class="val">'+meds.size.toLocaleString('pt-BR')+'</div><div class="lab">Medições</div><div class="sub">'+l.length.toLocaleString('pt-BR')+' linhas (pedido × nota × parcela)</div></div>'+
-    '<div class="resumo-card verde"><div class="val">'+bx.length.toLocaleString('pt-BR')+'</div><div class="lab">Títulos baixados</div><div class="sub">'+fmtR0(soma(bx,'valor_titulo'))+'</div></div>'+
-    '<div class="resumo-card"><div class="val">'+ab.length.toLocaleString('pt-BR')+'</div><div class="lab">Em aberto (no prazo)</div><div class="sub">saldo '+fmtR0(soma(ab,'saldo_titulo'))+'</div></div>'+
-    '<div class="resumo-card" style="border-color:#fecaca"><div class="val" style="color:#dc2626">'+ve.length.toLocaleString('pt-BR')+'</div><div class="lab">Vencidos sem baixa</div><div class="sub">saldo '+fmtR0(soma(ve,'saldo_titulo'))+'</div></div>'+
-    '<div class="resumo-card"><div class="val">'+(sit('sem título').length+sit('sem nota').length).toLocaleString('pt-BR')+'</div><div class="lab">Sem título</div><div class="sub">'+sit('sem nota').length+' ainda sem nota</div></div>';
   let fils=[...new Set(TIT.map(r=>r.filial).filter(Boolean))].sort();
   let opt=(v,t,cur)=>'<option value="'+esc(v)+'"'+(cur===v?' selected':'')+'>'+esc(t)+'</option>';
-  let st='border:1px solid #cbd5e1;border-radius:7px;padding:5px 8px;font-family:inherit';
   let pags=Math.max(1,Math.ceil(l.length/TIT_POR_PAG));if(TIT_PAG>=pags)TIT_PAG=pags-1;
   let parte=l.slice(TIT_PAG*TIT_POR_PAG,(TIT_PAG+1)*TIT_POR_PAG);
   let cel=(c,r)=>{let v=c[1](r),t=c[2];if(v==null||v==='')return '<td><span style="color:#cbd5e1">—</span></td>';
+    if(c[0]==='Encerramento medição'&&!r.dt_encerramento)return '<td style="white-space:nowrap" title="A medição não está na cópia da LWHCND010 (parou em 22/06/2026): vale a data do pedido, que o Protheus gera no encerramento da medição">'+tD(v)+'<div class="herdado">pelo pedido</div></td>';
+    if(c[0]==='Contrato'){let z=String(v).replace(/^0+/,'');return '<td style="white-space:nowrap" title="'+esc(v)+'">'+(z?esc(z):'<span class="herdado">sem contrato</span>')+'</td>'}
     if(t==='d')return '<td style="white-space:nowrap">'+tD(v)+'</td>';
     if(t==='r')return '<td class="num" style="white-space:nowrap">'+fmtR(v)+'</td>';
     if(t==='n')return '<td class="num">'+v+'</td>';
@@ -769,20 +772,29 @@ function renderTitulos(){
     if(c[0]==='Situação'){let cor={baixado:'#16a34a',vencido:'#dc2626','em aberto':'#b45309'}[v]||'#64748b';return '<td style="white-space:nowrap"><b style="color:'+cor+'">'+esc(v)+'</b></td>'}
     if(c[0]==='Produtos')return '<td style="max-width:220px;white-space:normal;font-family:ui-monospace,monospace;font-size:11.5px">'+esc(v)+'</td>';
     return '<td style="white-space:nowrap">'+esc(v)+'</td>'};
-  $('tabela').innerHTML='<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px;color:#475569">'+
-      '<input id="tit-q" placeholder="Buscar medição, contrato, pedido, nota, fornecedor, CNPJ, produto…" value="'+esc(TIT_F.q)+'" oninput="TIT_F.q=this.value;TIT_PAG=0;clearTimeout(window._titT);window._titT=setTimeout(()=>{render();let e=$(\'tit-q\');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},300)" style="'+st+';min-width:320px">'+
-      '<b style="color:#0f172a">Filial</b><select onchange="TIT_F.fil=this.value;TIT_PAG=0;render()" style="'+st+'">'+opt('','Todas',TIT_F.fil)+fils.map(f=>opt(f,f,TIT_F.fil)).join('')+'</select>'+
-      '<b style="color:#0f172a">Situação</b><select onchange="TIT_F.sit=this.value;TIT_PAG=0;render()" style="'+st+'">'+[['','Todas'],['baixado','Baixado'],['em aberto','Em aberto (no prazo)'],['vencido','Vencido sem baixa'],['sem título','Com nota, sem título'],['sem nota','Sem nota']].map(([v,t])=>opt(v,t,TIT_F.sit)).join('')+'</select>'+
-      '<b style="color:#0f172a">Período pela</b><select onchange="TIT_F.campo=this.value;TIT_PAG=0;render()" style="'+st+'">'+TIT_CAMPOS.map(([v,t])=>opt(v,t,TIT_F.campo)).join('')+'</select>'+
-      '<button class="btn-atualizar" style="background:#1e40af;color:#fff" onclick="excelTitulos()">⬇ Excel</button>'+
-      '<button class="btn-atualizar" style="background:#fff;color:#1e40af;border:1px solid #1e40af" onclick="TIT=null;render()">↻ Recarregar</button>'+
-      '<span style="margin-left:auto">Período: "Emitidas de / até" acima'+(atu?' · atualizado em '+new Date(atu).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'')+'</span></div>'+
+  let kpi=(val,lab,sub,cor)=>'<div class="tit-kpi"><b style="color:'+(cor||'#0f172a')+'">'+val+'</b><span>'+lab+(sub?'<i>'+sub+'</i>':'')+'</span></div>';
+  let lado='<aside class="tit-side">'+
+    '<label>Buscar</label><input id="tit-q" placeholder="Medição, contrato, pedido, nota, fornecedor, CNPJ, produto…" value="'+esc(TIT_F.q)+'" oninput="TIT_F.q=this.value;TIT_PAG=0;clearTimeout(window._titT);window._titT=setTimeout(()=>{render();let e=$(\'tit-q\');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},300)">'+
+    '<label>Filial</label><select onchange="TIT_F.fil=this.value;TIT_PAG=0;render()">'+opt('','Todas',TIT_F.fil)+fils.map(f=>opt(f,f,TIT_F.fil)).join('')+'</select>'+
+    '<label>Situação</label><select onchange="TIT_F.sit=this.value;TIT_PAG=0;render()">'+[['','Todas'],['baixado','Baixado'],['em aberto','Em aberto (no prazo)'],['vencido','Vencido sem baixa'],['sem título','Com nota, sem título'],['sem nota','Sem nota']].map(([v,t])=>opt(v,t,TIT_F.sit)).join('')+'</select>'+
+    '<label>Período pela</label><select onchange="TIT_F.campo=this.value;TIT_PAG=0;render()">'+TIT_CAMPOS.map(([v,t])=>opt(v,t,TIT_F.campo)).join('')+'</select>'+
+    '<div><div><label>De</label><input type="date" value="'+esc($('f-de').value)+'" onchange="$(\'f-de\').value=this.value;TIT_PAG=0;render()"></div><div><label>Até</label><input type="date" value="'+esc($('f-ate').value)+'" onchange="$(\'f-ate\').value=this.value;TIT_PAG=0;render()"></div></div>'+
+    '<div style="display:flex;gap:6px;margin-top:6px"><button class="tit-bt" onclick="titPeriodo(30)">30 dias</button><button class="tit-bt" onclick="titPeriodo(90)">90 dias</button><button class="tit-bt" onclick="titPeriodo(0)">Tudo</button></div>'+
+    '<div class="tit-kpis">'+kpi(meds.size.toLocaleString('pt-BR'),'Medições',l.length.toLocaleString('pt-BR')+' linhas')+kpi(bx.length.toLocaleString('pt-BR'),'Baixados',fmtR0(soma(bx,'valor_titulo')),'#16a34a')+
+      kpi(ab.length.toLocaleString('pt-BR'),'Em aberto',fmtR0(soma(ab,'saldo_titulo')),'#b45309')+kpi(ve.length.toLocaleString('pt-BR'),'Vencidos sem baixa',fmtR0(soma(ve,'saldo_titulo')),'#dc2626')+
+      kpi((sit('sem título').length+sit('sem nota').length).toLocaleString('pt-BR'),'Sem título',sit('sem nota').length+' sem nota','#64748b')+'</div>'+
+    '<button class="tit-bt az" onclick="excelTitulos()">⬇ Excel</button><button class="tit-bt" onclick="TIT=null;render()">↻ Recarregar</button>'+
+    (atu?'<div class="herdado" style="margin-top:8px">Atualizado em '+new Date(atu).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})+'</div>':'')+
+    '</aside>';
+  $('tabela').innerHTML='<div class="tit-lay">'+lado+'<div class="tit-main">'+
     (l.length?'<div class="tit-caixa"><table class="tit"><thead><tr>'+TIT_COLS.map((c,ci)=>'<th class="'+(ci<3?'fx fx'+ci+' ':'')+(c[2]==='s'?'num sla':c[2]==='r'||c[2]==='n'?'num':'')+'">'+esc(c[0])+'</th>').join('')+'</tr></thead><tbody>'+
       parte.map(r=>'<tr>'+TIT_COLS.map((c,ci)=>ci<3?cel(c,r).replace('<td','<td class="fx fx'+ci+'"'):cel(c,r)).join('')+'</tr>').join('')+'</tbody></table></div>'
-      :'<div class="msg-vazio">Nenhum título com esses filtros.</div>');
-  titAjustarCaixa();
+      :'<div class="msg-vazio">Nenhum título com esses filtros.</div>')+'</div></div>';
   $('paginador').innerHTML=pags>1?'<button '+(TIT_PAG?'':'disabled')+' onclick="TIT_PAG--;render()">‹ Anterior</button><span>Página '+(TIT_PAG+1)+' de '+pags+' · '+l.length.toLocaleString('pt-BR')+' linhas</span><button '+(TIT_PAG<pags-1?'':'disabled')+' onclick="TIT_PAG++;render()">Próxima ›</button>':'';
+  titAjustarCaixa();
 }
+function titPeriodo(d){if(!d){$('f-de').value='';$('f-ate').value=''}else{let h=new Date(),a=new Date();a.setDate(a.getDate()-d);$('f-de').value=_iso(a);$('f-ate').value=_iso(h)}
+  document.querySelectorAll('.btn-dia').forEach(b=>b.classList.remove('ativo'));TIT_PAG=0;render()}
 // a caixa da tabela ocupa só o que sobra da tela: as barras de rolagem (embaixo e do lado) ficam sempre visíveis
 function titAjustarCaixa(){let c=document.querySelector('.tit-caixa');if(!c)return;
   let topo=Math.max(0,c.getBoundingClientRect().top);c.style.maxHeight=Math.max(320,innerHeight-topo-(document.getElementById('paginador').innerHTML?70:24))+'px'}
