@@ -795,7 +795,7 @@ function renderTitulos(){
     '<div class="tit-kpis">'+kpi(meds.size.toLocaleString('pt-BR'),'Medições',l.length.toLocaleString('pt-BR')+' linhas')+kpi(bx.length.toLocaleString('pt-BR'),'Baixados',fmtR0(soma(bx,'valor_titulo')),'#16a34a')+
       kpi(ab.length.toLocaleString('pt-BR'),'Em aberto',fmtR0(soma(ab,'saldo_titulo')),'#b45309')+kpi(ve.length.toLocaleString('pt-BR'),'Vencidos sem baixa',fmtR0(soma(ve,'saldo_titulo')),'#dc2626')+
       kpi((sit('sem título').length+sit('sem nota').length).toLocaleString('pt-BR'),'Sem título',sit('sem nota').length+' sem nota','#64748b')+'</div>'+
-    '<button class="tit-bt" onclick="titSlaGeral()" style="margin-bottom:6px">⏱ SLA geral (filtro atual)</button><button class="tit-bt az" onclick="excelTitulos()">⬇ Excel</button><button class="tit-bt" onclick="TIT=null;render()">↻ Recarregar</button>'+
+    '<button class="tit-bt" onclick="titSlaGeral()" style="margin-bottom:6px">⏱ SLA geral (filtro atual)</button><button class="tit-bt az" onclick="excelTitulos()" title="Linhas do filtro atual, com status, situação e todas as etapas do SLA">⬇ Excel (filtro atual)</button><button class="tit-bt az" style="margin-top:6px" onclick="excelTitulos(true)" title="Todas as linhas, sem filtro, com status, situação e todas as etapas do SLA">⬇ Excel (tudo)</button><button class="tit-bt" onclick="TIT=null;render()">↻ Recarregar</button>'+
     (atu?'<div class="herdado" style="margin-top:8px">Atualizado em '+new Date(atu).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})+'</div>':'')+
     '</aside>';
   $('tabela').innerHTML='<div class="tit-lay">'+lado+'<div class="tit-main">'+
@@ -844,17 +844,37 @@ function titPeriodo(d){if(!d){$('f-de').value='';$('f-ate').value=''}else{let h=
 function titAjustarCaixa(){let c=document.querySelector('.tit-caixa');if(!c)return;
   let topo=Math.max(0,c.getBoundingClientRect().top);c.style.maxHeight=Math.max(320,innerHeight-topo-(document.getElementById('paginador').innerHTML?70:24))+'px'}
 addEventListener('resize',()=>{if(aba==='titulos')titAjustarCaixa()});
-function excelTitulos(){
-  let l=titFiltrados();if(!l.length)return alert('Nenhum título com esses filtros.');
+// Excel com tudo: colunas da tabela, status, situação e cada etapa do SLA (dias), + aba com o SLA geral.
+// tudo=true ignora os filtros (todas as linhas carregadas).
+function excelTitulos(tudo){
+  let l=tudo?[...(TIT||[])].sort((a,b)=>String(b.dt_criacao||b.dt_pedido||'').localeCompare(String(a.dt_criacao||a.dt_pedido||''))):titFiltrados();
+  if(!l.length)return alert('Nenhum título com esses filtros.');
   if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
-  let linhas=l.map(r=>{let o={};TIT_COLS.forEach(c=>{let v=c[1](r),t=c[2];
-    o[c[0]]=v==null||v===''?null:t==='d'?tDt(v):t==='r'||t==='n'||t==='s'?Number(v):t==='cnpj'?fmtCnpj(v):v});return o});
-  let ws=XLSX.utils.json_to_sheet(linhas,{cellDates:true,dateNF:'dd/mm/yyyy'});
+  let cols=TIT_COLS.filter(c=>c[2]!=='s'),nomes=titEtapas({}).map(x=>x.nome.replace('Medição (pelo pedido)','Início da medição'));
+  let cab=cols.map(c=>c[0]).concat(nomes.map(n=>'SLA '+n+' (dias)'),['Etapas em aberto (contadas até hoje)']);
+  let linhas=l.map(r=>{let o={};cols.forEach(c=>{let v=c[1](r),t=c[2];
+      o[c[0]]=v==null||v===''?null:t==='d'?tDt(v):t==='r'||t==='n'?Number(v):t==='cnpj'?fmtCnpj(v):v});
+    if(!r.dt_encerramento&&r.dt_pedido)o['Encerramento medição']=tDt(r.dt_pedido);
+    let et=titEtapas(r);et.forEach((x,k)=>{o[cab[cols.length+k]]=x.d});
+    o[cab[cab.length-1]]=et.filter(x=>x.aberto).map((x,k)=>nomes[et.indexOf(x)]).join('; ')||null;return o});
+  let ws=XLSX.utils.json_to_sheet(linhas,{header:cab,cellDates:true,dateNF:'dd/mm/yyyy'});
   let rg=XLSX.utils.decode_range(ws['!ref']);
-  TIT_COLS.forEach((c,ci)=>{if(c[2]==='r')for(let r=1;r<=rg.e.r;r++){let x=ws[XLSX.utils.encode_cell({r,c:ci})];if(x)x.z='#,##0.00'}});
-  ws['!cols']=TIT_COLS.map(c=>({wch:Math.max(10,c[0].length+2)}));
-  let wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Títulos');
-  XLSX.writeFile(wb,'titulos_medicoes_'+new Date().toISOString().slice(0,10)+'.xlsx');
+  cols.forEach((c,ci)=>{if(c[2]==='r')for(let r=1;r<=rg.e.r;r++){let x=ws[XLSX.utils.encode_cell({r,c:ci})];if(x)x.z='#,##0.00'}});
+  ws['!cols']=cab.map(h=>({wch:Math.min(40,Math.max(10,h.length+2))}));ws['!autofilter']={ref:ws['!ref']};
+  // aba do SLA geral (só etapas concluídas)
+  let vs=nomes.map(()=>[]);l.forEach(r=>titEtapas(r).forEach((x,k)=>{if(x.d!=null&&!x.aberto)vs[k].push(x.d)}));
+  let mediana=a=>{let b=[...a].sort((x,y)=>x-y),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2};
+  let sg=nomes.map((n,k)=>{let a=vs[k];return {'Etapa':n,'Linhas':a.length,'Média (dias)':a.length?Math.round(_med(a)*10)/10:null,'Mediana (dias)':a.length?mediana(a):null,'Maior (dias)':a.length?Math.max(...a):null,['Até '+SLA_META+' dias (%)']:a.length?Math.round(a.filter(d=>d<=SLA_META).length*100/a.length):null}});
+  let ws2=XLSX.utils.json_to_sheet(sg);ws2['!cols']=[{wch:44},{wch:8},{wch:13},{wch:15},{wch:12},{wch:16}];
+  let st={};l.forEach(r=>{let k=titStatus(r)||'(sem vencimento)';st[k]=(st[k]||0)+1});
+  XLSX.utils.sheet_add_json(ws2,[{}].concat(Object.entries(st).map(([k,v])=>({'Etapa':'Status: '+k,'Linhas':v}))),{origin:-1,skipHeader:true});
+  let leg=[['Legenda'],['Status: lançada 10 dias ou mais antes do vencimento = Em dia; nos 10 dias antes = Atrasada; depois do vencimento = Vencida; sem lançamento conta até hoje.'],
+    ['SLA em dias corridos. Etapa em aberto (ainda não terminou) é contada até hoje e fica fora do SLA geral.'],['Atraso (vencimento → baixa): negativo = pago antes do vencimento.'],
+    ['Encerramento medição sem data na CND (cópia parou em 22/06/2026) = data do pedido.'],['Integração Protheus = data de integração do NFe Master (só quando a nota foi achada lá).'],
+    [tudo?'Todas as linhas carregadas (sem filtro).':'Linhas do filtro aplicado na tela.']];
+  XLSX.utils.sheet_add_aoa(ws2,[[]].concat(leg),{origin:-1});
+  let wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Títulos');XLSX.utils.book_append_sheet(wb,ws2,'SLA geral');
+  XLSX.writeFile(wb,'titulos_medicoes_'+(tudo?'tudo_':'')+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 // data de emissão do pedido buscada direto na mv_ped_entrega (filial + nº), para os pedidos que a nfe_entregas não acha
 // (ex.: pedido que só vem pela medição do contrato). Cache: PED_DT['filial|pedido'] = 'AAAA-MM-DD' ou '' (não achou)
