@@ -66,6 +66,10 @@ input.cb{width:16px;height:16px;cursor:pointer;accent-color:#1e40af}
 .mtz td.fn{position:sticky;left:0;background:#fff;z-index:1;min-width:220px;max-width:280px}.mtz th.fn{position:sticky;left:0;z-index:2}
 .mtz .vir{display:inline-block;margin-left:4px;background:#fff;border:1px solid #0f172a33;color:#0f172a;border-radius:6px;padding:0 4px;font-size:10.5px;font-weight:800;line-height:15px;vertical-align:1px}
 .mtz tr.tot td{background:#f1f5f9;font-weight:700}
+.tit-caixa{overflow:auto;max-height:calc(100vh - 130px);border:1px solid #e2e8f0;border-radius:10px;background:#fff}
+.tit-caixa::-webkit-scrollbar{width:14px;height:14px}.tit-caixa::-webkit-scrollbar-thumb{background:#94a3b8;border-radius:8px;border:3px solid #f1f5f9}.tit-caixa::-webkit-scrollbar-track{background:#f1f5f9}
+.tit{border-collapse:separate;border-spacing:0;overflow:visible;border:0;border-radius:0}.tit thead th{position:sticky;top:0;z-index:2;background:#f8fafc}
+.tit .fx{position:sticky;background:#fff;z-index:1}.tit thead th.fx{z-index:3;background:#f8fafc}.tit .fx0{left:0;min-width:52px;max-width:52px}.tit .fx1{left:52px;min-width:78px;max-width:78px}.tit .fx2{left:130px;min-width:78px;max-width:78px;box-shadow:2px 0 0 #e2e8f0}
 .tit th{white-space:nowrap;font-size:11.5px}.tit th.sla{background:#f5f3ff;color:#5b21b6}.tit td{font-size:12.5px}
 .pop-sla th.sla{background:#f5f3ff;color:#5b21b6;white-space:normal;min-width:78px;font-size:11.5px}.pop-sla td,.pop-sla th{vertical-align:top}
 .gval{font-size:12.5px;color:#0f172a;font-variant-numeric:tabular-nums;white-space:nowrap}.gval span{color:#64748b}
@@ -773,11 +777,16 @@ function renderTitulos(){
       '<button class="btn-atualizar" style="background:#1e40af;color:#fff" onclick="excelTitulos()">⬇ Excel</button>'+
       '<button class="btn-atualizar" style="background:#fff;color:#1e40af;border:1px solid #1e40af" onclick="TIT=null;render()">↻ Recarregar</button>'+
       '<span style="margin-left:auto">Período: "Emitidas de / até" acima'+(atu?' · atualizado em '+new Date(atu).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'')+'</span></div>'+
-    (l.length?'<div style="overflow-x:auto"><table class="tit"><thead><tr>'+TIT_COLS.map(c=>'<th'+(c[2]==='s'?' class="num sla"':c[2]==='r'||c[2]==='n'?' class="num"':'')+'>'+esc(c[0])+'</th>').join('')+'</tr></thead><tbody>'+
-      parte.map(r=>'<tr>'+TIT_COLS.map(c=>cel(c,r)).join('')+'</tr>').join('')+'</tbody></table></div>'
+    (l.length?'<div class="tit-caixa"><table class="tit"><thead><tr>'+TIT_COLS.map((c,ci)=>'<th class="'+(ci<3?'fx fx'+ci+' ':'')+(c[2]==='s'?'num sla':c[2]==='r'||c[2]==='n'?'num':'')+'">'+esc(c[0])+'</th>').join('')+'</tr></thead><tbody>'+
+      parte.map(r=>'<tr>'+TIT_COLS.map((c,ci)=>ci<3?cel(c,r).replace('<td','<td class="fx fx'+ci+'"'):cel(c,r)).join('')+'</tr>').join('')+'</tbody></table></div>'
       :'<div class="msg-vazio">Nenhum título com esses filtros.</div>');
+  titAjustarCaixa();
   $('paginador').innerHTML=pags>1?'<button '+(TIT_PAG?'':'disabled')+' onclick="TIT_PAG--;render()">‹ Anterior</button><span>Página '+(TIT_PAG+1)+' de '+pags+' · '+l.length.toLocaleString('pt-BR')+' linhas</span><button '+(TIT_PAG<pags-1?'':'disabled')+' onclick="TIT_PAG++;render()">Próxima ›</button>':'';
 }
+// a caixa da tabela ocupa só o que sobra da tela: as barras de rolagem (embaixo e do lado) ficam sempre visíveis
+function titAjustarCaixa(){let c=document.querySelector('.tit-caixa');if(!c)return;
+  let topo=Math.max(0,c.getBoundingClientRect().top);c.style.maxHeight=Math.max(320,innerHeight-topo-(document.getElementById('paginador').innerHTML?70:24))+'px'}
+addEventListener('resize',()=>{if(aba==='titulos')titAjustarCaixa()});
 function excelTitulos(){
   let l=titFiltrados();if(!l.length)return alert('Nenhum título com esses filtros.');
   if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
