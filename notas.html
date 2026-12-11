@@ -771,7 +771,7 @@ function renderTitulos(){
   let opt=(v,t,cur)=>'<option value="'+esc(v)+'"'+(cur===v?' selected':'')+'>'+esc(t)+'</option>';
   let pags=Math.max(1,Math.ceil(l.length/TIT_POR_PAG));if(TIT_PAG>=pags)TIT_PAG=pags-1;
   let parte=TIT_VIS=l.slice(TIT_PAG*TIT_POR_PAG,(TIT_PAG+1)*TIT_POR_PAG),TCOLS=TIT_COLS.filter(c=>c[2]!=='s');
-  let cel=(c,r)=>{let v=c[1](r),t=c[2];if(c[0]==='Medição'&&!v)return '<td><span style="color:#7c3aed;font-size:11px;font-weight:700" title="Pedido de serviço feito sem medição">sem medição</span></td>';if(v==null||v==='')return '<td><span style="color:#cbd5e1">—</span></td>';
+  let cel=(c,r)=>{let v=c[1](r),t=c[2];if(c[0]==='Medição'&&!v)return '<td style="white-space:nowrap"><span style="color:#7c3aed;font-size:11px;font-weight:700" title="Pedido de serviço feito sem medição">sem medição</span></td>';if(v==null||v==='')return '<td><span style="color:#cbd5e1">—</span></td>';
     if(c[0]==='Encerramento medição'&&!r.dt_encerramento&&!r.medicao)return '<td><span class="herdado">sem medição</span></td>';
     if(c[0]==='Encerramento medição'&&!r.dt_encerramento)return '<td style="white-space:nowrap" title="A medição não está na cópia da LWHCND010 (parou em 22/06/2026): vale a data do pedido, que o Protheus gera no encerramento da medição">'+tD(v)+'<div class="herdado">pelo pedido</div></td>';
     if(c[0]==='Status'){let k=TIT_ST_COR[v];let tt=r.dt_lancamento?'Lançada em '+tD(r.dt_lancamento)+' · vencimento '+tD(r.dt_vencimento_real||r.dt_vencimento):'Ainda não lançada no Protheus · vencimento '+(tD(r.dt_vencimento_real||r.dt_vencimento)||'sem título');
@@ -783,7 +783,8 @@ function renderTitulos(){
     if(t==='cnpj')return '<td class="cnpj" style="white-space:nowrap">'+fmtCnpj(v)+'</td>';
     if(t==='s')return '<td class="num"><b style="color:'+_corSla(Math.abs(v))+'">'+v+'</b></td>';
     if(c[0]==='Situação'){let cor={baixado:'#16a34a',vencido:'#dc2626','em aberto':'#b45309'}[v]||'#64748b';return '<td style="white-space:nowrap"><b style="color:'+cor+'">'+esc(v)+'</b></td>'}
-    if(c[0]==='Produtos')return '<td style="max-width:220px;white-space:normal;font-family:ui-monospace,monospace;font-size:11.5px">'+esc(v)+'</td>';
+    if(c[0]==='Produtos'){let ps=String(v).split(/,\s*/).filter(Boolean);
+      return '<td style="white-space:nowrap;font-family:ui-monospace,monospace;font-size:11.5px" title="'+esc(ps.join('\n'))+'">'+esc(ps[0]||'')+(ps.length>1?' <span style="font-family:inherit;background:#eef2ff;color:#4338ca;border-radius:99px;padding:1px 6px;font-size:10.5px;font-weight:700">+'+(ps.length-1)+'</span>':'')+'</td>'}
     return '<td style="white-space:nowrap">'+esc(v)+'</td>'};
   let kpi=(val,lab,sub,cor)=>'<div class="tit-kpi"><b style="color:'+(cor||'#0f172a')+'">'+val+'</b><span>'+lab+(sub?'<i>'+sub+'</i>':'')+'</span></div>';
   let lado='<aside class="tit-side">'+
