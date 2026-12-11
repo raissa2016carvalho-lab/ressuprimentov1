@@ -51,6 +51,7 @@ SYNCS = [
     dict(nome="hospedagem",     arquivo="sync_hospedagem.py",         args=[], horas=["08:40", "12:40", "17:40"],             limite=30),
     # Notas (data de baixa do título das notas de entrada)
     dict(nome="titulos_nf",     arquivo="sync_titulos_nf.py",         args=[], horas=["07:50", "13:50"],                      limite=30),
+    dict(nome="medicoes_tit",   arquivo="sync_medicoes_titulos.py",   args=[], horas=["07:55", "13:55"],                      limite=30),
 ]
 ESPERA_REPETIR_MIN = 15      # se der erro, tenta de novo depois de X minutos (uma vez)
 

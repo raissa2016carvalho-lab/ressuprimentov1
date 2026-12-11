@@ -66,6 +66,20 @@ input.cb{width:16px;height:16px;cursor:pointer;accent-color:#1e40af}
 .mtz td.fn{position:sticky;left:0;background:#fff;z-index:1;min-width:220px;max-width:280px}.mtz th.fn{position:sticky;left:0;z-index:2}
 .mtz .vir{display:inline-block;margin-left:4px;background:#fff;border:1px solid #0f172a33;color:#0f172a;border-radius:6px;padding:0 4px;font-size:10.5px;font-weight:800;line-height:15px;vertical-align:1px}
 .mtz tr.tot td{background:#f1f5f9;font-weight:700}
+.tit-lay{display:flex;gap:14px;align-items:flex-start}.tit-main{flex:1;min-width:0}
+.tit-side{width:240px;flex:none;position:sticky;top:8px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:12px;max-height:calc(100vh - 16px);overflow:auto;font-size:12.5px}
+.tit-side label{display:block;font-size:11px;font-weight:700;color:#475569;margin:8px 0 3px;text-transform:uppercase;letter-spacing:.3px}
+.tit-side input,.tit-side select{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:7px;padding:6px 8px;font-family:inherit;font-size:12.5px}
+.tit-bt{flex:1;width:100%;margin-top:6px;background:#fff;color:#1e40af;border:1px solid #1e40af;border-radius:7px;padding:6px 8px;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer}.tit-bt.az{background:#1e40af;color:#fff}
+.tit-kpis{margin:12px 0 4px;border-top:1px solid #e2e8f0;padding-top:8px}.tit-kpi{display:flex;gap:8px;align-items:baseline;padding:4px 0}.tit-kpi b{font-size:17px;min-width:44px;text-align:right}.tit-kpi span{color:#475569}.tit-kpi i{display:block;font-style:normal;font-size:11px;color:#94a3b8}
+.tit-caixa{overflow:auto;max-height:calc(100vh - 130px);border:1px solid #e2e8f0;border-radius:10px;background:#fff}
+.tit-caixa::-webkit-scrollbar{width:14px;height:14px}.tit-caixa::-webkit-scrollbar-thumb{background:#94a3b8;border-radius:8px;border:3px solid #f1f5f9}.tit-caixa::-webkit-scrollbar-track{background:#f1f5f9}
+.tit{border-collapse:separate;border-spacing:0;overflow:visible;border:0;border-radius:0}.tit thead th{position:sticky;top:0;z-index:2;background:#f8fafc}
+.tit .fx{position:sticky;background:#fff;z-index:1}.tit thead th.fx{z-index:3;background:#f8fafc}.tit .fx0{left:0;min-width:100px;max-width:100px}.tit .fx1{left:100px;min-width:52px;max-width:52px}.tit .fx2{left:152px;min-width:78px;max-width:78px;overflow:hidden;text-overflow:ellipsis}.tit .fx3{left:230px;min-width:78px;max-width:78px}.tit .fx4{left:308px;min-width:40px;max-width:40px;text-align:center;box-shadow:2px 0 0 #e2e8f0}
+.tit tr.bx td{background:#e9f9ee}.tit tr.bx:hover td{background:#dcfce7}
+.tit-sla-bt{border:1px solid #c7d2fe;background:#eef2ff;border-radius:6px;cursor:pointer;padding:2px 6px;font-size:13px}.tit-sla-bt:hover{background:#c7d2fe}
+.tit th{white-space:nowrap;font-size:11.5px}.tit th.sla{background:#f5f3ff;color:#5b21b6}.tit td{font-size:12.5px}
+.pop-sla th.sla{background:#f5f3ff;color:#5b21b6;white-space:normal;min-width:78px;font-size:11.5px}.pop-sla td,.pop-sla th{vertical-align:top}
 .gval{font-size:12.5px;color:#0f172a;font-variant-numeric:tabular-nums;white-space:nowrap}.gval span{color:#64748b}
 #gtip{position:fixed;pointer-events:none;background:#0f172a;color:#fff;border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.5;z-index:60;display:none;box-shadow:0 6px 18px #0004}
 @media(max-width:600px){.gl{grid-template-columns:1fr;gap:3px}.gl .gnm{text-align:left}}
@@ -121,7 +135,8 @@ th .seta{font-size:10px;color:#cbd5e1;margin-left:4px}th.ord-on .seta{color:#1e4
     <button class="aba-btn" id="aba-forn" onclick="setAba('forn')">🏢 Por fornecedor</button>
     <button class="aba-btn" id="aba-setor" onclick="setAba('setor')">📊 Por setor</button>
     <button class="aba-btn" id="aba-sla" onclick="setAba('sla')">⏱ SLA de lançamento</button>
-    <button class="aba-btn" id="aba-matriz" onclick="setAba('matriz')">🗓 Matriz top 30</button>
+    <button class="aba-btn" id="aba-matriz" onclick="setAba('matriz')">🗓 Matriz fornecedores</button>
+    <button class="aba-btn" id="aba-titulos" onclick="setAba('titulos')">💰 Títulos</button>
   </div>
   <div style="display:none;gap:6px" id="abas-receb">
     <button class="aba-btn ativo" id="aba-chegar" onclick="setAbaReceb('chegar')">📦 A chegar</button>
@@ -290,10 +305,12 @@ function montarFiltros(){
   ['f-filial','f-manif','f-status','f-setor'].forEach(msMontar);window._msIni=1;
   $('sel-setor-lote').innerHTML=opcSetor('').replace('— escolher —','— escolher setor —')+'<option value="__limpar">(tirar o setor)</option>';
 }
-function setAba(a){aba=a;pag=0;['notas','forn','setor','sla','matriz'].forEach(x=>$('aba-'+x).classList.toggle('ativo',a===x));
+function setAba(a){aba=a;pag=0;['notas','forn','setor','sla','matriz','titulos'].forEach(x=>$('aba-'+x).classList.toggle('ativo',a===x));
   // SLA: começa com todas as notas (todos os status e manifestações, menos canceladas)
   if(a==='sla'&&!window._slaIni){window._slaIni=1;msSet('f-status',[]);msSet('f-manif',[])}
-  document.querySelectorAll('.so-notas').forEach(e=>e.style.display=a==='forn'?'none':'');$('paginador').innerHTML='';render()}
+  document.querySelectorAll('.so-notas').forEach(e=>e.style.display=a==='forn'||a==='titulos'?'none':'');
+  document.querySelectorAll('.so-gestao:not(.so-notas)').forEach(e=>{if(e.querySelector('#f-setor'))e.style.display=a==='titulos'?'none':''});
+  document.querySelectorAll('.filtros-wrap').forEach(e=>e.style.display=a==='titulos'?'none':'');$('paginador').innerHTML='';render()}
 
 // setor da nota: o escolhido na nota; se não tiver, o do fornecedor
 function setorDa(n){let s=setNota[n.id];if(s)return {setor:s.setor,origem:'nota'};let f=setForn[chaveCnpj(n.fornecedor_cnpj)];return f?{setor:f.setor,origem:'forn'}:{setor:'',origem:''}}
@@ -453,6 +470,7 @@ function render(){
   if(aba==='setor'){renderSetor();$('barra-sel').style.display='none';return}
   if(aba==='sla'){renderSla();$('barra-sel').style.display='none';return}
   if(aba==='matriz'){renderMatriz();$('barra-sel').style.display='none';return}
+  if(aba==='titulos'){renderTitulos();$('barra-sel').style.display='none';return}
   resumoNotas();
   let l=notasFiltradas(),parte=paginar(l);
   if(!parte.length){$('tabela').innerHTML='<div class="msg-vazio">Nenhuma nota com esses filtros.</div>';$('paginador').innerHTML='';atualizarBarra();return}
@@ -640,7 +658,7 @@ let _gRows=[],_gTot=0;
 
 // ===== Matriz top 30: fornecedores (linhas) × datas de emissão (colunas), qtd de notas em cada célula =====
 // Usa os mesmos filtros da tela (período, filial, status, manifestação, setor, medição...). Canceladas ficam de fora.
-let MTZ_GRAN='auto',MTZ_TOP=30,_mtz=null;
+let MTZ_GRAN='auto',MTZ_TOP=0,_mtz=null;   // MTZ_TOP 0 = todos os fornecedores
 // pendência = ainda não lançada no Protheus (nem pelo NFe Master nem manual na SD1); NFS-e recusada não conta (não vai ser lançada)
 const mtzPend=n=>n.status_nfe!=='C'&&!lancada(n)&&!RECUSADA(n);
 // virou o mês = emitida num mês e lançada no Protheus só num mês seguinte (ou ainda pendente e o mês já virou)
@@ -662,14 +680,15 @@ function renderMatriz(){
   // top 30 por quantidade de notas no período/filtros
   let fs={};l.forEach(n=>{let k=chaveCnpj(n.fornecedor_cnpj),f=fs[k]||(fs[k]={cnpj:k,nome:n.fornecedor_nome||n.fornecedor_fantasia||'(sem nome)',notas:[],valor:0,cel:{}});
     f.notas.push(n);f.valor+=Number(n.valor_total)||0;let c=mtzChave(String(n.emissao).slice(0,10),g);(f.cel[c]=f.cel[c]||[]).push(n)});
-  let top=Object.values(fs).sort((a,b)=>b.notas.length-a.notas.length||b.valor-a.valor).slice(0,MTZ_TOP);
+  let top=Object.values(fs).sort((a,b)=>b.notas.length-a.notas.length||b.valor-a.valor).slice(0,MTZ_TOP||Infinity);
+  let nForn=Object.keys(fs).length,rotTop=MTZ_TOP&&MTZ_TOP<nForn?'dos top '+top.length+' fornecedores':'de todos os '+top.length+' fornecedores';
   let cols=ini&&fim?mtzPassos(mtzChave(ini,g)+(g==='mes'?'-01':''),fim,g):[];
   if(cols.length>400)cols=cols.slice(-400);
   _mtz={top,cols,g};
   let totN=top.reduce((a,f)=>a+f.notas.length,0),totV=top.reduce((a,f)=>a+f.valor,0),totMed=top.reduce((a,f)=>a+f.notas.filter(n=>medicaoDa(n)).length,0);
-  $('resumo').innerHTML='<div class="resumo-card azul"><div class="val">'+totN.toLocaleString('pt-BR')+'</div><div class="lab">Notas dos top '+top.length+' fornecedores '+_rotPeriodo()+'</div><div class="sub">de '+l.length.toLocaleString('pt-BR')+' notas no total (sem canceladas)</div></div>'+
+  $('resumo').innerHTML='<div class="resumo-card azul"><div class="val">'+totN.toLocaleString('pt-BR')+'</div><div class="lab">Notas '+rotTop+' '+_rotPeriodo()+'</div><div class="sub">de '+l.length.toLocaleString('pt-BR')+' notas no total (sem canceladas)</div></div>'+
     '<div class="resumo-card"><div class="val">'+fmtR0(totV)+'</div><div class="lab">Valor dessas notas</div></div>'+
-    '<div class="resumo-card verde"><div class="val">'+totMed.toLocaleString('pt-BR')+'</div><div class="lab">Notas com medição</div><div class="sub">'+(totN?Math.round(totMed/totN*100):0)+'% das notas do top '+top.length+'</div></div>';
+    '<div class="resumo-card verde"><div class="val">'+totMed.toLocaleString('pt-BR')+'</div><div class="lab">Notas com medição</div><div class="sub">'+(totN?Math.round(totMed/totN*100):0)+'% dessas notas</div></div>';
   $('paginador').innerHTML='';
   if(!top.length){$('tabela').innerHTML='<div class="msg-vazio">Nenhuma nota com esses filtros.</div>';return}
   let max=1;top.forEach(f=>cols.forEach(c=>{let q=(f.cel[c]||[]).length;if(q>max)max=q}));
@@ -681,6 +700,7 @@ function renderMatriz(){
   let sel=v=>MTZ_GRAN===v?' selected':'';
   $('tabela').innerHTML='<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px;color:#475569">'+
       '<b style="color:#0f172a">Colunas por</b><select onchange="MTZ_GRAN=this.value;render()" style="border:1px solid #cbd5e1;border-radius:7px;padding:5px 8px;font-family:inherit"><option value="auto"'+sel('auto')+'>Automático ('+({dia:'dia',semana:'semana',mes:'mês'})[g]+')</option><option value="dia"'+sel('dia')+'>Dia</option><option value="semana"'+sel('semana')+'>Semana</option><option value="mes"'+sel('mes')+'>Mês</option></select>'+
+      '<b style="color:#0f172a;margin-left:6px">Fornecedores</b><select onchange="MTZ_TOP=+this.value;render()" style="border:1px solid #cbd5e1;border-radius:7px;padding:5px 8px;font-family:inherit">'+[[0,'Todos ('+nForn+')'],[30,'Top 30'],[50,'Top 50'],[100,'Top 100']].map(([v,t])=>'<option value="'+v+'"'+(MTZ_TOP===v?' selected':'')+'>'+t+'</option>').join('')+'</select>'+
       '<span>Data de emissão da nota · mesmos filtros da tela · clique numa célula para ver as notas, as com medição e o valor.</span>'+
       '<span style="margin-left:auto;display:flex;gap:12px;align-items:center"><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:#fecaca;border:1px solid #991b1b55;vertical-align:-2px"></span> tem nota pendente de lançamento</span><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:#bbf7d0;border:1px solid #16653455;vertical-align:-2px"></span> 100% lançadas</span><span title="Nota emitida num mês e lançada no Protheus só no mês seguinte (ou ainda pendente depois que o mês virou)"><b>↪N</b> notas que viraram o mês</span></span></div>'+
     '<table class="mtz"><thead><tr><th class="fn">Fornecedor</th><th class="num">Total</th>'+cols.map(c=>'<th class="dt">'+mtzRot(c,g)+'</th>').join('')+'</tr></thead><tbody>'+
@@ -689,6 +709,172 @@ function renderMatriz(){
       cols.map((c,j)=>{let q=(f.cel[c]||[]).length;return q?'<td class="cel" '+cor(f.cel[c])+' onclick="mtzPop('+i+','+j+')">'+q+vir(f.cel[c])+'</td>':'<td class="zero">·</td>'}).join('')+'</tr>').join('')+
     '<tr class="tot"><td class="fn">Total</td><td class="num">'+totN+'</td>'+cols.map(c=>{let q=top.reduce((a,f)=>a+(f.cel[c]||[]).length,0);return '<td style="text-align:center">'+(q||'·')+'</td>'}).join('')+'</tr>'+
     '</tbody></table>';
+}
+// ===== Títulos: medição × pedido × nota × título do contas a pagar (tabela medicoes_titulos ← sync_medicoes_titulos.py) =====
+// Uma linha por medição × pedido × nota × parcela. Período = "Emitidas de / até" da tela, aplicado na data escolhida.
+let TIT=null,TIT_CARREG=false,TIT_ERRO='',TIT_PAG=0,TIT_F={q:'',fil:'',sit:'',campo:'dt_criacao'};
+const TIT_POR_PAG=100;
+async function carregarTitulos(){
+  if(TIT_CARREG)return;TIT_CARREG=true;TIT_ERRO='';let out=[];
+  try{for(let de=0;;de+=1000){let{data,error}=await db.from('medicoes_titulos_v').select('*').order('chave').range(de,de+999);
+      if(error)throw error;out=out.concat(data||[]);if(!data||data.length<1000)break}
+    TIT=out}catch(e){TIT_ERRO=e.message||String(e);TIT=[]}
+  TIT_CARREG=false;if(aba==='titulos')render()}
+const tD=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'';
+const tDt=v=>v?new Date(String(v).slice(0,10)+'T00:00:00'):null;
+const tDias=(a,b)=>a&&b?Math.round((tDt(b)-tDt(a))/864e5):null;
+const TIT_CAMPOS=[['dt_criacao','Criação da medição'],['dt_pedido','Data do pedido'],['dt_emissao_nf','Emissão da nota'],['dt_lancamento','Lançamento no Protheus'],['dt_emissao_titulo','Emissão do título'],['dt_vencimento_real','Vencimento real'],['dt_baixa','Baixa do título']];
+function titSituacao(r){let hoje=_iso(new Date());
+  if(!r.titulo_numero)return r.nota?'sem título':'sem nota';
+  if(r.dt_baixa&&!(Number(r.saldo_titulo)>0.009))return 'baixado';
+  return r.dt_vencimento_real&&r.dt_vencimento_real<hoje?'vencido':'em aberto'}
+// status do lançamento: lançada até 10 dias antes do vencimento = em dia; nos 10 dias antes = atrasada; depois do vencimento = vencida.
+// Ainda não lançada: mesma regra contando até hoje.
+const TIT_ST_COR={'Em dia':['#16a34a','#dcfce7'],'Atrasada':['#b45309','#fef3c7'],'Vencida':['#dc2626','#fee2e2'],'Não lançada':['#64748b','#f1f5f9']};
+function titStatus(r){let v=r.dt_vencimento_real||r.dt_vencimento,l=r.dt_lancamento;
+  if(!v)return l?null:'Não lançada';
+  let d=tDias(l||_iso(new Date()),v);return d>=10?'Em dia':d>=0?'Atrasada':'Vencida'}
+function titFiltrados(){
+  let de=$('f-de').value,ate=$('f-ate').value,q=TIT_F.q.trim().toLowerCase(),c=TIT_F.campo;
+  return (TIT||[]).filter(r=>{
+    if(TIT_F.fil&&r.filial!==TIT_F.fil)return false;
+    if(TIT_F.sit&&titSituacao(r)!==TIT_F.sit)return false;
+    if(TIT_F.st&&titStatus(r)!==TIT_F.st)return false;
+    let d=String(r[c]||(c==='dt_criacao'?r.dt_pedido:'')||'').slice(0,10);
+    if((de||ate)&&!d)return false;if(de&&d<de)return false;if(ate&&d>ate)return false;
+    if(q){let t=[r.filial,r.contrato,r.medicao,r.pedido,r.produtos,r.fornecedor,r.nome_fornecedor,r.nome_fantasia,r.cnpj,r.nota,r.titulo_numero].join(' ').toLowerCase();
+      if(!q.split(/\s+/).every(p=>t.includes(p.replace(/[.\/-]/g,''))||t.includes(p)))return false}
+    return true}).sort((a,b)=>String(b[c]||'').localeCompare(String(a[c]||''))||String(a.chave).localeCompare(String(b.chave)))}
+// colunas da tabela e do Excel: [título, valor, tipo]
+const TIT_COLS=[
+  ['Status',r=>titStatus(r)],['Filial',r=>r.filial],['Contrato',r=>r.contrato],['Medição',r=>r.medicao],['Pedido',r=>r.pedido],['Produtos',r=>r.produtos],['Qtd produtos',r=>r.qtd_produtos,'n'],
+  ['Criação medição',r=>r.dt_criacao,'d'],['Encerramento medição',r=>r.dt_encerramento||r.dt_pedido,'d'],['Data pedido',r=>r.dt_pedido,'d'],['Origem',r=>r.origem],
+  ['Fornecedor',r=>r.fornecedor],['Loja',r=>r.loja],['Nome fornecedor',r=>r.nome_fornecedor],['Nome fantasia',r=>r.nome_fantasia],['CNPJ',r=>r.cnpj,'cnpj'],
+  ['Valor pedido',r=>r.valor_pedido,'r'],['Nota',r=>r.nota],['Série',r=>r.serie],['Espécie',r=>r.especie],['Tipo nota',r=>r.tipo_nota],
+  ['Emissão nota',r=>r.dt_emissao_nf,'d'],['Lançamento Protheus',r=>r.dt_lancamento,'d'],['Integração Protheus',r=>r.dt_integracao,'d'],['Valor nota',r=>r.valor_nf,'r'],
+  ['Prefixo título',r=>r.titulo_prefixo],['Nº título',r=>r.titulo_numero],['Parcela',r=>r.titulo_parcela],['Tipo título',r=>r.titulo_tipo],
+  ['Emissão título',r=>r.dt_emissao_titulo,'d'],['Vencimento',r=>r.dt_vencimento,'d'],['Vencimento real',r=>r.dt_vencimento_real,'d'],['Baixa',r=>r.dt_baixa,'d'],
+  ['Valor título',r=>r.valor_titulo,'r'],['Saldo título',r=>r.saldo_titulo,'r'],['Situação',r=>titSituacao(r)],
+  ['SLA medição → emissão NF',r=>tDias(r.dt_criacao,r.dt_emissao_nf),'s'],['SLA emissão NF → lançamento',r=>tDias(r.dt_emissao_nf,r.dt_lancamento),'s'],
+  ['SLA lançamento → baixa',r=>tDias(r.dt_lancamento,r.dt_baixa),'s'],['SLA medição → baixa',r=>tDias(r.dt_criacao,r.dt_baixa),'s'],
+  ['Dias de atraso na baixa',r=>r.dt_baixa&&r.dt_vencimento_real?tDias(r.dt_vencimento_real,r.dt_baixa):null,'s']];
+function renderTitulos(){
+  $('resumo').innerHTML='';
+  if(TIT===null){$('paginador').innerHTML='';$('tabela').innerHTML='<div class="msg-vazio">Carregando os títulos…</div>';carregarTitulos();return}
+  if(TIT_ERRO){$('tabela').innerHTML='<div class="msg-vazio">Não consegui carregar os títulos: '+esc(TIT_ERRO)+'</div>';return}
+  if(!TIT.length){$('paginador').innerHTML='';$('tabela').innerHTML='<div class="msg-vazio">Ainda não há títulos carregados. Eles chegam quando o <b>sync_medicoes_titulos.py</b> rodar no computador do Protheus.</div>';return}
+  let l=titFiltrados(),sit=k=>l.filter(r=>titSituacao(r)===k),meds=new Set(l.map(r=>r.filial+'|'+r.contrato+'|'+r.medicao));
+  let ab=sit('em aberto'),ve=sit('vencido'),bx=sit('baixado'),soma=(a,c)=>a.reduce((t,r)=>t+(Number(r[c])||0),0);
+  let atu=TIT.reduce((m,r)=>r.atualizado_em>m?r.atualizado_em:m,'');
+  let fils=[...new Set(TIT.map(r=>r.filial).filter(Boolean))].sort();
+  let opt=(v,t,cur)=>'<option value="'+esc(v)+'"'+(cur===v?' selected':'')+'>'+esc(t)+'</option>';
+  let pags=Math.max(1,Math.ceil(l.length/TIT_POR_PAG));if(TIT_PAG>=pags)TIT_PAG=pags-1;
+  let parte=TIT_VIS=l.slice(TIT_PAG*TIT_POR_PAG,(TIT_PAG+1)*TIT_POR_PAG),TCOLS=TIT_COLS.filter(c=>c[2]!=='s');
+  let cel=(c,r)=>{let v=c[1](r),t=c[2];if(v==null||v==='')return '<td><span style="color:#cbd5e1">—</span></td>';
+    if(c[0]==='Encerramento medição'&&!r.dt_encerramento)return '<td style="white-space:nowrap" title="A medição não está na cópia da LWHCND010 (parou em 22/06/2026): vale a data do pedido, que o Protheus gera no encerramento da medição">'+tD(v)+'<div class="herdado">pelo pedido</div></td>';
+    if(c[0]==='Status'){let k=TIT_ST_COR[v];let tt=r.dt_lancamento?'Lançada em '+tD(r.dt_lancamento)+' · vencimento '+tD(r.dt_vencimento_real||r.dt_vencimento):'Ainda não lançada no Protheus · vencimento '+(tD(r.dt_vencimento_real||r.dt_vencimento)||'sem título');
+      return '<td style="white-space:nowrap" title="'+tt+'"><span style="background:'+k[1]+';color:'+k[0]+';font-weight:700;font-size:11.5px;padding:2px 8px;border-radius:99px">'+esc(v)+'</span>'+(!r.dt_lancamento&&v!=='Não lançada'?'<div class="herdado">não lançada</div>':'')+'</td>'}
+    if(c[0]==='Contrato'){let z=String(v).replace(/^0+/,'');return '<td style="white-space:nowrap" title="'+esc(v)+'">'+(z?esc(z):'<span class="herdado">sem contrato</span>')+'</td>'}
+    if(t==='d')return '<td style="white-space:nowrap">'+tD(v)+'</td>';
+    if(t==='r')return '<td class="num" style="white-space:nowrap">'+fmtR(v)+'</td>';
+    if(t==='n')return '<td class="num">'+v+'</td>';
+    if(t==='cnpj')return '<td class="cnpj" style="white-space:nowrap">'+fmtCnpj(v)+'</td>';
+    if(t==='s')return '<td class="num"><b style="color:'+_corSla(Math.abs(v))+'">'+v+'</b></td>';
+    if(c[0]==='Situação'){let cor={baixado:'#16a34a',vencido:'#dc2626','em aberto':'#b45309'}[v]||'#64748b';return '<td style="white-space:nowrap"><b style="color:'+cor+'">'+esc(v)+'</b></td>'}
+    if(c[0]==='Produtos')return '<td style="max-width:220px;white-space:normal;font-family:ui-monospace,monospace;font-size:11.5px">'+esc(v)+'</td>';
+    return '<td style="white-space:nowrap">'+esc(v)+'</td>'};
+  let kpi=(val,lab,sub,cor)=>'<div class="tit-kpi"><b style="color:'+(cor||'#0f172a')+'">'+val+'</b><span>'+lab+(sub?'<i>'+sub+'</i>':'')+'</span></div>';
+  let lado='<aside class="tit-side">'+
+    '<label>Buscar</label><input id="tit-q" placeholder="Medição, contrato, pedido, nota, fornecedor, CNPJ, produto…" value="'+esc(TIT_F.q)+'" oninput="TIT_F.q=this.value;TIT_PAG=0;clearTimeout(window._titT);window._titT=setTimeout(()=>{render();let e=$(\'tit-q\');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},300)">'+
+    '<label>Filial</label><select onchange="TIT_F.fil=this.value;TIT_PAG=0;render()">'+opt('','Todas',TIT_F.fil)+fils.map(f=>opt(f,f,TIT_F.fil)).join('')+'</select>'+
+    '<label>Status do lançamento</label><select onchange="TIT_F.st=this.value;TIT_PAG=0;render()">'+opt('','Todos',TIT_F.st||'')+['Em dia','Atrasada','Vencida','Não lançada'].map(v=>opt(v,v,TIT_F.st||'')).join('')+'</select>'+
+    '<label>Situação do título</label><select onchange="TIT_F.sit=this.value;TIT_PAG=0;render()">'+[['','Todas'],['baixado','Baixado'],['em aberto','Em aberto (no prazo)'],['vencido','Vencido sem baixa'],['sem título','Com nota, sem título'],['sem nota','Sem nota']].map(([v,t])=>opt(v,t,TIT_F.sit)).join('')+'</select>'+
+    '<label>Período pela</label><select onchange="TIT_F.campo=this.value;TIT_PAG=0;render()">'+TIT_CAMPOS.map(([v,t])=>opt(v,t,TIT_F.campo)).join('')+'</select>'+
+    '<div><div><label>De</label><input type="date" value="'+esc($('f-de').value)+'" onchange="$(\'f-de\').value=this.value;TIT_PAG=0;render()"></div><div><label>Até</label><input type="date" value="'+esc($('f-ate').value)+'" onchange="$(\'f-ate\').value=this.value;TIT_PAG=0;render()"></div></div>'+
+    '<div style="display:flex;gap:6px;margin-top:6px"><button class="tit-bt" onclick="titPeriodo(30)">30 dias</button><button class="tit-bt" onclick="titPeriodo(90)">90 dias</button><button class="tit-bt" onclick="titPeriodo(0)">Tudo</button></div>'+
+    '<div class="tit-kpis">'+kpi(meds.size.toLocaleString('pt-BR'),'Medições',l.length.toLocaleString('pt-BR')+' linhas')+kpi(bx.length.toLocaleString('pt-BR'),'Baixados',fmtR0(soma(bx,'valor_titulo')),'#16a34a')+
+      kpi(ab.length.toLocaleString('pt-BR'),'Em aberto',fmtR0(soma(ab,'saldo_titulo')),'#b45309')+kpi(ve.length.toLocaleString('pt-BR'),'Vencidos sem baixa',fmtR0(soma(ve,'saldo_titulo')),'#dc2626')+
+      kpi((sit('sem título').length+sit('sem nota').length).toLocaleString('pt-BR'),'Sem título',sit('sem nota').length+' sem nota','#64748b')+'</div>'+
+    '<button class="tit-bt" onclick="titSlaGeral()" style="margin-bottom:6px">⏱ SLA geral (filtro atual)</button><button class="tit-bt az" onclick="excelTitulos()" title="Linhas do filtro atual, com status, situação e todas as etapas do SLA">⬇ Excel (filtro atual)</button><button class="tit-bt az" style="margin-top:6px" onclick="excelTitulos(true)" title="Todas as linhas, sem filtro, com status, situação e todas as etapas do SLA">⬇ Excel (tudo)</button><button class="tit-bt" onclick="TIT=null;render()">↻ Recarregar</button>'+
+    (atu?'<div class="herdado" style="margin-top:8px">Atualizado em '+new Date(atu).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})+'</div>':'')+
+    '</aside>';
+  $('tabela').innerHTML='<div class="tit-lay">'+lado+'<div class="tit-main">'+
+    (l.length?'<div class="tit-caixa"><table class="tit"><thead><tr>'+TCOLS.map((c,ci)=>(ci===4?'<th class="fx fx4" title="SLA de data a data desta linha">SLA</th>':'')+'<th class="'+(ci<4?'fx fx'+ci+' ':'')+(c[2]==='r'||c[2]==='n'?'num':'')+'">'+esc(c[0])+'</th>').join('')+'</tr></thead><tbody>'+
+      parte.map((r,ri)=>'<tr'+(titSituacao(r)==='baixado'?' class="bx" title="Título baixado"':'')+'>'+TCOLS.map((c,ci)=>(ci===4?'<td class="fx fx4"><button class="tit-sla-bt" onclick="titSla('+ri+')" title="Ver o SLA de data a data">⏱</button></td>':'')+(ci<4?cel(c,r).replace('<td','<td class="fx fx'+ci+'"'):cel(c,r))).join('')+'</tr>').join('')+'</tbody></table></div>'
+      :'<div class="msg-vazio">Nenhum título com esses filtros.</div>')+'</div></div>';
+  $('paginador').innerHTML=pags>1?'<button '+(TIT_PAG?'':'disabled')+' onclick="TIT_PAG--;render()">‹ Anterior</button><span>Página '+(TIT_PAG+1)+' de '+pags+' · '+l.length.toLocaleString('pt-BR')+' linhas</span><button '+(TIT_PAG<pags-1?'':'disabled')+' onclick="TIT_PAG++;render()">Próxima ›</button>':'';
+  titAjustarCaixa();
+}
+// SLA de data a data, num pop-up (fora da tabela). Sem a etapa final, conta até hoje ("em aberto").
+let TIT_VIS=[];
+function titEtapas(r){let ini=r.dt_criacao||r.dt_encerramento||r.dt_pedido,rot=r.dt_criacao?'Criação da medição':r.dt_encerramento?'Encerramento da medição':'Medição (pelo pedido)',hoje=_iso(new Date());
+  let e=(nome,a,b,aberto)=>({nome,a,b,d:a&&(b||aberto)?tDias(a,b||hoje):null,aberto:!b&&aberto&&!!a});
+  return [
+    e('Criação → encerramento da medição',r.dt_criacao,r.dt_encerramento,false),
+    e(rot+' → emissão da nota',ini,r.dt_emissao_nf,!r.dt_emissao_nf),
+    e('Emissão da nota → lançamento no Protheus',r.dt_emissao_nf,r.dt_lancamento,!r.dt_lancamento),
+    e('Emissão da nota → integração no Protheus',r.dt_emissao_nf,r.dt_integracao,false),
+    Object.assign(e('Lançamento → vencimento (folga)',r.dt_lancamento,r.dt_vencimento_real||r.dt_vencimento,false),{folga:true}),
+    e('Lançamento → baixa do título',r.dt_lancamento,r.dt_baixa,!!r.titulo_numero&&!r.dt_baixa),
+    e(rot+' → baixa do título',ini,r.dt_baixa,!!r.titulo_numero&&!r.dt_baixa),
+    Object.assign(e('Vencimento → baixa (atraso)',r.dt_vencimento_real,r.dt_baixa,!!r.titulo_numero&&!r.dt_baixa&&r.dt_vencimento_real<hoje),{atraso:true})]}
+function titSla(i){let r=TIT_VIS[i];if(!r)return;
+  let z=String(r.contrato||'').replace(/^0+/,'');
+  $('pop-cab').innerHTML='<div style="font-size:16px;font-weight:800">⏱ SLA · Medição '+esc(r.medicao||'—')+' · Filial '+esc(r.filial||'—')+'</div><div style="font-size:12.5px;color:#64748b;margin-top:3px">'+esc(r.nome_fornecedor||r.fornecedor||'')+' · contrato '+(z?esc(z):'sem contrato')+' · pedido '+esc(r.pedido||'—')+' · nota '+esc(r.nota||'—')+' · título '+esc(r.titulo_numero||'—')+'</div>';
+  let datas=[['Criação medição',r.dt_criacao],['Encerramento medição',r.dt_encerramento||r.dt_pedido,!r.dt_encerramento&&r.dt_pedido?'pelo pedido':''],['Data pedido',r.dt_pedido],['Emissão nota',r.dt_emissao_nf],['Lançamento Protheus',r.dt_lancamento],['Integração Protheus',r.dt_integracao,r.dt_integracao?'NFe Master':r.nota?'não achada no NFe Master':''],['Emissão título',r.dt_emissao_titulo],['Vencimento real',r.dt_vencimento_real],['Baixa',r.dt_baixa]];
+  let nd='<span style="color:#cbd5e1">—</span>';
+  $('pop-corpo').innerHTML='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">'+datas.map(([t,v,o])=>'<div style="border:1px solid #e2e8f0;border-radius:9px;padding:8px 10px;min-width:118px"><div style="font-size:11px;color:#64748b;font-weight:600">'+t+'</div><div style="font-weight:700;margin-top:2px">'+(v?tD(v):nd)+'</div>'+(o?'<div class="herdado">'+o+'</div>':'')+'</div>').join('')+'</div>'+
+    '<table class="pop-sla"><thead><tr><th>Etapa</th><th>De</th><th>Até</th><th class="num sla">Dias</th></tr></thead><tbody>'+
+    titEtapas(r).map(x=>'<tr><td>'+esc(x.nome)+'</td><td>'+(x.a?tD(x.a):nd)+'</td><td>'+(x.b?tD(x.b):x.aberto?'<span class="herdado">hoje</span>':nd)+'</td><td class="num">'+(x.d==null?nd:'<b style="color:'+(x.atraso?(x.d>0?'#dc2626':'#16a34a'):x.folga?(x.d>=10?'#16a34a':x.d>=0?'#b45309':'#dc2626'):_corSla(Math.abs(x.d)))+'">'+x.d+(x.aberto?' <span style="font-weight:400;font-size:11px">em aberto</span>':'')+'</b>')+'</td></tr>').join('')+
+    '</tbody></table><div class="herdado" style="margin-top:8px">Dias corridos. Verde até '+SLA_META+' dias, laranja até '+(SLA_META*2)+', vermelho acima. "em aberto" = a etapa ainda não terminou, contada até hoje. No atraso: negativo = pago antes do vencimento. Na folga: 10 dias ou mais = em dia, de 0 a 9 = atrasada, negativo = lançada depois do vencimento.'+(r.dt_criacao?'':' Sem a data de criação (a cópia da LWHCND010 parou em 22/06/2026), o início da medição é o encerramento/pedido.')+'</div>';
+  $('pop-itens').style.display='block'}
+function titSlaGeral(){let l=titFiltrados(),nomes=titEtapas({}).map(x=>x.nome.replace('Medição (pelo pedido)','Início da medição')),cols=nomes.map(()=>[]);
+  l.forEach(r=>titEtapas(r).forEach((x,k)=>{if(x.d!=null&&!x.aberto)cols[k].push(x.d)}));
+  let mediana=a=>{if(!a.length)return null;let b=[...a].sort((x,y)=>x-y),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2};
+  let f=v=>v==null?'<span style="color:#cbd5e1">—</span>':v.toLocaleString('pt-BR',{maximumFractionDigits:1});
+  $('pop-cab').innerHTML='<div style="font-size:16px;font-weight:800">⏱ SLA geral</div><div style="font-size:12.5px;color:#64748b;margin-top:3px">'+l.length.toLocaleString('pt-BR')+' linhas do filtro atual · só etapas concluídas</div>';
+  $('pop-corpo').innerHTML='<table class="pop-sla"><thead><tr><th>Etapa</th><th class="num">Linhas</th><th class="num sla">Média</th><th class="num sla">Mediana</th><th class="num sla">Maior</th><th class="num">Até '+SLA_META+' dias</th></tr></thead><tbody>'+
+    nomes.map((n,k)=>{let a=cols[k],md=a.length?_med(a):null,dentro=a.filter(d=>d<=SLA_META).length;
+      return '<tr><td>'+esc(n)+'</td><td class="num">'+a.length.toLocaleString('pt-BR')+'</td><td class="num"><b style="color:'+_corSla(md==null?null:Math.abs(md))+'">'+f(md)+'</b></td><td class="num">'+f(mediana(a))+'</td><td class="num">'+f(a.length?Math.max(...a):null)+'</td><td class="num">'+(a.length?Math.round(dentro*100/a.length)+'%':'—')+'</td></tr>'}).join('')+
+    '</tbody></table><div class="herdado" style="margin-top:8px">Dias corridos. No atraso: negativo = pago antes do vencimento. O Excel continua com as colunas de SLA de cada linha.</div>';
+  $('pop-itens').style.display='block'}
+function titPeriodo(d){if(!d){$('f-de').value='';$('f-ate').value=''}else{let h=new Date(),a=new Date();a.setDate(a.getDate()-d);$('f-de').value=_iso(a);$('f-ate').value=_iso(h)}
+  document.querySelectorAll('.btn-dia').forEach(b=>b.classList.remove('ativo'));TIT_PAG=0;render()}
+// a caixa da tabela ocupa só o que sobra da tela: as barras de rolagem (embaixo e do lado) ficam sempre visíveis
+function titAjustarCaixa(){let c=document.querySelector('.tit-caixa');if(!c)return;
+  let topo=Math.max(0,c.getBoundingClientRect().top);c.style.maxHeight=Math.max(320,innerHeight-topo-(document.getElementById('paginador').innerHTML?70:24))+'px'}
+addEventListener('resize',()=>{if(aba==='titulos')titAjustarCaixa()});
+// Excel com tudo: colunas da tabela, status, situação e cada etapa do SLA (dias), + aba com o SLA geral.
+// tudo=true ignora os filtros (todas as linhas carregadas).
+function excelTitulos(tudo){
+  let l=tudo?[...(TIT||[])].sort((a,b)=>String(b.dt_criacao||b.dt_pedido||'').localeCompare(String(a.dt_criacao||a.dt_pedido||''))):titFiltrados();
+  if(!l.length)return alert('Nenhum título com esses filtros.');
+  if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
+  let cols=TIT_COLS.filter(c=>c[2]!=='s'),nomes=titEtapas({}).map(x=>x.nome.replace('Medição (pelo pedido)','Início da medição'));
+  let cab=cols.map(c=>c[0]).concat(nomes.map(n=>'SLA '+n+' (dias)'),['Etapas em aberto (contadas até hoje)']);
+  let linhas=l.map(r=>{let o={};cols.forEach(c=>{let v=c[1](r),t=c[2];
+      o[c[0]]=v==null||v===''?null:t==='d'?tDt(v):t==='r'||t==='n'?Number(v):t==='cnpj'?fmtCnpj(v):v});
+    if(!r.dt_encerramento&&r.dt_pedido)o['Encerramento medição']=tDt(r.dt_pedido);
+    let et=titEtapas(r);et.forEach((x,k)=>{o[cab[cols.length+k]]=x.d});
+    o[cab[cab.length-1]]=et.filter(x=>x.aberto).map((x,k)=>nomes[et.indexOf(x)]).join('; ')||null;return o});
+  let ws=XLSX.utils.json_to_sheet(linhas,{header:cab,cellDates:true,dateNF:'dd/mm/yyyy'});
+  let rg=XLSX.utils.decode_range(ws['!ref']);
+  cols.forEach((c,ci)=>{if(c[2]==='r')for(let r=1;r<=rg.e.r;r++){let x=ws[XLSX.utils.encode_cell({r,c:ci})];if(x)x.z='#,##0.00'}});
+  ws['!cols']=cab.map(h=>({wch:Math.min(40,Math.max(10,h.length+2))}));ws['!autofilter']={ref:ws['!ref']};
+  // aba do SLA geral (só etapas concluídas)
+  let vs=nomes.map(()=>[]);l.forEach(r=>titEtapas(r).forEach((x,k)=>{if(x.d!=null&&!x.aberto)vs[k].push(x.d)}));
+  let mediana=a=>{let b=[...a].sort((x,y)=>x-y),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2};
+  let sg=nomes.map((n,k)=>{let a=vs[k];return {'Etapa':n,'Linhas':a.length,'Média (dias)':a.length?Math.round(_med(a)*10)/10:null,'Mediana (dias)':a.length?mediana(a):null,'Maior (dias)':a.length?Math.max(...a):null,['Até '+SLA_META+' dias (%)']:a.length?Math.round(a.filter(d=>d<=SLA_META).length*100/a.length):null}});
+  let ws2=XLSX.utils.json_to_sheet(sg);ws2['!cols']=[{wch:44},{wch:8},{wch:13},{wch:15},{wch:12},{wch:16}];
+  let st={};l.forEach(r=>{let k=titStatus(r)||'(sem vencimento)';st[k]=(st[k]||0)+1});
+  XLSX.utils.sheet_add_json(ws2,[{}].concat(Object.entries(st).map(([k,v])=>({'Etapa':'Status: '+k,'Linhas':v}))),{origin:-1,skipHeader:true});
+  let leg=[['Legenda'],['Status: lançada 10 dias ou mais antes do vencimento = Em dia; nos 10 dias antes = Atrasada; depois do vencimento = Vencida; sem lançamento conta até hoje.'],
+    ['SLA em dias corridos. Etapa em aberto (ainda não terminou) é contada até hoje e fica fora do SLA geral.'],['Atraso (vencimento → baixa): negativo = pago antes do vencimento.'],
+    ['Encerramento medição sem data na CND (cópia parou em 22/06/2026) = data do pedido.'],['Integração Protheus = data de integração do NFe Master (só quando a nota foi achada lá).'],
+    [tudo?'Todas as linhas carregadas (sem filtro).':'Linhas do filtro aplicado na tela.']];
+  XLSX.utils.sheet_add_aoa(ws2,[[]].concat(leg),{origin:-1});
+  let wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Títulos');XLSX.utils.book_append_sheet(wb,ws2,'SLA geral');
+  XLSX.writeFile(wb,'titulos_medicoes_'+(tudo?'tudo_':'')+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 // data de emissão do pedido buscada direto na mv_ped_entrega (filial + nº), para os pedidos que a nfe_entregas não acha
 // (ex.: pedido que só vem pela medição do contrato). Cache: PED_DT['filial|pedido'] = 'AAAA-MM-DD' ou '' (não achou)
@@ -738,10 +924,30 @@ function mtzPop(i,j){
   $('pop-cab').innerHTML='<div style="font-size:16px;font-weight:800">'+esc(f.nome)+'</div><div style="font-size:12.5px;color:#64748b;margin-top:3px"><span class="cnpj">'+fmtCnpj(f.cnpj)+'</span> · notas emitidas '+per+'</div>'+
     '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">'+card(ns.length.toLocaleString('pt-BR'),'Notas geradas','#eff6ff')+card(med.length.toLocaleString('pt-BR'),'Notas com medição','#ecfdf5')+
     (pe?card(pe.toLocaleString('pt-BR'),'Pendentes de lançamento','#fef2f2'):card('100%','Todas lançadas','#dcfce7'))+card(vi.toLocaleString('pt-BR'),'Viraram o mês','#fffbeb')+card(sl.length?_fmd(_med(sl.map(x=>x.total))):'—','SLA médio emissão → lançamento','#f5f3ff')+(me.length?card(_fmd(_med(me)),'SLA médio medição → emissão da nota','#f0f9ff'):'')+card(fmtR(v),'Valor das notas','#f8fafc')+card(fmtR(vm),'Valor das notas com medição','#ecfdf5')+'</div>';
-  $('pop-corpo').innerHTML='<table><thead><tr><th>Emissão</th><th>Filial</th><th>Nº nota</th><th class="num">Valor</th><th>Medição</th><th>Pedido</th><th>Lançamento</th><th title="Data em que o título da nota foi baixado (pago) no contas a pagar do Protheus. Em branco: ainda não foi baixado.">Baixa do título</th><th class="num" title="Dias corridos até o lançamento no Protheus (ou até hoje, se ainda pendente)">SLA (dias)</th><th>Status</th></tr></thead><tbody>'+
-    ns.map(n=>{let x=mtzSla(n),vm=mtzVirou(n);return '<tr style="cursor:pointer" title="Clique para abrir a nota" onclick="abrirItens('+JSON.stringify(n.id).replace(/"/g,'&quot;')+')"><td>'+fmtData(n.emissao)+'</td><td>'+esc(n.filial||'—')+'</td><td>'+esc(n.numero)+'</td><td class="num">'+fmtR(n.valor_total)+'</td><td style="white-space:nowrap">'+(ehTransf(n)&&!x.temMed?'<span class="herdado" title="Nota da própria B&amp;Q entre filiais: não tem medição nem pedido">transferência<br>entre filiais</span>':htmlMedCol(n))+(x.medDt?'<div class="herdado" title="Início da medição">início '+_fd(x.medDt)+'</div>':x.temMed?'<div class="herdado" title="A data da medição chega na próxima execução do upload_compras.py">data: aguardando sync</div>':'')+'</td>'+
-      '<td style="white-space:nowrap">'+(x.ped?'<span style="font-family:ui-monospace,monospace;font-weight:700">'+x.peds.map(esc).join('<br>')+'</span>':'<span class="herdado">—</span>')+'<div class="herdado">'+(x.pedDt?_fd(x.pedDt):x.ped&&PED_DT[String(n.filial||'').trim()+'|'+x.ped]===undefined?'buscando…':x.ped?'sem data':'')+'</div></td><td style="white-space:nowrap">'+(x.lanc?_fd(x.lanc):'<span style="color:#94a3b8">—</span>')+(vm?'<div style="font-size:11px;font-weight:700;color:#b45309">↪ virou o mês'+(vm.lanc?'':' (ainda pendente)')+'</div>':'')+'</td><td style="white-space:nowrap">'+htmlBaixa(n)+'</td><td class="num" style="white-space:nowrap">'+mtzSlaHtml(x)+'</td><td>'+statusUnico(n)+'</td></tr>'}).join('')+
-    '</tbody></table>';
+  // cada informação numa coluna; SLA de data a data (dias corridos): medição → emissão → pedido → lançamento → baixa
+  const nd='<span style="color:#cbd5e1">—</span>';
+  let slaC=(d,tit,aberto)=>d==null?nd:'<b style="color:'+_corSla(Math.abs(d))+'" title="'+tit+'">'+d+(aberto?' <span style="font-weight:400;font-size:11px">em aberto</span>':'')+'</b>';
+  let baixaDe=n=>{let b=BAIXA[n.id];return b&&b.baixa?_dt(b.baixa):null};
+  $('pop-corpo').innerHTML='<div style="overflow-x:auto"><table class="pop-sla"><thead><tr><th>Emissão</th><th>Filial</th><th>Nº nota</th><th class="num">Valor</th><th>Medição</th><th>Início medição</th><th>Pedido</th><th>Data pedido</th><th>Lançamento</th><th title="Data em que o título da nota foi baixado (pago) no contas a pagar do Protheus. Em branco: ainda não foi baixado.">Baixa do título</th>'+
+    '<th class="num sla" title="Início da medição → emissão da nota">Medição → emissão</th><th class="num sla" title="Início da medição → emissão do pedido">Medição → pedido</th><th class="num sla" title="Emissão da nota → emissão do pedido (negativo = pedido antes da nota)">Emissão → pedido</th><th class="num sla" title="Emissão do pedido → lançamento no Protheus (ou hoje, se pendente)">Pedido → lançamento</th><th class="num sla" title="Emissão da nota → lançamento no Protheus (ou hoje, se pendente)">Emissão → lançamento</th><th class="num sla" title="Lançamento no Protheus → baixa do título">Lançamento → baixa</th><th class="num sla" title="Emissão da nota → baixa do título">Emissão → baixa</th><th>Status</th></tr></thead><tbody>'+
+    ns.map(n=>{let x=mtzSla(n),vm=mtzVirou(n),bx=baixaDe(n),kPed=String(n.filial||'').trim()+'|'+x.ped;
+      return '<tr style="cursor:pointer" title="Clique para abrir a nota" onclick="abrirItens('+JSON.stringify(n.id).replace(/"/g,'&quot;')+')">'+
+      '<td style="white-space:nowrap">'+fmtData(n.emissao)+'</td><td>'+esc(n.filial||'—')+'</td><td>'+esc(n.numero)+'</td><td class="num">'+fmtR(n.valor_total)+'</td>'+
+      '<td style="white-space:nowrap">'+(ehTransf(n)&&!x.temMed?'<span class="herdado" title="Nota da própria B&amp;Q entre filiais: não tem medição nem pedido">transferência entre filiais</span>':htmlMedCol(n))+'</td>'+
+      '<td style="white-space:nowrap">'+(x.medDt?_fd(x.medDt):x.temMed?'<span class="herdado" title="A data da medição chega na próxima execução do upload_compras.py">aguardando sync</span>':nd)+'</td>'+
+      '<td style="white-space:nowrap">'+(x.ped?'<span style="font-family:ui-monospace,monospace;font-weight:700">'+x.peds.map(esc).join('<br>')+'</span>':nd)+'</td>'+
+      '<td style="white-space:nowrap">'+(x.pedDt?_fd(x.pedDt):x.ped&&PED_DT[kPed]===undefined?'<span class="herdado">buscando…</span>':x.ped?'<span class="herdado">sem data</span>':nd)+'</td>'+
+      '<td style="white-space:nowrap">'+(x.lanc?_fd(x.lanc):nd)+(vm?'<div style="font-size:11px;font-weight:700;color:#b45309">↪ virou o mês'+(vm.lanc?'':' (ainda pendente)')+'</div>':'')+'</td>'+
+      '<td style="white-space:nowrap">'+(htmlBaixa(n)||nd)+'</td>'+
+      '<td class="num">'+slaC(x.medEmi,'Início da medição → emissão da nota')+'</td>'+
+      '<td class="num">'+slaC(x.medPed,'Início da medição → emissão do pedido')+'</td>'+
+      '<td class="num">'+slaC(x.pedDt?_dias(_dt(n.emissao),x.pedDt):null,'Emissão da nota → emissão do pedido')+'</td>'+
+      '<td class="num">'+slaC(x.pedLanc,'Emissão do pedido → '+(x.lanc?'lançamento':'hoje (ainda pendente)'),!x.lanc&&x.pedLanc!=null)+'</td>'+
+      '<td class="num">'+slaC(x.total!=null?x.total:x.aberto,'Emissão da nota → '+(x.lanc?'lançamento':'hoje (ainda pendente)'),x.total==null&&x.aberto!=null)+'</td>'+
+      '<td class="num">'+slaC(x.lanc&&bx?_dias(x.lanc,bx):null,'Lançamento → baixa do título')+'</td>'+
+      '<td class="num">'+slaC(bx?_dias(_dt(n.emissao),bx):null,'Emissão da nota → baixa do título')+'</td>'+
+      '<td>'+statusUnico(n)+'</td></tr>'}).join('')+
+    '</tbody></table></div><div class="herdado" style="margin-top:8px">SLA em dias corridos entre as datas de cada coluna. Verde até '+SLA_META+' dias, laranja até '+(SLA_META*2)+', vermelho acima. "em aberto" = ainda não lançada, contado até hoje.</div>';
   $('pop-itens').style.display='block';
   // completa as datas de pedido que faltam e redesenha se o pop-up ainda for o mesmo
   let tok=_mtzTok=(_mtzTok||0)+1;Promise.all([mtzBuscarPedidos(ns),mtzBuscarBaixas(ns)]).then(r=>{if((r[0]||r[1])&&tok===_mtzTok&&$('pop-itens').style.display==='block')mtzPop(i,j)});
