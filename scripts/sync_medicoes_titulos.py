@@ -56,8 +56,8 @@ def _config_do_sync_py():
 
 
 def _config():
-    aqui = dict(SERVIDOR=SERVIDOR, PORTA=PORTA, USUARIO=USUARIO, SENHA=SENHA, BANCO=BANCO,
-                RESSUP_URL=RESSUP_URL, RESSUP_KEY=RESSUP_KEY)
+    # campo apagado ou com outro nome conta como "XXXX" (vale o do sync.py)
+    aqui = {k: globals().get(k, "XXXX") for k in ("SERVIDOR", "PORTA", "USUARIO", "SENHA", "BANCO", "RESSUP_URL", "RESSUP_KEY")}
     if all(str(v).strip() and v != "XXXX" for v in aqui.values()):
         return {k: str(v) for k, v in aqui.items()}
     cfg = _config_do_sync_py()
