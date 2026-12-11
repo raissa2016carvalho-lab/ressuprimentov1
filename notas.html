@@ -783,7 +783,8 @@ function renderTitulos(){
     if(t==='cnpj')return '<td class="cnpj" style="white-space:nowrap">'+fmtCnpj(v)+'</td>';
     if(t==='s')return '<td class="num"><b style="color:'+_corSla(Math.abs(v))+'">'+v+'</b></td>';
     if(c[0]==='Situação'){let cor={baixado:'#16a34a',vencido:'#dc2626','em aberto':'#b45309'}[v]||'#64748b';return '<td style="white-space:nowrap"><b style="color:'+cor+'">'+esc(v)+'</b></td>'}
-    if(c[0]==='Produtos')return '<td style="max-width:220px;white-space:normal;font-family:ui-monospace,monospace;font-size:11.5px">'+esc(v)+'</td>';
+    if(c[0]==='Produtos'){let ps=String(v).split(/,\s*/).filter(Boolean);
+      return '<td style="white-space:nowrap;font-family:ui-monospace,monospace;font-size:11.5px" title="'+esc(ps.join('\n'))+'">'+esc(ps[0]||'')+(ps.length>1?' <span style="font-family:inherit;background:#eef2ff;color:#4338ca;border-radius:99px;padding:1px 6px;font-size:10.5px;font-weight:700">+'+(ps.length-1)+'</span>':'')+'</td>'}
     return '<td style="white-space:nowrap">'+esc(v)+'</td>'};
   let kpi=(val,lab,sub,cor)=>'<div class="tit-kpi"><b style="color:'+(cor||'#0f172a')+'">'+val+'</b><span>'+lab+(sub?'<i>'+sub+'</i>':'')+'</span></div>';
   let lado='<aside class="tit-side">'+
