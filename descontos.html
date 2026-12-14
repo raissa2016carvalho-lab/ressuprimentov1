@@ -4,6 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Descontos de EPI</title>
 <script src="vendor/supabase-2.118.0.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-datalabels/2.2.0/chartjs-plugin-datalabels.min.js"></script>
@@ -95,6 +96,7 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
     <div class="f"><label>Motivo</label><select id="f-mot" class="inp" onchange="desenhar()" style="max-width:200px"><option value="">Todos</option></select></div>
     <div class="f"><label>Decisão</label><select id="f-dec" class="inp" onchange="desenhar()"><option value="">Todas</option><option value="pend">Pendentes</option><option value="descontar">Descontar</option><option value="abonar">Abonar</option></select></div>
     <div class="f"><label>Já avaliei</label><select id="f-conf" class="inp" onchange="desenhar()"><option value="">Todos</option><option value="nao">Falta avaliar</option><option value="sim">Já avaliei</option></select></div>
+    <div class="f"><label>Avaliado por</label><select id="f-aval" class="inp" onchange="desenhar()" title="Operação = o gerente respondeu (abonar/descontar). Almoxarifado = o almoxarifado deu a decisão final."><option value="">Todos</option><option value="op">Operação (gerente respondeu)</option><option value="alm">Almoxarifado (decidiu)</option><option value="ambos">Operação e almoxarifado</option><option value="so-op">Só operação</option><option value="so-alm">Só almoxarifado</option><option value="nenhum">Ninguém avaliou</option></select></div>
     <div class="f"><label>Buscar</label><input id="f-q" class="inp" placeholder="Nome, matrícula, SA ou produto..." oninput="desenhar()"></div>
     <div class="f" style="border-top:1px solid #e2e8f0;padding-top:10px"><label>Em massa (lista filtrada)</label><div style="display:flex;flex-direction:column;gap:6px" id="btns-massa">
  <button class="btn" onclick="emMassa('descontar')" title="Marca DESCONTAR em todos os pendentes da lista filtrada">Descontar pendentes</button>
@@ -245,6 +247,9 @@ function motOpcoes(){
   s.innerHTML='<option value="">Todos</option>'+Object.keys(cont).sort((a,b)=>cont[b]-cont[a]).map(m=>`<option value="${esc(m||'(sem motivo)')}">${esc(m?(MOTIVO[m]||'motivo '+m):'(sem motivo)')} (${cont[m]})</option>`).join('');
   s.value=[...s.options].some(o=>o.value===v)?v:'';
 }
+// quem avaliou: operação = gerente respondeu; almoxarifado = decisão final do almoxarifado
+function avDe(d){let x=DEC[d.chave]||{},op=!!x.gerente_decisao,al=!!x.decisao;return op&&al?'ambos':op?'so-op':al?'so-alm':'nenhum'}
+function passaAval(d,v){if(!v)return true;let a=avDe(d);return v==='op'?(a==='ambos'||a==='so-op'):v==='alm'?(a==='ambos'||a==='so-alm'):a===v}
 function filtrados(){
   let f=$('f-fil').value,c=$('f-cc').value,dc=$('f-dec').value,q=$('f-q').value.toLowerCase().trim(),g=$('f-ger').value,gr=($('f-grp')||{}).value,cf=($('f-conf')||{}).value,mt=($('f-mot')||{}).value;
   return DADOS.filter(d=>{
@@ -252,6 +257,7 @@ function filtrados(){
     let de=decDe(d);
     if(f&&d.filial!==f)return false; if(c&&d.cc!==c)return false; if(!doGerente(d,g))return false; if(gr&&grupoDe(d)!==gr)return false;
     if(cf&&!!(DEC[d.chave]||{}).conferido_em!==(cf==='sim'))return false;
+    if(!passaAval(d,($('f-aval')||{}).value))return false;
     if(dc==='pend'&&de)return false; if(dc&&dc!=='pend'&&de!==dc)return false;
     if(q&&![d.nome,d.matricula,d.sa,d.produto,d.descricao].some(x=>String(x||'').toLowerCase().includes(q)))return false;
     return true});
@@ -328,7 +334,7 @@ function desenharAnalise(L){
   let cab=`<tr><th></th><th class="n">Descontos</th><th class="n">Valor</th><th class="n">Gerente respondeu</th><th class="n">Gerente abonou</th><th class="n">Gerente descontou</th><th class="n">% abono</th><th class="n">Sem resposta</th><th class="n">Final: abonado</th><th class="n">Final: descontado</th></tr>`;
   let porGer={};L.forEach(d=>{abGer(d.cc).forEach(e=>{(porGer[e]=porGer[e]||[]).push(d)})});
   let porCC={};L.forEach(d=>{(porCC[d.cc||'—']=porCC[d.cc||'—']||[]).push(d)});
-  $('analise').innerHTML=GRAF_HTML+`<div class="tab" style="max-height:none;margin-bottom:12px"><table><thead>${cab.replace('<th></th>','<th>Gerente</th>')}</thead><tbody>${
+  $('analise').innerHTML=analiseAvaliacao(L)+GRAF_HTML+`<div class="tab" style="max-height:none;margin-bottom:12px"><table><thead>${cab.replace('<th></th>','<th>Gerente</th>')}</thead><tbody>${
       Object.keys(porGer).sort((a,b)=>soma(porGer[b])-soma(porGer[a])).map(e=>lin(esc(e),porGer[e])).join('')}</tbody></table></div>
     <div class="tab" style="max-height:none"><table><thead>${cab.replace('<th></th>','<th>Centro de custo</th>')}</thead><tbody>${
       Object.keys(porCC).sort((a,b)=>soma(porCC[b])-soma(porCC[a])).map(c=>lin(esc(c)+(NOME_CC[c]?' <span class="cz">'+esc(NOME_CC[c])+'</span>':''),porCC[c])).join('')}</tbody></table></div>
@@ -337,6 +343,44 @@ function desenharAnalise(L){
 }
 
 
+
+// ── Quem avaliou (operação × almoxarifado): o que foi feito na lista filtrada ──
+function analiseAvaliacao(L){
+  let soma=a=>a.reduce((s,d)=>s+(Number(d.valor_desconto)||0),0),pct=(a,b)=>b?Math.round(a/b*100)+'%':'–',n=v=>v.toLocaleString('pt-BR');
+  let grp={ambos:[],'so-op':[],'so-alm':[],nenhum:[]};L.forEach(d=>grp[avDe(d)].push(d));
+  let op=grp.ambos.concat(grp['so-op']),al=grp.ambos.concat(grp['so-alm']);
+  let manteve=grp.ambos.filter(d=>DEC[d.chave].decisao===DEC[d.chave].gerente_decisao),mudou=grp.ambos.filter(d=>DEC[d.chave].decisao!==DEC[d.chave].gerente_decisao);
+  let mudAb=mudou.filter(d=>DEC[d.chave].decisao==='abonar'),mudDe=mudou.filter(d=>DEC[d.chave].decisao==='descontar');
+  // tempo de resposta do gerente: da inclusão do desconto até a resposta
+  let dias=op.map(d=>{let a=new Date(String(d.datinc||d.emissao||'').slice(0,10)),b=new Date(DEC[d.chave].gerente_em||'');return isNaN(a)||isNaN(b)?null:Math.max(0,Math.round((b-a)/864e5))}).filter(x=>x!=null).sort((a,b)=>a-b);
+  let med=dias.length?dias[Math.floor(dias.length/2)]:null;
+  let card=(t,a,cor,sub)=>`<div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;background:#fff;min-width:150px;flex:1"><div class="cz" style="font-weight:700">${t}</div><div style="font-size:22px;font-weight:800;color:${cor}">${n(a.length)}</div><div class="cz">${fmtR(soma(a))} · ${pct(a.length,L.length)}${sub?' · '+sub:''}</div></div>`;
+  // por pessoa
+  let pes={},add=(e,tipo,dec,d)=>{if(!e)return;e=String(e).toLowerCase();let p=pes[e]=pes[e]||{e,tipo:new Set(),q:0,ab:0,de:0,vab:0,vde:0};p.tipo.add(tipo);p.q++;if(dec==='abonar'){p.ab++;p.vab+=Number(d.valor_desconto)||0}else if(dec==='descontar'){p.de++;p.vde+=Number(d.valor_desconto)||0}};
+  L.forEach(d=>{let x=DEC[d.chave]||{};if(x.gerente_decisao)add(x.gerente_por,'Operação',x.gerente_decisao,d);if(x.decisao)add(x.decidido_por,'Almoxarifado',x.decisao,d)});
+  let lp=Object.values(pes).sort((a,b)=>b.q-a.q);
+  let txt=[`Dos <b>${n(L.length)}</b> descontos (${fmtR(soma(L))}), a <b>operação</b> avaliou <b>${n(op.length)}</b> (${pct(op.length,L.length)}) e o <b>almoxarifado</b> decidiu <b>${n(al.length)}</b> (${pct(al.length,L.length)}).`,
+    grp.ambos.length?`Nos <b>${n(grp.ambos.length)}</b> que passaram pelos dois, o almoxarifado <b>manteve</b> a resposta do gerente em <b>${n(manteve.length)}</b> (${pct(manteve.length,grp.ambos.length)}) e <b>mudou</b> em <b>${n(mudou.length)}</b> (${n(mudDe.length)} o gerente abonou e o almoxarifado descontou: ${fmtR(soma(mudDe))}; ${n(mudAb.length)} o gerente descontou e o almoxarifado abonou: ${fmtR(soma(mudAb))}).`:'',
+    med!=null?`O gerente levou em média <b>${n(Math.round(dias.reduce((a,b)=>a+b,0)/dias.length))}</b> dia(s) para responder (mediana ${n(med)}).`:'',
+    grp.nenhum.length?`<b>${n(grp.nenhum.length)}</b> (${fmtR(soma(grp.nenhum))}) ainda não foram avaliados por ninguém.`:''].filter(Boolean).join(' ');
+  return `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;margin-bottom:12px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-weight:800">👥 Quem avaliou — operação × almoxarifado</div><button class="btn" onclick="excelAvaliacao()">⬇ Excel</button></div>
+    <div style="font-size:13px;margin:8px 0 10px;line-height:1.5">${txt}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${card('Operação e almoxarifado',grp.ambos,'#1e40af',`${n(manteve.length)} manteve · ${n(mudou.length)} mudou`)}${card('Só operação',grp['so-op'],'#7c3aed','falta o almoxarifado')}${card('Só almoxarifado',grp['so-alm'],'#0f766e','gerente não respondeu')}${card('Ninguém avaliou',grp.nenhum,'#64748b')}</div>
+    <div class="tab" style="max-height:none"><table><thead><tr><th>Quem avaliou</th><th>Área</th><th class="n">Avaliações</th><th class="n">Abonou</th><th class="n">Descontou</th><th class="n">% abono</th></tr></thead><tbody>${
+      lp.map(p=>`<tr><td style="font-weight:600" title="${esc(p.e)}">${esc(p.e.split('@')[0])}</td><td>${[...p.tipo].join(' e ')}</td><td class="n">${n(p.q)}</td><td class="n" style="color:#16a34a">${n(p.ab)} · ${fmtR(p.vab)}</td><td class="n" style="color:#ea580c">${n(p.de)} · ${fmtR(p.vde)}</td><td class="n">${pct(p.ab,p.ab+p.de)}</td></tr>`).join('')||'<tr><td colspan="6" class="vazio">Ninguém avaliou nada com esses filtros.</td></tr>'}</tbody></table></div>
+    <div class="cz" style="margin-top:6px">Operação = resposta do gerente (Abonar/Descontar). Almoxarifado = decisão final dada no painel. Vale para a lista filtrada (período, filial, CC, gerente...). Use o filtro "Avaliado por" para ver cada grupo na lista.</div></div>`;
+}
+function excelAvaliacao(){
+  if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
+  let L=filtrados(),rot={ambos:'Operação e almoxarifado','so-op':'Só operação','so-alm':'Só almoxarifado',nenhum:'Ninguém'},dt=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'';
+  let linhas=L.map(d=>{let x=DEC[d.chave]||{};return {'Período (inclusão)':dt(d.datinc),'Filial':d.filial,'SA':d.sa,'Emissão SA':dt(d.emissao),'CC':d.cc,'Matrícula':d.matricula,'Nome':d.nome,'Produto':d.produto,'Descrição':d.descricao,
+    'Valor desconto':Number(d.valor_desconto)||0,'Avaliado por':rot[avDe(d)],'Gerente (operação)':x.gerente_por||'','Resposta do gerente':x.gerente_decisao||'','Respondido em':dt(x.gerente_em),'Obs. do gerente':x.gerente_obs||'',
+    'Almoxarifado':x.decidido_por||'','Decisão do almoxarifado':x.decisao||'','Decidido em':dt(x.decidido_em),'Obs. do almoxarifado':x.obs||'',
+    'Almoxarifado manteve o gerente?':x.decisao&&x.gerente_decisao?(x.decisao===x.gerente_decisao?'manteve':'mudou'):'','Decisão final':decDe(d)||'pendente'}});
+  let ws=XLSX.utils.json_to_sheet(linhas),wb=XLSX.utils.book_new();ws['!autofilter']={ref:ws['!ref']};
+  XLSX.utils.book_append_sheet(wb,ws,'Avaliações');XLSX.writeFile(wb,'descontos_quem_avaliou_'+new Date().toISOString().slice(0,10)+'.xlsx');
+}
 
 // ── Abonos por gerente: descontos dos CCs de cada gerente (cadastro da aba Gerentes) e o que foi abonado ──
 // Fechado = o que foi para a folha (S descontado / N abonado). Em aberto = decisão do almoxarifado ou resposta do gerente.
@@ -561,7 +605,7 @@ async function exportar(){
   let z=new JSZip();ccs.forEach(c=>z.file(c+'_'+ini+'.csv',csvDe(porCC[c])));
   baixar(await z.generateAsync({type:'blob'}),'descontos_'+ini+'.zip');
 }
-function limparFiltros(){['f-fil','f-cc','f-ger','f-grp','f-mot','f-dec','f-conf','f-q'].forEach(id=>{if($(id))$(id).value=''});desenhar()}
+function limparFiltros(){['f-fil','f-cc','f-ger','f-grp','f-mot','f-dec','f-conf','f-aval','f-q'].forEach(id=>{if($(id))$(id).value=''});desenhar()}
 // checkbox "já avaliei": só para o admin se organizar (o banco grava quem e quando)
 async function conferir(chave,el){
   let marcar=el.checked,reg={chave,conferido_por:marcar?userEmail:null,conferido_em:marcar?new Date().toISOString():null};
