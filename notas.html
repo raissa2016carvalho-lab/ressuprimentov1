@@ -752,7 +752,7 @@ const TIT_COLS=[
   ['Criação medição',r=>r.dt_criacao,'d'],['Encerramento medição',r=>r.dt_encerramento||(r.medicao?r.dt_pedido:null),'d'],['Data pedido',r=>r.dt_pedido,'d'],['Origem',r=>r.origem],
   ['Fornecedor',r=>r.fornecedor],['Loja',r=>r.loja],['Nome fornecedor',r=>r.nome_fornecedor],['Nome fantasia',r=>r.nome_fantasia],['CNPJ',r=>r.cnpj,'cnpj'],
   ['Valor pedido',r=>r.valor_pedido,'r'],['Nota',r=>r.nota],['Série',r=>r.serie],['Espécie',r=>r.especie],['Tipo nota',r=>r.tipo_nota],
-  ['Emissão nota',r=>r.dt_emissao_nf,'d'],['Lançamento Protheus',r=>r.dt_lancamento,'d'],['Integração Protheus',r=>r.dt_integracao,'d'],['Valor nota',r=>r.valor_nf,'r'],
+  ['Emissão nota',r=>r.dt_emissao_nf,'d'],['Lançamento Protheus',r=>r.dt_lancamento,'d'],['Integração NFe',r=>r.dt_integracao,'d'],['Valor nota',r=>r.valor_nf,'r'],
   ['Prefixo título',r=>r.titulo_prefixo],['Nº título',r=>r.titulo_numero],['Parcela',r=>r.titulo_parcela],['Tipo título',r=>r.titulo_tipo],
   ['Emissão título',r=>r.dt_emissao_titulo,'d'],['Vencimento',r=>r.dt_vencimento,'d'],['Vencimento real',r=>r.dt_vencimento_real,'d'],['Baixa',r=>r.dt_baixa,'d'],
   ['Valor título',r=>r.valor_titulo,'r'],['Saldo título',r=>r.saldo_titulo,'r'],['Situação',r=>titSituacao(r)],
@@ -817,7 +817,7 @@ function titEtapas(r){let ini=r.dt_criacao||r.dt_encerramento||r.dt_pedido,rot=!
     e('Criação → encerramento da medição',r.dt_criacao,r.dt_encerramento,false),
     e(rot+' → emissão da nota',ini,r.dt_emissao_nf,!r.dt_emissao_nf),
     e('Emissão da nota → lançamento no Protheus',r.dt_emissao_nf,r.dt_lancamento,!r.dt_lancamento),
-    e('Emissão da nota → integração no Protheus',r.dt_emissao_nf,r.dt_integracao,false),
+    e('Emissão da nota → integração NFe',r.dt_emissao_nf,r.dt_integracao,false),
     Object.assign(e('Lançamento → vencimento (folga)',r.dt_lancamento,r.dt_vencimento_real||r.dt_vencimento,false),{folga:true}),
     e('Lançamento → baixa do título',r.dt_lancamento,r.dt_baixa,!!r.titulo_numero&&!r.dt_baixa),
     e(rot+' → baixa do título',ini,r.dt_baixa,!!r.titulo_numero&&!r.dt_baixa),
@@ -825,7 +825,7 @@ function titEtapas(r){let ini=r.dt_criacao||r.dt_encerramento||r.dt_pedido,rot=!
 function titSla(i){let r=TIT_VIS[i];if(!r)return;
   let z=String(r.contrato||'').replace(/^0+/,'');
   $('pop-cab').innerHTML='<div style="font-size:16px;font-weight:800">⏱ SLA · '+(r.medicao?'Medição '+esc(r.medicao):'Pedido '+esc(r.pedido||'—')+' (sem medição)')+' · Filial '+esc(r.filial||'—')+'</div><div style="font-size:12.5px;color:#64748b;margin-top:3px">'+esc(r.nome_fornecedor||r.fornecedor||'')+' · contrato '+(z?esc(z):'sem contrato')+' · pedido '+esc(r.pedido||'—')+' · nota '+esc(r.nota||'—')+' · título '+esc(r.titulo_numero||'—')+'</div>';
-  let datas=[['Criação medição',r.dt_criacao],['Encerramento medição',r.dt_encerramento||(r.medicao?r.dt_pedido:null),!r.dt_encerramento&&r.dt_pedido?(r.medicao?'pelo pedido':'sem medição'):''],['Data pedido',r.dt_pedido],['Emissão nota',r.dt_emissao_nf],['Lançamento Protheus',r.dt_lancamento],['Integração Protheus',r.dt_integracao,r.dt_integracao?'NFe Master':r.nota?'não achada no NFe Master':''],['Emissão título',r.dt_emissao_titulo],['Vencimento real',r.dt_vencimento_real],['Baixa',r.dt_baixa]];
+  let datas=[['Criação medição',r.dt_criacao],['Encerramento medição',r.dt_encerramento||(r.medicao?r.dt_pedido:null),!r.dt_encerramento&&r.dt_pedido?(r.medicao?'pelo pedido':'sem medição'):''],['Data pedido',r.dt_pedido],['Emissão nota',r.dt_emissao_nf],['Lançamento Protheus',r.dt_lancamento],['Integração NFe',r.dt_integracao,r.dt_integracao?'NFe Master':r.nota?'não achada no NFe Master':''],['Emissão título',r.dt_emissao_titulo],['Vencimento real',r.dt_vencimento_real],['Baixa',r.dt_baixa]];
   let nd='<span style="color:#cbd5e1">—</span>';
   $('pop-corpo').innerHTML='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">'+datas.map(([t,v,o])=>'<div style="border:1px solid #e2e8f0;border-radius:9px;padding:8px 10px;min-width:118px"><div style="font-size:11px;color:#64748b;font-weight:600">'+t+'</div><div style="font-weight:700;margin-top:2px">'+(v?tD(v):nd)+'</div>'+(o?'<div class="herdado">'+o+'</div>':'')+'</div>').join('')+'</div>'+
     '<table class="pop-sla"><thead><tr><th>Etapa</th><th>De</th><th>Até</th><th class="num sla">Dias</th></tr></thead><tbody>'+
@@ -874,7 +874,7 @@ function excelTitulos(tudo){
   XLSX.utils.sheet_add_json(ws2,[{}].concat(Object.entries(st).map(([k,v])=>({'Etapa':'Status: '+k,'Linhas':v}))),{origin:-1,skipHeader:true});
   let leg=[['Legenda'],['Status: lançada 10 dias ou mais antes do vencimento = Em dia; nos 10 dias antes = Atrasada; depois do vencimento = Vencida; sem lançamento conta até hoje.'],
     ['SLA em dias corridos. Etapa em aberto (ainda não terminou) é contada até hoje e fica fora do SLA geral.'],['Atraso (vencimento → baixa): negativo = pago antes do vencimento.'],
-    ['Encerramento medição sem data na CND (cópia parou em 22/06/2026) = data do pedido.'],['Origem SEM MEDIÇÃO = pedido de serviço feito sem medição; o SLA começa na data do pedido.'],['Integração Protheus = data de integração do NFe Master (só quando a nota foi achada lá).'],
+    ['Encerramento medição sem data na CND (cópia parou em 22/06/2026) = data do pedido.'],['Origem SEM MEDIÇÃO = pedido de serviço feito sem medição; o SLA começa na data do pedido.'],['Integração NFe = data de integração do NFe Master (só quando a nota foi achada lá).'],
     [tudo?'Todas as linhas carregadas (sem filtro).':'Linhas do filtro aplicado na tela.']];
   XLSX.utils.sheet_add_aoa(ws2,[[]].concat(leg),{origin:-1});
   let wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Títulos');XLSX.utils.book_append_sheet(wb,ws2,'SLA geral');
