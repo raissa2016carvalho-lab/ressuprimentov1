@@ -340,11 +340,13 @@ function desenharAnalise(L){
   let cab=`<tr><th></th><th class="n">Descontos</th><th class="n">Valor</th><th class="n">Gerente respondeu</th><th class="n">Gerente abonou</th><th class="n">Gerente descontou</th><th class="n">% abono</th><th class="n">Sem resposta</th><th class="n">Final: abonado</th><th class="n">Final: descontado</th></tr>`;
   let porGer={};L.forEach(d=>{abGer(d.cc).forEach(e=>{(porGer[e]=porGer[e]||[]).push(d)})});
   let porCC={};L.forEach(d=>{(porCC[d.cc||'—']=porCC[d.cc||'—']||[]).push(d)});
-  $('analise').innerHTML=analiseAvaliacao(L)+GRAF_HTML+`<div class="tab" style="max-height:none;margin-bottom:12px"><table><thead>${cab.replace('<th></th>','<th>Gerente</th>')}</thead><tbody>${
+  // tabelas por gerente e por CC escondidas por enquanto (pedido da Raissa); para voltar, troque para true
+  const MOSTRAR_TABELOES=false;
+  $('analise').innerHTML=analiseAvaliacao(L)+GRAF_HTML+(!MOSTRAR_TABELOES?'':`<div class="tab" style="max-height:none;margin-bottom:12px"><table><thead>${cab.replace('<th></th>','<th>Gerente</th>')}</thead><tbody>${
       Object.keys(porGer).sort((a,b)=>soma(porGer[b])-soma(porGer[a])).map(e=>lin(esc(e),porGer[e])).join('')}</tbody></table></div>
     <div class="tab" style="max-height:none"><table><thead>${cab.replace('<th></th>','<th>Centro de custo</th>')}</thead><tbody>${
       Object.keys(porCC).sort((a,b)=>soma(porCC[b])-soma(porCC[a])).map(c=>lin(esc(c)+(NOME_CC[c]?' <span class="cz">'+esc(NOME_CC[c])+'</span>':''),porCC[c])).join('')}</tbody></table></div>
-    <div class="cz" style="margin-top:6px">Um CC com mais de um gerente conta para cada um deles. "Final" = decisão do almoxarifado (ou a resposta do gerente, se o almoxarifado ainda não decidiu); em período fechado, o que foi para a folha.</div>`;
+    <div class="cz" style="margin-top:6px">Um CC com mais de um gerente conta para cada um deles. "Final" = decisão do almoxarifado (ou a resposta do gerente, se o almoxarifado ainda não decidiu); em período fechado, o que foi para a folha.</div>`);
   desenharGraficos(L,porGer,porCC);
 }
 
