@@ -908,8 +908,6 @@ function excelTitulos(tudo){
   let ws=XLSX.utils.aoa_to_sheet([cab].concat(l.map(r=>cols.map(c=>val(c,r)))),{cellDates:true,dateNF:'dd/mm/yyyy'});
   let rg=XLSX.utils.decode_range(ws['!ref']);
   cols.forEach((c,ci)=>{let z=c[2]==='r'?'#,##0.00':['d','m','nf'].includes(c[2])?'dd/mm/yyyy':null;if(z)for(let r=1;r<=rg.e.r;r++){let x=ws[XLSX.utils.encode_cell({r,c:ci})];if(x&&x.t!=='s')x.z=z}});
-  // no Excel o "⏱ dias" leva um comentário dizendo de qual data até qual
-  cols.forEach((c,ci)=>{if(c[2]==='s'){let x=ws[XLSX.utils.encode_cell({r:0,c:ci})];if(x)x.c=[{a:'Painel',t:c[0].slice(4)}]}});
   ws['!cols']=cols.map(c=>({wch:c[2]==='s'?8:Math.min(40,Math.max(10,c[0].length+2))}));ws['!autofilter']={ref:ws['!ref']};ws['!freeze']={xSplit:4,ySplit:1};
   // aba do SLA geral (só etapas concluídas)
   let vs=nomes.map(()=>[]);l.forEach(r=>titEtapas(r).forEach((x,k)=>{if(x.d!=null&&!x.aberto)vs[k].push(x.d)}));
