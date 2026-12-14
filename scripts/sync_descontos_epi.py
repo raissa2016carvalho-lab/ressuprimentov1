@@ -9,6 +9,9 @@ Salvar em: C:\\painel-protheus\\sync_descontos_epi.py
 1ª vez (carga completa):  py sync_descontos_epi.py --desde 20251221
 Depois (dia a dia):       py sync_descontos_epi.py          → refaz desde o dia 21 de dois meses atrás
 Correção 13/11/2026 (linhas repetidas da mesma SA): rodar 1 vez  py sync_descontos_epi.py --desde 20251221
+Correção 14/12/2026: a ZZA tem descontos antigos com ZZA_DATINC em branco, que nunca entravam (o filtro é pela data).
+  Agora, a cada rodada, eles vão para a tabela descontos_epi_hist (só para o histórico do item no pop-up; não entram
+  nos períodos da tela principal). A data usada é a da SA (CP_EMISSAO).
 """
 TABELA_ZZA = "LWHZZA010"
 TABELA_SCP = "LWHSCP001"
@@ -233,7 +236,60 @@ OUTER APPLY (SELECT TOP 1 R.NOME, R.CCUSTO, R.DESC_CC, R.DESFUNCAO
     for i in range(0, len(regs), LOTE):
         sb.table("descontos_epi").upsert(regs[i:i + LOTE], on_conflict="chave").execute()
         print(f"  {min(i + LOTE, len(regs))}/{len(regs)} enviados...")
-    print(f"✅ {len(regs)} descontos sincronizados.\n")
+    print(f"✅ {len(regs)} descontos sincronizados.")
+    sem_data(sb, del_zza, del_scp)
+    print()
+
+
+def sem_data(sb, del_zza, del_scp):
+    """Descontos da ZZA sem ZZA_DATINC (antigos): vão para descontos_epi_hist, com a data da SA."""
+    sql = f"""
+SELECT RTRIM(Z.ZZA_FILIAL) filial, RTRIM(Z.ZZA_TRANS) sa, RTRIM(Z.ZZA_MATR) matricula, RTRIM(Z.ZZA_PRODUT) produto,
+       Z.ZZA_VALOR valor, Z.ZZA_VALDES valdes, Z.ZZA_QUANT quant, RTRIM(Z.ZZA_MOTIVO) motivo, RTRIM(Z.ZZA_STATUS) status,
+       RTRIM(Z.ZZA_INTEG) integ, Z.SEQ seq, C.CP_EMISSAO emissao, RTRIM(C.CP_ITEM) item
+FROM (SELECT Z0.*,
+             ROW_NUMBER() OVER (PARTITION BY Z0.ZZA_FILIAL, Z0.ZZA_TRANS, Z0.ZZA_PRODUT, Z0.ZZA_MATR
+                                ORDER BY Z0.ZZA_VALOR, Z0.ZZA_VALDES, Z0.ZZA_QUANT) AS SEQ
+      FROM BEQ_LWH.dbo.{TABELA_ZZA} Z0
+      WHERE ISNULL(RTRIM(Z0.ZZA_DATINC), '') = ''{del_zza.replace('Z.', 'Z0.')}) Z
+OUTER APPLY (SELECT X.CP_EMISSAO, X.CP_ITEM
+             FROM (SELECT C.CP_EMISSAO, C.CP_ITEM, ROW_NUMBER() OVER (ORDER BY C.CP_ITEM) AS RN
+                   FROM BEQ_LWH.dbo.{TABELA_SCP} C
+                   WHERE C.CP_FILIAL = Z.ZZA_FILIAL AND C.CP_NUM = Z.ZZA_TRANS AND C.CP_PRODUTO = Z.ZZA_PRODUT{del_scp}) X
+             WHERE X.RN = Z.SEQ) C
+"""
+    try:
+        conn = pyodbc.connect(f"DRIVER={{SQL Server}};SERVER={SERVIDOR},{PORTA};DATABASE={BANCO};UID={USUARIO};PWD={SENHA}")
+        print("  Lendo os descontos antigos sem data de inclusão...")
+        df = pd.read_sql(sql, conn)
+        conn.close()
+    except Exception as e:
+        print("  (não consegui ler os descontos sem data:", e, ")")
+        return
+    regs, vistos = [], set()
+    agora = datetime.now().isoformat()
+    for _, r in df.iterrows():
+        chave = "|".join([txt(r["filial"]), txt(r["sa"]), txt(r["produto"]), txt(r["matricula"]), "SEMDATA",
+                          txt(r["item"]) or f"L{int(float(txt(r['seq']) or 1))}"])
+        if chave in vistos:
+            continue
+        vistos.add(chave)
+        regs.append({
+            "chave": chave, "filial": txt(r["filial"]), "sa": txt(r["sa"]), "item": txt(r["item"]) or None,
+            "emissao": data_iso(r["emissao"]), "matricula": txt(r["matricula"]), "produto": txt(r["produto"]),
+            "quantidade": num(r["quant"]), "valor": num(r["valor"]), "valor_desconto": num(r["valdes"]),
+            "motivo": txt(r["motivo"]) or None, "status": txt(r["status"]) or None, "integrado": txt(r["integ"]) or None,
+            "atualizado_em": agora,
+        })
+    try:
+        LOTE = 500
+        for i in range(0, len(regs), LOTE):
+            sb.table("descontos_epi_hist").upsert(regs[i:i + LOTE], on_conflict="chave").execute()
+        # o que sumiu da ZZA (ou ganhou data e passou para a descontos_epi) sai daqui
+        sb.table("descontos_epi_hist").delete().lt("atualizado_em", agora).execute()
+        print(f"✅ {len(regs)} descontos antigos sem data gravados no histórico.")
+    except Exception as e:
+        print("  (não consegui gravar os descontos sem data — a tabela descontos_epi_hist já foi criada?", e, ")")
 
 
 if __name__ == "__main__":
