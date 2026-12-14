@@ -894,7 +894,8 @@ function excelTitulos(tudo){
   if(!l.length)return alert('Nenhum título com esses filtros.');
   if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
   // aba "Títulos" = exatamente a tabela do painel: mesmas colunas, mesma ordem, mesmos títulos e os valores como aparecem na tela
-  let cols=TIT_COLS,nomes=titEtapas({medicao:'x'}).map(x=>x.nome.replace('Medição (pelo pedido)','Início da medição'));
+  // no Excel só as datas, em ordem cronológica (sem as colunas ⏱ dias entre elas)
+  let cols=TIT_COLS.filter(c=>c[2]!=='s'),nomes=titEtapas({medicao:'x'}).map(x=>x.nome.replace('Medição (pelo pedido)','Início da medição'));
   let cab=cols.map(c=>c[2]==='s'?'⏱ dias':c[0]);
   let val=(c,r)=>{let v=c[1](r),t=c[2];
     if(c[0]==='Medição'&&!v)return 'sem medição';
@@ -916,11 +917,6 @@ function excelTitulos(tudo){
   let ws2=XLSX.utils.json_to_sheet(sg);ws2['!cols']=[{wch:44},{wch:8},{wch:13},{wch:15},{wch:12},{wch:16}];
   let st={};l.forEach(r=>{let k=titStatus(r)||'(sem vencimento)';st[k]=(st[k]||0)+1});
   XLSX.utils.sheet_add_json(ws2,[{}].concat(Object.entries(st).map(([k,v])=>({'Etapa':'Status: '+k,'Linhas':v}))),{origin:-1,skipHeader:true});
-  let leg=[['Legenda'],['Status: lançada 10 dias ou mais antes do vencimento = Em dia; nos 10 dias antes = Atrasada; depois do vencimento = Vencida; sem lançamento conta até hoje.'],
-    ['SLA em dias corridos. Etapa em aberto (ainda não terminou) é contada até hoje e fica fora do SLA geral.'],['Atraso (vencimento → baixa): negativo = pago antes do vencimento.'],
-    ['Encerramento medição sem data na CND (cópia parou em 22/06/2026) = data do pedido.'],['Origem SEM MEDIÇÃO = pedido de serviço feito sem medição; o SLA começa na data do pedido.'],['Integração NFe = data de integração do NFe Master (só quando a nota foi achada lá).'],['Datas em ordem cronológica, com o SLA (dias) entre cada data e a seguinte. Emissão nota de título sem nota, envio e recebimento da validação = digitadas na tela.'],
-    [tudo?'Todas as linhas carregadas (sem filtro).':'Linhas do filtro aplicado na tela.']];
-  XLSX.utils.sheet_add_aoa(ws2,[[]].concat(leg),{origin:-1});
   let wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Títulos');XLSX.utils.book_append_sheet(wb,ws2,'SLA geral');
   XLSX.writeFile(wb,'titulos_medicoes_'+(tudo?'tudo_':'')+new Date().toISOString().slice(0,10)+'.xlsx');
 }
