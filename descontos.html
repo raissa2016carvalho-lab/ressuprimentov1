@@ -63,6 +63,7 @@ tr.conf td:first-child{box-shadow:inset 4px 0 #1e40af}.ck-conf{width:18px;height
 #hist-caixa th,#hist-caixa td{padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:top}
 #hist-caixa tr.atual td{background:#eff6ff;font-weight:600}
 a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
+.t-aval th{white-space:normal;vertical-align:bottom}.t-aval td,.t-aval th{padding-left:6px;padding-right:6px}
 </style>
 <body class="bq-trancado">
 
@@ -161,7 +162,7 @@ const fmtR=v=>'R$ '+(Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits
 const fmtD=d=>d?new Date(String(d).slice(0,10)+'T12:00').toLocaleDateString('pt-BR'):'–';
 const MESES=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 let ULT_LOTE=null,ULT_EXP=null,HIST=[];
-let userEmail='',isAdmin=false,MEUS_CC=null,DADOS=[],DEC={},NOME_CC={},ULT_FECHADO=null,FECHADO=false,VISAO='lista',GER_CC={},NAO_GER=new Set(),COORD=new Set();
+let userEmail='',isAdmin=false,MEUS_CC=null,DADOS=[],DEC={},NOME_CC={},ULT_FECHADO=null,FECHADO=false,TODOS=false,VISAO='lista',GER_CC={},NAO_GER=new Set(),COORD=new Set();
 const MOTIVO={'1':'Perda','2':'Roubo','3':'Desgaste','4':'Defeito','5':'Admissional','6':'Mal uso','7':'Manutenção','8':'Transferência','9':'Consumo','A':'Mobilização','C':'Complementação'};
 // Período fechado = já foi integrado na folha: no Protheus, ZZA_INTEG = S (descontado) ou N (abonado).
 // O último dia com desconto integrado (S) marca o fim dos fechados; o período em aberto é o seguinte.
@@ -196,8 +197,9 @@ async function todas(q){let out=[];for(let o=0;;o+=1000){let{data,error}=await q
 async function carregar(){
   $('tb').innerHTML='<tr><td colspan="12" class="vazio">Carregando os descontos...</td></tr>';
   let [ini,fim]=$('f-per').value.split('|');
-  FECHADO=!!(ULT_FECHADO&&fim<=ULT_FECHADO);
-  if($('btns-massa'))$('btns-massa').style.display=FECHADO?'none':'flex';
+  TODOS=$('f-per').selectedIndex===0&&$('f-per').options[0]&&$('f-per').options[0].dataset.todos==='1';
+  FECHADO=!TODOS&&!!(ULT_FECHADO&&fim<=ULT_FECHADO);
+  if($('btns-massa'))$('btns-massa').style.display=FECHADO||TODOS?'none':'flex';
   try{
     DADOS=await todas(()=>{let q=db.from('descontos_epi').select('*').gte('datinc',ini).lte('datinc',fim).order('datinc').order('nome');if(MEUS_CC)q=q.in('cc',MEUS_CC);return q});
     DADOS=DADOS.filter(descValido);
@@ -212,10 +214,13 @@ async function carregar(){
   fs.value=vf;fc.value=vc;
   await carregarGrupos();
   $('aviso').innerHTML=!DADOS.length?'<div class="aviso">Nenhum desconto neste período. Se for o primeiro uso, rode o <b>sync_descontos_epi.py</b> no seu PC.</div>'
+    :TODOS?'<div class="aviso" style="background:#eff6ff;color:#1e40af">📚 Todos os períodos: os fechados ficam só para consulta (o que foi para a folha), os em aberto seguem a decisão atual. Para o arquivo do Protheus e as ações em massa, escolha um período.</div>'
     :FECHADO?'<div class="aviso" style="background:#f1f5f9;color:#475569">🔒 Período fechado: já foi integrado na folha. <b>Descontado</b> = S no Protheus · <b>Abonado</b> = N. Só consulta.</div>':'';
   HIST=[];gerOpcoes();desenhar();carregarExportacao();
 }
-const decDe=d=>FECHADO?(d.integrado==='S'?'descontar':'abonar'):((DEC[d.chave]||{}).decisao||(DEC[d.chave]||{}).gerente_decisao||'');
+// fechado por linha: no "Todos os períodos" cada desconto segue o seu período
+const fechD=d=>FECHADO||(TODOS&&abFech(d));
+const decDe=d=>fechD(d)?(d.integrado==='S'?'descontar':'abonar'):((DEC[d.chave]||{}).decisao||(DEC[d.chave]||{}).gerente_decisao||'');
 // quanto foi usado: dias desde a entrega anterior (qtd_dias do Protheus) ÷ vida útil
 const usoPct=d=>d.qtd_dias!=null&&Number(d.vida_util)>0?Number(d.qtd_dias)/Number(d.vida_util):null;
 const faltaPct=d=>Number(d.valor)>0?Math.min(1,Math.max(0,(Number(d.valor_desconto)||0)/Number(d.valor))):null;
@@ -318,11 +323,11 @@ function desenharLista(L){
       <td class="n">${fmtR(d.valor)}</td><td class="n" style="font-weight:700">${fmtR(d.valor_desconto)}</td>
       <td style="max-width:190px;font-size:11.5px">${esc(d.observacao||'')}${d.motivo?`<div class="cz">${esc(MOTIVO[d.motivo]||'motivo '+d.motivo)}</div>`:''}</td>
       <td style="font-size:11.5px;max-width:170px">${dc.foto_path?`<div><a href="#" onclick="verFoto('${esc(d.chave)}');return false" title="Foto enviada por ${esc(String(dc.foto_por||'').split('@')[0])}${dc.foto_em?' em '+fmtD(dc.foto_em):''}">🖼 Ver foto</a> · <a href="#" onclick="apagarFoto('${esc(d.chave)}');return false" title="Apagar a foto" style="text-decoration:none">🗑️</a></div>`:''}${dc.gerente_decisao?`<b style="color:${dc.gerente_decisao==='abonar'?'#16a34a':'#ea580c'}">${dc.gerente_decisao==='abonar'?'Abonar':'Descontar'}</b><div class="cz">${esc(String(dc.gerente_por||'').split('@')[0])}${COORD.has(String(dc.gerente_por||'').toLowerCase())?' <span title="Coordenador" style="color:#7c3aed">🧭 coord.</span>':''} · ${fmtD(dc.gerente_em)}</div>${dc.gerente_obs?`<div style="color:#475569">“${esc(dc.gerente_obs)}”</div>`:''}`:'<span class="cz">aguardando</span>'}</td>
-      <td>${FECHADO?`<span class="dec"><button class="${de==='abonar'?'on-ab':'on-de'}" disabled title="Período fechado: ${d.integrado==='S'?'descontado e integrado na folha (S)':'abonado (N)'}">${de==='abonar'?'Abonado':'Descontado'}</button></span>`:
+      <td>${fechD(d)?`<span class="dec"><button class="${de==='abonar'?'on-ab':'on-de'}" disabled title="Período fechado: ${d.integrado==='S'?'descontado e integrado na folha (S)':'abonado (N)'}">${de==='abonar'?'Abonado':'Descontado'}</button></span>`:
         `<div class="dec"><button class="${de==='abonar'?'on-ab':''}" onclick="decidir('${esc(d.chave)}','abonar')">Abonar</button><button class="${de==='descontar'?'on-de':''}" onclick="decidir('${esc(d.chave)}','descontar')">Descontar</button></div>`}
-        ${!FECHADO&&!dc.decisao&&dc.gerente_decisao?'<div class="cz">pela resposta do gerente</div>':''}
-        ${!FECHADO&&dc.decidido_por&&dc.decisao?`<div class="cz" title="${esc(dc.decidido_por)}">${esc(String(dc.decidido_por).split('@')[0])} · ${fmtD(dc.decidido_em)}</div>`:''}
-        ${FECHADO?(dc.decisao==='abonar'&&dc.obs?`<div style="color:#475569;font-size:11.5px">“${esc(dc.obs)}”</div>`:''):`<textarea class="obs-dec" id="obs-${esc(d.chave)}" rows="2" placeholder="Observação (obrigatória para abonar)" oninput="OBS_RASC[this.id.slice(4)]=this.value;this.classList.remove('falta')" onchange="obsMudou('${esc(d.chave)}',this)">${esc(obsTxt(d.chave))}</textarea>`}</td>
+        ${!fechD(d)&&!dc.decisao&&dc.gerente_decisao?'<div class="cz">pela resposta do gerente</div>':''}
+        ${!fechD(d)&&dc.decidido_por&&dc.decisao?`<div class="cz" title="${esc(dc.decidido_por)}">${esc(String(dc.decidido_por).split('@')[0])} · ${fmtD(dc.decidido_em)}</div>`:''}
+        ${fechD(d)?(dc.decisao==='abonar'&&dc.obs?`<div style="color:#475569;font-size:11.5px">“${esc(dc.obs)}”</div>`:''):`<textarea class="obs-dec" id="obs-${esc(d.chave)}" rows="2" placeholder="Observação (obrigatória para abonar)" oninput="OBS_RASC[this.id.slice(4)]=this.value;this.classList.remove('falta')" onchange="obsMudou('${esc(d.chave)}',this)">${esc(obsTxt(d.chave))}</textarea>`}</td>
       <td style="font-size:11.5px;white-space:nowrap">${(()=>{let a=altDe(d);return a?`${fmtDH(a.em)}<div class="cz" title="${esc(a.por)}">${esc(String(a.por).split('@')[0])}</div><div class="cz">${esc(a.oque)}</div>`:'<span class="cz">–</span>'})()}</td>
       <td style="text-align:center">${isAdmin?`<input type="checkbox" class="ck-conf" ${dc.conferido_em?'checked':''} onchange="conferir('${esc(d.chave)}',this)" title="${dc.conferido_em?'Avaliado por '+esc(String(dc.conferido_por||'').split('@')[0])+' em '+fmtD(dc.conferido_em):'Marcar como já avaliado'}">`:''}</td>
     </tr>`}).join('')||'<tr><td colspan="12" class="vazio">Nenhum desconto com esses filtros.</td></tr>';
@@ -364,8 +369,8 @@ function analiseAvaliacao(L){
   let med=dias.length?dias[Math.floor(dias.length/2)]:null;
   let card=(t,a,cor,sub)=>`<div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;background:#fff;min-width:150px;flex:1"><div class="cz" style="font-weight:700">${t}</div><div style="font-size:22px;font-weight:800;color:${cor}">${n(a.length)}</div><div class="cz">${fmtR(soma(a))} · ${pct(a.length,L.length)}${sub?' · '+sub:''}</div></div>`;
   // por pessoa
-  let pes={},add=(e,tipo,dec,d)=>{if(!e)return;e=String(e).toLowerCase();let v=Number(d.valor_desconto)||0,p=pes[e]=pes[e]||{e,tipo:new Set(),ch:new Set(),q:0,vt:0,abOp:0,deOp:0,abAl:0,deAl:0,qabOp:0,qdeOp:0,qabAl:0,qdeAl:0};p.tipo.add(tipo);
-    if(!p.ch.has(d.chave)){p.ch.add(d.chave);p.q++;p.vt+=v}let k=(dec==='abonar'?'ab':'de')+(tipo==='Operação'?'Op':'Al');p[k]+=v;p['q'+k]++};
+  let pes={},add=(e,tipo,dec,d)=>{if(!e)return;e=String(e).toLowerCase();let v=Number(d.valor_desconto)||0,p=pes[e]=pes[e]||{e,tipo:new Set(),ch:new Set(),q:0,vt:0,abOp:0,deOp:0,abAl:0,deAl:0,qabOp:0,qdeOp:0,qabAl:0,qdeAl:0,abR:0,deR:0,qabR:0,qdeR:0};p.tipo.add(tipo);
+    if(!p.ch.has(d.chave)){p.ch.add(d.chave);p.q++;p.vt+=v;let f=decDe(d);if(f==='abonar'){p.abR+=v;p.qabR++}else if(f==='descontar'){p.deR+=v;p.qdeR++}}let k=(dec==='abonar'?'ab':'de')+(tipo==='Operação'?'Op':'Al');p[k]+=v;p['q'+k]++};
   L.forEach(d=>{let x=DEC[d.chave]||{};if(x.gerente_decisao)add(x.gerente_por,'Operação',x.gerente_decisao,d);if(x.decisao)add(x.decidido_por,'Almoxarifado',x.decisao,d)});
   let lp=Object.values(pes).sort((a,b)=>b.vt-a.vt);
   let txt=[`Dos <b>${n(L.length)}</b> descontos (${fmtR(soma(L))}), a <b>operação</b> avaliou <b>${n(op.length)}</b> (${pct(op.length,L.length)}) e o <b>almoxarifado</b> decidiu <b>${n(al.length)}</b> (${pct(al.length,L.length)}).`,
@@ -376,10 +381,11 @@ function analiseAvaliacao(L){
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-weight:800">👥 Quem avaliou — operação × almoxarifado</div><button class="btn" onclick="excelAvaliacao()">⬇ Excel</button></div>
     <div style="font-size:13px;margin:8px 0 10px;line-height:1.5">${txt}</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${card('Operação',op,'#7c3aed','gerente respondeu')}${card('Almoxarifado',al,'#0f766e',`${n(manteve.length)} manteve · ${n(mudou.length)} mudou o gerente`)}${card('Ninguém avaliou',grp.nenhum,'#64748b')}</div>
-    <div class="tab" style="max-height:none"><table><thead><tr><th>Quem avaliou</th><th>Área</th><th class="n">Avaliações</th><th class="n" title="Soma do desconto de tudo que a pessoa avaliou">Valor gerado</th><th class="n">Abonado operação</th><th class="n">Descontado operação</th><th class="n">Abonado almoxarifado</th><th class="n">Descontado almoxarifado</th></tr></thead><tbody>${
+    <div class="tab" style="max-height:none"><table class="t-aval"><thead><tr><th>Quem avaliou</th><th>Área</th><th class="n">Avaliações</th><th class="n" title="Soma do desconto de tudo que a pessoa avaliou">Valor gerado</th><th class="n">Abonado operação</th><th class="n">Descontado operação</th><th class="n">Abonado almoxarifado</th><th class="n">Descontado almoxarifado</th><th class="n" title="O que ficou valendo no fim (decisão do almoxarifado, ou a do gerente se o almoxarifado não decidiu; em período fechado, o que foi para a folha)">Abono real</th><th class="n" title="O que ficou valendo no fim (decisão do almoxarifado, ou a do gerente se o almoxarifado não decidiu; em período fechado, o que foi para a folha)">Desconto real</th></tr></thead><tbody>${
       lp.map(p=>{let c=(v,q,cor)=>`<td class="n" style="color:${q?cor:'#94a3b8'}">${fmtR(v)}<div class="cz">${q?n(q)+' item(ns)':''}</div></td>`;
-        return `<tr><td style="font-weight:600" title="${esc(p.e)}">${esc(p.e.split('@')[0])}</td><td>${[...p.tipo].join(' e ')}</td><td class="n">${n(p.q)}</td><td class="n" style="font-weight:700">${fmtR(p.vt)}</td>${c(p.abOp,p.qabOp,'#16a34a')}${c(p.deOp,p.qdeOp,'#ea580c')}${c(p.abAl,p.qabAl,'#16a34a')}${c(p.deAl,p.qdeAl,'#ea580c')}</tr>`}).join('')||'<tr><td colspan="8" class="vazio">Ninguém avaliou nada com esses filtros.</td></tr>'}${lp.length?(()=>{let t=k=>lp.reduce((a,p)=>a+p[k],0),tq=k=>lp.reduce((a,p)=>a+p[k],0);
-        return `<tr style="font-weight:700;background:#f8fafc"><td>Total</td><td></td><td class="n"></td><td class="n">${fmtR(soma(op.concat(grp['so-alm'])))}</td><td class="n" style="color:#16a34a">${fmtR(t('abOp'))}<div class="cz">${n(tq('qabOp'))}</div></td><td class="n" style="color:#ea580c">${fmtR(t('deOp'))}<div class="cz">${n(tq('qdeOp'))}</div></td><td class="n" style="color:#16a34a">${fmtR(t('abAl'))}<div class="cz">${n(tq('qabAl'))}</div></td><td class="n" style="color:#ea580c">${fmtR(t('deAl'))}<div class="cz">${n(tq('qdeAl'))}</div></td></tr>`})():''}</tbody></table></div>
+        return `<tr><td style="font-weight:600" title="${esc(p.e)}">${esc(p.e.split('@')[0])}</td><td>${[...p.tipo].join(' e ')}</td><td class="n">${n(p.q)}</td><td class="n" style="font-weight:700">${fmtR(p.vt)}</td>${c(p.abOp,p.qabOp,'#16a34a')}${c(p.deOp,p.qdeOp,'#ea580c')}${c(p.abAl,p.qabAl,'#16a34a')}${c(p.deAl,p.qdeAl,'#ea580c')}${c(p.abR,p.qabR,'#15803d')}${c(p.deR,p.qdeR,'#c2410c')}</tr>`}).join('')||'<tr><td colspan="10" class="vazio">Ninguém avaliou nada com esses filtros.</td></tr>'}${lp.length?(()=>{let t=k=>lp.reduce((a,p)=>a+p[k],0),tq=k=>lp.reduce((a,p)=>a+p[k],0);
+        return `<tr style="font-weight:700;background:#f8fafc"><td>Total</td><td></td><td class="n"></td><td class="n">${fmtR(soma(op.concat(grp['so-alm'])))}</td><td class="n" style="color:#16a34a">${fmtR(t('abOp'))}<div class="cz">${n(tq('qabOp'))}</div></td><td class="n" style="color:#ea580c">${fmtR(t('deOp'))}<div class="cz">${n(tq('qdeOp'))}</div></td><td class="n" style="color:#16a34a">${fmtR(t('abAl'))}<div class="cz">${n(tq('qabAl'))}</div></td><td class="n" style="color:#ea580c">${fmtR(t('deAl'))}<div class="cz">${n(tq('qdeAl'))}</div></td>${(()=>{let av=op.concat(grp['so-alm']),fa=av.filter(d=>decDe(d)==='abonar'),fd=av.filter(d=>decDe(d)==='descontar');
+          return `<td class="n" style="color:#15803d">${fmtR(soma(fa))}<div class="cz">${n(fa.length)}</div></td><td class="n" style="color:#c2410c">${fmtR(soma(fd))}<div class="cz">${n(fd.length)}</div></td>`})()}</tr>`})():''}</tbody></table></div>
     <div class="cz" style="margin-top:6px">Operação = resposta do gerente (Abonar/Descontar). Almoxarifado = decisão final dada no painel. Vale para a lista filtrada (período, filial, CC, gerente...). Use o filtro "Avaliado por" para ver cada grupo na lista.</div></div>`;
 }
 function excelAvaliacao(){
@@ -599,6 +605,7 @@ function csvDe(lista){
   return '\ufeff'+L.join('\r\n')+'\r\n';
 }
 async function exportar(){
+  if(TODOS)return alert('Para gerar o arquivo do Protheus, escolha um período da folha (não "Todos os períodos").');
   let L=filtrados();if(!L.length)return alert('Nada para exportar com esses filtros.');
   let gr=($('f-grp')||{}).value;
   if(gr&&!confirm(`Atenção: o filtro de GRUPO está ligado (${nomeGrupo(gr)}). O arquivo vai sair SÓ com os descontos desse grupo.\n\nPara mandar tudo para o Protheus, cancele e volte o Grupo para "Todos".\n\nExportar só esse grupo assim mesmo?`))return;
@@ -688,7 +695,7 @@ async function desfazerLote(){
 async function carregarExportacao(){
   try{let{data}=await db.from('descontos_exportacao').select('*').eq('periodo',$('f-per').value).order('em',{ascending:false}).limit(1);ULT_EXP=data&&data[0]||null}catch(e){ULT_EXP=null}
   let el=$('aviso-exp');if(!el){el=document.createElement('div');el.id='aviso-exp';$('aviso').after(el)}
-  if(!ULT_EXP||FECHADO){el.innerHTML='';return}
+  if(!ULT_EXP||FECHADO||TODOS){el.innerHTML='';return}
   let mud=DADOS.filter(d=>{let x=DEC[d.chave]||{};return [x.decidido_em,x.gerente_em].some(t=>t&&t>ULT_EXP.em)}).length;
   el.innerHTML=`<div class="aviso" style="background:${mud?'#fee2e2':'#ecfdf5'};color:${mud?'#991b1b':'#065f46'}">⬇ Arquivo deste período baixado em <b>${new Date(ULT_EXP.em).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})}</b> por ${esc(String(ULT_EXP.por||'').split('@')[0])}${ULT_EXP.filtro?' ('+esc(ULT_EXP.filtro)+')':''}: ${ULT_EXP.linhas} linhas, ${ULT_EXP.descontadas} a descontar.`+
     (mud?` <b>${mud} decisão(ões) mudaram depois disso — baixe o arquivo de novo antes de importar no Protheus.</b>`:' Nada mudou depois.')+`</div>`;
@@ -707,7 +714,7 @@ async function desenharHist(){
   el.innerHTML=`<div class="tab" style="max-height:calc(100vh - 290px)"><table><thead><tr><th>Quando</th><th>Quem</th><th>Funcionário</th><th>Produto</th><th>O que mudou</th><th>Antes</th><th>Depois</th><th></th></tr></thead><tbody>${
     L.map(h=>{let d=por[h.chave]||{},campo=h.decisao_ant!==h.decisao_nova?'final':h.gerente_ant!==h.gerente_nova?'gerente':'obs',
       a=campo==='final'?h.decisao_ant:campo==='gerente'?h.gerente_ant:h.obs_ant,n=campo==='final'?h.decisao_nova:campo==='gerente'?h.gerente_nova:h.obs_nova;
-      let pode=isAdmin&&!FECHADO&&campo==='final'&&((DEC[h.chave]||{}).decisao||null)===(n||null);
+      let pode=isAdmin&&!FECHADO&&!TODOS&&campo==='final'&&((DEC[h.chave]||{}).decisao||null)===(n||null);
       return `<tr><td style="white-space:nowrap">${new Date(h.em).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})}</td><td>${esc(String(h.por||'').split('@')[0])}</td>
         <td>${esc(d.nome||'')}<div class="cz">${esc(d.matricula||'')}</div></td><td>${esc(d.descricao||'')}<div class="cz">SA ${esc(d.sa||'')}</div></td>
         <td>${campo==='final'?'Decisão final':campo==='gerente'?'Resposta do gerente':'Justificativa'}${h.lote&&h.lote.startsWith('massa')?' <span class="cz">(em massa)</span>':h.lote&&h.lote.startsWith('desfeito')?' <span class="cz">(desfeito)</span>':''}</td>
@@ -1039,7 +1046,7 @@ async function liberar(email){
   let pers=periodos(),aberto=pers.slice().reverse().find(p=>!ULT_FECHADO||p.fim>ULT_FECHADO);
   // o período que contém o último dia integrado também é fechado: fecha até o fim dele
   if(ULT_FECHADO){let f=pers.find(p=>p.ini<=ULT_FECHADO&&ULT_FECHADO<=p.fim);if(f)ULT_FECHADO=f.fim;aberto=pers.slice().reverse().find(p=>p.fim>ULT_FECHADO)}
-  $('f-per').innerHTML=pers.map(p=>`<option value="${p.ini}|${p.fim}"${aberto&&p.ini===aberto.ini?' selected':''}>${p.rot}${ULT_FECHADO&&p.fim<=ULT_FECHADO?' · fechado':aberto&&p.ini===aberto.ini?' · EM ABERTO':''}</option>`).join('');
+  $('f-per').innerHTML=(pers.length?`<option data-todos="1" value="${pers.reduce((a,p)=>p.ini<a?p.ini:a,pers[0].ini)}|${pers.reduce((a,p)=>p.fim>a?p.fim:a,pers[0].fim)}">Todos os períodos (${pers.length})</option>`:'')+pers.map(p=>`<option value="${p.ini}|${p.fim}"${aberto&&p.ini===aberto.ini?' selected':''}>${p.rot}${ULT_FECHADO&&p.fim<=ULT_FECHADO?' · fechado':aberto&&p.ini===aberto.ini?' · EM ABERTO':''}</option>`).join('');
   carregar();
 }
 async function entrar(){
