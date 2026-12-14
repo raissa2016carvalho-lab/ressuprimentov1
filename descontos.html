@@ -126,9 +126,9 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
     <thead><tr>
       <th data-ord="emissao">Emissão / SA</th><th data-ord="cc" title="Centro de custo e quem fez a SA no Protheus (CP_SOLICIT)">CC / Solicitante</th><th data-ord="nome">Funcionário</th><th data-ord="produto">Produto</th>
       <th class="n" data-ord="vida" title="Dias de uso (desde a entrega anterior) ÷ vida útil do material, e quantos dias faltavam quando trocou">Vida útil / uso / faltava</th><th class="n" data-ord="valor">Custo do material</th><th class="n" data-ord="desconto">Desconto</th>
-      <th data-ord="obs">Observação da SA</th><th data-ord="gerente">Resposta do gerente</th><th data-ord="decisao">Decisão final</th><th data-ord="conf" title="Marque o que você já avaliou, para não se perder">Já<br>avaliei</th>
+      <th data-ord="obs">Observação da SA</th><th data-ord="gerente">Resposta do gerente</th><th data-ord="decisao">Decisão final</th><th data-ord="alt" title="Última vez que mexeram neste desconto: resposta do gerente, decisão do almoxarifado, 'já avaliei' ou foto">Última<br>alteração</th><th data-ord="conf" title="Marque o que você já avaliou, para não se perder">Já<br>avaliei</th>
     </tr></thead>
-    <tbody id="tb"><tr><td colspan="11" class="vazio">Carregando...</td></tr></tbody>
+    <tbody id="tb"><tr><td colspan="12" class="vazio">Carregando...</td></tr></tbody>
   </table></div>
   </div>
 </div>
@@ -194,7 +194,7 @@ const descValido=d=>String(d.sa||'').replace(/[\s.\-]/g,'')!==''&&String(d.matri
 async function todas(q){let out=[];for(let o=0;;o+=1000){let{data,error}=await q().range(o,o+999);if(error)throw error;out=out.concat(data||[]);if(!data||data.length<1000)break}return out}
 
 async function carregar(){
-  $('tb').innerHTML='<tr><td colspan="11" class="vazio">Carregando os descontos...</td></tr>';
+  $('tb').innerHTML='<tr><td colspan="12" class="vazio">Carregando os descontos...</td></tr>';
   let [ini,fim]=$('f-per').value.split('|');
   FECHADO=!!(ULT_FECHADO&&fim<=ULT_FECHADO);
   if($('btns-massa'))$('btns-massa').style.display=FECHADO?'none':'flex';
@@ -203,7 +203,7 @@ async function carregar(){
     DADOS=DADOS.filter(descValido);
     DEC={};let ch=DADOS.map(d=>d.chave);
     for(let i=0;i<ch.length;i+=200){let{data}=await db.from('descontos_decisao').select('*').in('chave',ch.slice(i,i+200));(data||[]).forEach(x=>DEC[x.chave]=x)}
-  }catch(e){$('tb').innerHTML='<tr><td colspan="11" class="vazio">Não consegui carregar: '+esc(e.message||e)+'</td></tr>';return}
+  }catch(e){$('tb').innerHTML='<tr><td colspan="12" class="vazio">Não consegui carregar: '+esc(e.message||e)+'</td></tr>';return}
   // filtros de filial e CC com o que veio no período
   let fs=$('f-fil'),fc=$('f-cc'),vf=fs.value,vc=fc.value;
   fs.innerHTML='<option value="">Todas</option>'+[...new Set(DADOS.map(d=>d.filial))].sort().map(f=>`<option>${esc(f)}</option>`).join('');
@@ -293,7 +293,12 @@ function desenharKpis(L){
 let ORD={k:'',dir:1};
 const ORD_VAL={emissao:d=>String(d.emissao||'')+String(d.sa||''),cc:d=>String(d.cc||''),nome:d=>String(d.nome||'').toLowerCase(),produto:d=>String(d.descricao||'').toLowerCase(),
   vida:d=>{let u=usoPct(d);return u==null?9:u},valor:d=>Number(d.valor)||0,desconto:d=>Number(d.valor_desconto)||0,obs:d=>String(d.observacao||'').toLowerCase(),
-  gerente:d=>(DEC[d.chave]||{}).gerente_decisao||'',decisao:d=>decDe(d),conf:d=>(DEC[d.chave]||{}).conferido_em?1:0};
+  gerente:d=>(DEC[d.chave]||{}).gerente_decisao||'',decisao:d=>decDe(d),conf:d=>(DEC[d.chave]||{}).conferido_em?1:0,alt:d=>(altDe(d)||{}).em||''};
+// última alteração do desconto: a mais recente entre resposta do gerente, decisão do almoxarifado, "já avaliei" e foto
+function altDe(d){let x=DEC[d.chave]||{},u=null;
+  [['gerente_em','gerente_por','Resposta do gerente'],['decidido_em','decidido_por','Decisão do almoxarifado'],['conferido_em','conferido_por','Marcou "já avaliei"'],['foto_em','foto_por','Foto']]
+    .forEach(([e,p,o])=>{if(x[e]&&(!u||String(x[e])>u.em))u={em:String(x[e]),por:x[p]||'',oque:o}});return u}
+function fmtDH(v){let t=new Date(v);return isNaN(t)?'':t.toLocaleDateString('pt-BR')+' '+t.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}
 function ordenarPor(k){ORD=ORD.k!==k?{k,dir:1}:ORD.dir===1?{k,dir:-1}:{k:'',dir:1};desenhar()}
 document.addEventListener('click',e=>{let th=e.target.closest&&e.target.closest('#caixa-lista th[data-ord]');if(th)ordenarPor(th.dataset.ord)});
 function desenharLista(L){
@@ -318,8 +323,9 @@ function desenharLista(L){
         ${!FECHADO&&!dc.decisao&&dc.gerente_decisao?'<div class="cz">pela resposta do gerente</div>':''}
         ${!FECHADO&&dc.decidido_por&&dc.decisao?`<div class="cz" title="${esc(dc.decidido_por)}">${esc(String(dc.decidido_por).split('@')[0])} · ${fmtD(dc.decidido_em)}</div>`:''}
         ${FECHADO?(dc.decisao==='abonar'&&dc.obs?`<div style="color:#475569;font-size:11.5px">“${esc(dc.obs)}”</div>`:''):`<textarea class="obs-dec" id="obs-${esc(d.chave)}" rows="2" placeholder="Observação (obrigatória para abonar)" oninput="OBS_RASC[this.id.slice(4)]=this.value;this.classList.remove('falta')" onchange="obsMudou('${esc(d.chave)}',this)">${esc(obsTxt(d.chave))}</textarea>`}</td>
+      <td style="font-size:11.5px;white-space:nowrap">${(()=>{let a=altDe(d);return a?`${fmtDH(a.em)}<div class="cz" title="${esc(a.por)}">${esc(String(a.por).split('@')[0])}</div><div class="cz">${esc(a.oque)}</div>`:'<span class="cz">–</span>'})()}</td>
       <td style="text-align:center">${isAdmin?`<input type="checkbox" class="ck-conf" ${dc.conferido_em?'checked':''} onchange="conferir('${esc(d.chave)}',this)" title="${dc.conferido_em?'Avaliado por '+esc(String(dc.conferido_por||'').split('@')[0])+' em '+fmtD(dc.conferido_em):'Marcar como já avaliado'}">`:''}</td>
-    </tr>`}).join('')||'<tr><td colspan="11" class="vazio">Nenhum desconto com esses filtros.</td></tr>';
+    </tr>`}).join('')||'<tr><td colspan="12" class="vazio">Nenhum desconto com esses filtros.</td></tr>';
 }
 // ── Análise: por gerente (pelo cadastro de gerentes × CC) e por centro de custo ──
 function desenharAnalise(L){
@@ -374,10 +380,10 @@ function analiseAvaliacao(L){
 function excelAvaliacao(){
   if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
   let L=filtrados(),rot={ambos:'Operação e almoxarifado','so-op':'Só operação','so-alm':'Só almoxarifado',nenhum:'Ninguém'},dt=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'';
-  let linhas=L.map(d=>{let x=DEC[d.chave]||{};return {'Período (inclusão)':dt(d.datinc),'Filial':d.filial,'SA':d.sa,'Emissão SA':dt(d.emissao),'CC':d.cc,'Matrícula':d.matricula,'Nome':d.nome,'Produto':d.produto,'Descrição':d.descricao,
-    'Valor desconto':Number(d.valor_desconto)||0,'Avaliado por':rot[avDe(d)],'Gerente (operação)':x.gerente_por||'','Resposta do gerente':x.gerente_decisao||'','Respondido em':dt(x.gerente_em),'Obs. do gerente':x.gerente_obs||'',
-    'Almoxarifado':x.decidido_por||'','Decisão do almoxarifado':x.decisao||'','Decidido em':dt(x.decidido_em),'Obs. do almoxarifado':x.obs||'',
-    'Almoxarifado manteve o gerente?':x.decisao&&x.gerente_decisao?(x.decisao===x.gerente_decisao?'manteve':'mudou'):'','Decisão final':decDe(d)||'pendente'}});
+  let linhas=L.map(d=>{let x=DEC[d.chave]||{},a=altDe(d)||{};return {'Período (inclusão)':dt(d.datinc),'Filial':d.filial,'SA':d.sa,'Emissão SA':dt(d.emissao),'CC':d.cc,'Matrícula':d.matricula,'Nome':d.nome,'Produto':d.produto,'Descrição':d.descricao,
+    'Valor desconto':Number(d.valor_desconto)||0,'Avaliado por':rot[avDe(d)],'Gerente (operação)':x.gerente_por||'','Resposta do gerente':x.gerente_decisao||'','Respondido em':fmtDH(x.gerente_em),'Obs. do gerente':x.gerente_obs||'',
+    'Almoxarifado':x.decidido_por||'','Decisão do almoxarifado':x.decisao||'','Decidido em':fmtDH(x.decidido_em),'Obs. do almoxarifado':x.obs||'',
+    'Almoxarifado manteve o gerente?':x.decisao&&x.gerente_decisao?(x.decisao===x.gerente_decisao?'manteve':'mudou'):'','Decisão final':decDe(d)||'pendente','Última alteração':a.em?fmtDH(a.em):'','Alterado por':a.por||'','O que foi alterado':a.oque||''}});
   let ws=XLSX.utils.json_to_sheet(linhas),wb=XLSX.utils.book_new();ws['!autofilter']={ref:ws['!ref']};
   XLSX.utils.book_append_sheet(wb,ws,'Avaliações');XLSX.writeFile(wb,'descontos_quem_avaliou_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
