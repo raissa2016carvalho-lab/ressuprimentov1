@@ -729,7 +729,12 @@ async function carregarTitulos(){
 const tD=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'';
 const tDt=v=>v?new Date(String(v).slice(0,10)+'T00:00:00'):null;
 const tDias=(a,b)=>a&&b?Math.round((tDt(b)-tDt(a))/864e5):null;
-const TIT_CAMPOS=[['dt_criacao','Criação da medição'],['dt_pedido','Data do pedido'],['dt_emissao_nf','Emissão da nota'],['dt_lancamento','Lançamento no Protheus'],['dt_emissao_titulo','Emissão do título'],['dt_vencimento_real','Vencimento real'],['dt_baixa','Baixa do título']];
+// "Período pela": todas as datas da tabela, na mesma ordem cronológica das colunas
+const TIT_CAMPOS=[['dt_criacao','Criação da medição'],['dt_encerramento','Encerramento da medição'],['dt_emissao_nf','Emissão da nota'],['dt_pedido','Data do pedido'],
+  ['dt_envio_validacao','Data envio validação'],['dt_receb_validacao','Data recebimento validação'],['dt_integracao','Integração NFe'],['dt_lancamento','Lançamento no Protheus'],
+  ['dt_emissao_titulo','Emissão do título'],['dt_vencimento','Vencimento'],['dt_vencimento_real','Vencimento real'],['dt_baixa','Baixa do título']];
+// data usada no período: criação sem data = data do pedido; encerramento sem data (cópia da CND parada) = data do pedido, só p/ medição
+const titDataCampo=(r,c)=>String(r[c]||(c==='dt_criacao'?r.dt_pedido:c==='dt_encerramento'&&r.medicao?r.dt_pedido:'')||'').slice(0,10);
 function titSituacao(r){let hoje=_iso(new Date());
   if(!r.titulo_numero)return r.nota?'sem título':'sem nota';
   if(r.dt_baixa&&!(Number(r.saldo_titulo)>0.009))return 'baixado';
@@ -756,11 +761,11 @@ function titFiltrados(){
     if(TIT_F.setor){let x=titSetor(r);if(TIT_F.setor==='__sem'?x:x!==TIT_F.setor)return false}
     if(TIT_F.st&&titStatus(r)!==TIT_F.st)return false;
     if(TIT_F.org==='com'&&!r.medicao||TIT_F.org==='sem'&&r.medicao)return false;
-    let d=String(r[c]||(c==='dt_criacao'?r.dt_pedido:'')||'').slice(0,10);
+    let d=titDataCampo(r,c);
     if((de||ate)&&!d)return false;if(de&&d<de)return false;if(ate&&d>ate)return false;
     if(q){let t=[r.filial,r.contrato,r.medicao,r.pedido,r.produtos,r.fornecedor,r.nome_fornecedor,r.nome_fantasia,r.cnpj,r.nota,r.titulo_numero].join(' ').toLowerCase();
       if(!q.split(/\s+/).every(p=>t.includes(p.replace(/[.\/-]/g,''))||t.includes(p)))return false}
-    return true}).sort((a,b)=>String(b[c]||'').localeCompare(String(a[c]||''))||String(a.chave).localeCompare(String(b.chave)))}
+    return true}).sort((a,b)=>titDataCampo(b,c).localeCompare(titDataCampo(a,c))||String(a.chave).localeCompare(String(b.chave)))}
 // colunas da tabela e do Excel: [título, valor, tipo]
 // Colunas fixas primeiro; depois todas as datas em ordem cronológica, com o SLA (dias) entre cada data e a seguinte.
 // 'm' = data digitada na tela (tabela titulos_manual). Emissão nota: vem da nota; título sem nota → digitada.
