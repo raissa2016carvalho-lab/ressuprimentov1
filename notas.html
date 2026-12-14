@@ -760,8 +760,11 @@ const TIT_DATAS=[
   ['Data envio validação',r=>r.dt_envio_validacao,'m','dt_envio_validacao'],['Data recebimento validação',r=>r.dt_receb_validacao,'m','dt_receb_validacao'],
   ['Integração NFe',r=>r.dt_integracao],['Lançamento Protheus',r=>r.dt_lancamento],['Emissão título',r=>r.dt_emissao_titulo],
   ['Vencimento',r=>r.dt_vencimento,'semSla'],['Vencimento real',r=>r.dt_vencimento_real],['Baixa',r=>r.dt_baixa]];
+// Uma linha = um produto. Medição tem sempre 1 produto; o pedido feito sem medição pode ter vários itens:
+// mostra o item de serviço (código 7…) ou, se não houver, o primeiro. Os demais ficam só no "passar o mouse".
+function titProduto(r){let ps=String(r.produtos||'').split(/,\s*/).filter(Boolean);return ps.find(p=>p[0]==='7')||ps[0]||null}
 const TIT_COLS=[
-  ['Status',r=>titStatus(r)],['Filial',r=>r.filial],['Contrato',r=>r.contrato],['Medição',r=>r.medicao],['Pedido',r=>r.pedido],['Produtos',r=>r.produtos],['Qtd produtos',r=>r.qtd_produtos,'n'],
+  ['Status',r=>titStatus(r)],['Filial',r=>r.filial],['Contrato',r=>r.contrato],['Medição',r=>r.medicao],['Pedido',r=>r.pedido],['Produtos',r=>titProduto(r)],
   ['Origem',r=>r.origem],['Fornecedor',r=>r.fornecedor],['Loja',r=>r.loja],['Nome fornecedor',r=>r.nome_fornecedor],['Nome fantasia',r=>r.nome_fantasia],['CNPJ',r=>r.cnpj,'cnpj'],
   ['Valor pedido',r=>r.valor_pedido,'r'],['Nota',r=>r.nota],['Série',r=>r.serie],['Espécie',r=>r.especie],['Tipo nota',r=>r.tipo_nota],['Valor nota',r=>r.valor_nf,'r'],
   ['Prefixo título',r=>r.titulo_prefixo],['Nº título',r=>r.titulo_numero],['Parcela',r=>r.titulo_parcela],['Tipo título',r=>r.titulo_tipo],
@@ -802,8 +805,8 @@ function renderTitulos(){
     if(t==='cnpj')return '<td class="cnpj" style="white-space:nowrap">'+fmtCnpj(v)+'</td>';
     if(t==='s')return '<td class="num" title="'+esc(c[0].slice(4))+'"><b style="color:'+_corSla(Math.abs(v))+'">'+v+'</b></td>';
     if(c[0]==='Situação'){let cor={baixado:'#16a34a',vencido:'#dc2626','em aberto':'#b45309'}[v]||'#64748b';return '<td style="white-space:nowrap"><b style="color:'+cor+'">'+esc(v)+'</b></td>'}
-    if(c[0]==='Produtos'){let ps=String(v).split(/,\s*/).filter(Boolean);
-      return '<td style="white-space:nowrap;font-family:ui-monospace,monospace;font-size:11.5px" title="'+esc(ps.join('\n'))+'">'+esc(ps[0]||'')+(ps.length>1?' <span style="font-family:inherit;background:#eef2ff;color:#4338ca;border-radius:99px;padding:1px 6px;font-size:10.5px;font-weight:700">+'+(ps.length-1)+'</span>':'')+'</td>'}
+    if(c[0]==='Produtos'){let ps=String(r.produtos||'').split(/,\s*/).filter(Boolean),tt=ps.length>1?'Pedido sem medição com '+ps.length+' itens:\n'+ps.join('\n'):v;
+      return '<td style="white-space:nowrap;font-family:ui-monospace,monospace;font-size:11.5px" title="'+esc(tt)+'">'+esc(v)+'</td>'}
     return '<td style="white-space:nowrap">'+esc(v)+'</td>'};
   let kpi=(val,lab,sub,cor)=>'<div class="tit-kpi"><b style="color:'+(cor||'#0f172a')+'">'+val+'</b><span>'+lab+(sub?'<i>'+sub+'</i>':'')+'</span></div>';
   let lado='<aside class="tit-side">'+
