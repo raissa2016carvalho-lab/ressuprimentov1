@@ -895,7 +895,10 @@ function excelTitulos(tudo){
   if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
   // aba "Títulos" = exatamente a tabela do painel: mesmas colunas, mesma ordem, mesmos títulos e os valores como aparecem na tela
   // no Excel só as datas, em ordem cronológica (sem as colunas ⏱ dias entre elas)
-  let cols=TIT_COLS.filter(c=>c[2]!=='s'),nomes=titEtapas({medicao:'x'}).map(x=>x.nome.replace('Medição (pelo pedido)','Início da medição'));
+  let cols=TIT_COLS.filter(c=>c[2]!=='s');
+  // no Excel a Emissão nota vem como a primeira das datas; as demais seguem na ordem da tabela
+  {let k=cols.findIndex(c=>c[0]==='Emissão nota'),p=cols.findIndex(c=>['d','m','nf'].includes(c[2]));if(k>p&&p>=0)cols.splice(p,0,cols.splice(k,1)[0])}
+  let nomes=titEtapas({medicao:'x'}).map(x=>x.nome.replace('Medição (pelo pedido)','Início da medição'));
   let cab=cols.map(c=>c[2]==='s'?'⏱ dias':c[0]);
   let val=(c,r)=>{let v=c[1](r),t=c[2];
     if(c[0]==='Medição'&&!v)return 'sem medição';
