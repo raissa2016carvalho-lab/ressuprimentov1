@@ -732,7 +732,7 @@ const tDias=(a,b)=>a&&b?Math.round((tDt(b)-tDt(a))/864e5):null;
 // "Período pela": todas as datas da tabela, na mesma ordem cronológica das colunas
 const TIT_CAMPOS=[['','Tudo (sem filtro de data)'],['dt_criacao','Criação da medição'],['dt_encerramento','Encerramento da medição'],['dt_emissao_nf','Emissão da nota'],
   ['dt_envio_validacao','Data envio validação'],['dt_receb_validacao','Data recebimento validação'],['dt_pedido','Data do pedido'],['dt_integracao','Integração NFe'],['dt_lancamento','Lançamento no Protheus'],
-  ['dt_emissao_titulo','Emissão contas a pagar'],['dt_vencimento','Vencimento'],['dt_vencimento_real','Vencimento real'],['dt_baixa','Baixa do título']];
+  ['dt_vencimento','Vencimento'],['dt_vencimento_real','Vencimento real'],['dt_baixa','Baixa do título']];
 // data usada no período: criação sem data = data do pedido; encerramento sem data (cópia da CND parada) = data do pedido, só p/ medição
 const titDataCampo=(r,c)=>String(r[c]||(c==='dt_criacao'?r.dt_pedido:c==='dt_encerramento'&&r.medicao?r.dt_pedido:'')||'').slice(0,10);
 function titSituacao(r){let hoje=_iso(new Date());
@@ -772,7 +772,7 @@ function titFiltrados(){
 const TIT_DATAS=[
   ['Criação medição',r=>r.dt_criacao],['Encerramento medição',r=>r.dt_encerramento||(r.medicao?r.dt_pedido:null)],['Emissão nota',r=>r.dt_emissao_nf,'nf'],
   ['Data envio validação',r=>r.dt_envio_validacao,'m','dt_envio_validacao'],['Data recebimento validação',r=>r.dt_receb_validacao,'m','dt_receb_validacao'],['Data pedido',r=>r.dt_pedido],
-  ['Integração NFe',r=>r.dt_integracao],['Lançamento Protheus',r=>r.dt_lancamento],['Emissão contas a pagar',r=>r.dt_emissao_titulo],
+  ['Integração NFe',r=>r.dt_integracao],['Lançamento Protheus',r=>r.dt_lancamento],
   ['Vencimento',r=>r.dt_vencimento,'semSla'],['Vencimento real',r=>r.dt_vencimento_real],['Baixa',r=>r.dt_baixa]];
 // Uma linha = um produto. Medição tem sempre 1 produto; o pedido feito sem medição pode ter vários itens:
 // mostra o item de serviço (código 7…) ou, se não houver, o primeiro. Os demais ficam só no "passar o mouse".
@@ -867,7 +867,7 @@ function titEtapas(r){let ini=r.dt_criacao||r.dt_encerramento||r.dt_pedido,rot=!
 function titSla(i){let r=TIT_VIS[i];if(!r)return;
   let z=String(r.contrato||'').replace(/^0+/,'');
   $('pop-cab').innerHTML='<div style="font-size:16px;font-weight:800">⏱ SLA · '+(r.medicao?'Medição '+esc(r.medicao):'Pedido '+esc(r.pedido||'—')+' (sem medição)')+' · Filial '+esc(r.filial||'—')+'</div><div style="font-size:12.5px;color:#64748b;margin-top:3px">'+esc(r.nome_fornecedor||r.fornecedor||'')+' · contrato '+(z?esc(z):'sem contrato')+' · pedido '+esc(r.pedido||'—')+' · nota '+esc(r.nota||'—')+' · título '+esc(r.titulo_numero||'—')+'</div>';
-  let datas=[['Criação medição',r.dt_criacao],['Encerramento medição',r.dt_encerramento||(r.medicao?r.dt_pedido:null),!r.dt_encerramento&&r.dt_pedido?(r.medicao?'pelo pedido':'sem medição'):''],['Emissão nota',r.dt_emissao_nf,r.dt_emissao_nf&&!r._nfAuto?'digitada':''],['Envio validação',r.dt_envio_validacao],['Recebimento validação',r.dt_receb_validacao],['Data pedido',r.dt_pedido],['Integração NFe',r.dt_integracao,r.dt_integracao?'NFe Master':r.nota?'não achada no NFe Master':''],['Lançamento Protheus',r.dt_lancamento],['Emissão contas a pagar',r.dt_emissao_titulo],['Vencimento real',r.dt_vencimento_real],['Baixa',r.dt_baixa]];
+  let datas=[['Criação medição',r.dt_criacao],['Encerramento medição',r.dt_encerramento||(r.medicao?r.dt_pedido:null),!r.dt_encerramento&&r.dt_pedido?(r.medicao?'pelo pedido':'sem medição'):''],['Emissão nota',r.dt_emissao_nf,r.dt_emissao_nf&&!r._nfAuto?'digitada':''],['Envio validação',r.dt_envio_validacao],['Recebimento validação',r.dt_receb_validacao],['Data pedido',r.dt_pedido],['Integração NFe',r.dt_integracao,r.dt_integracao?'NFe Master':r.nota?'não achada no NFe Master':''],['Lançamento Protheus',r.dt_lancamento],['Vencimento real',r.dt_vencimento_real],['Baixa',r.dt_baixa]];
   let nd='<span style="color:#cbd5e1">—</span>';
   $('pop-corpo').innerHTML='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">'+datas.map(([t,v,o])=>'<div style="border:1px solid #e2e8f0;border-radius:9px;padding:8px 10px;min-width:118px"><div style="font-size:11px;color:#64748b;font-weight:600">'+t+'</div><div style="font-weight:700;margin-top:2px">'+(v?tD(v):nd)+'</div>'+(o?'<div class="herdado">'+o+'</div>':'')+'</div>').join('')+'</div>'+
     '<table class="pop-sla"><thead><tr><th>Etapa</th><th>De</th><th>Até</th><th class="num sla">Dias</th></tr></thead><tbody>'+
