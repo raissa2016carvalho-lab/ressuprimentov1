@@ -730,8 +730,8 @@ const tD=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'';
 const tDt=v=>v?new Date(String(v).slice(0,10)+'T00:00:00'):null;
 const tDias=(a,b)=>a&&b?Math.round((tDt(b)-tDt(a))/864e5):null;
 // "Período pela": todas as datas da tabela, na mesma ordem cronológica das colunas
-const TIT_CAMPOS=[['','Tudo (sem filtro de data)'],['dt_criacao','Criação da medição'],['dt_encerramento','Encerramento da medição'],['dt_emissao_nf','Emissão da nota'],['dt_pedido','Data do pedido'],
-  ['dt_envio_validacao','Data envio validação'],['dt_receb_validacao','Data recebimento validação'],['dt_integracao','Integração NFe'],['dt_lancamento','Lançamento no Protheus'],
+const TIT_CAMPOS=[['','Tudo (sem filtro de data)'],['dt_criacao','Criação da medição'],['dt_encerramento','Encerramento da medição'],['dt_emissao_nf','Emissão da nota'],
+  ['dt_envio_validacao','Data envio validação'],['dt_receb_validacao','Data recebimento validação'],['dt_pedido','Data do pedido'],['dt_integracao','Integração NFe'],['dt_lancamento','Lançamento no Protheus'],
   ['dt_emissao_titulo','Emissão contas a pagar'],['dt_vencimento','Vencimento'],['dt_vencimento_real','Vencimento real'],['dt_baixa','Baixa do título']];
 // data usada no período: criação sem data = data do pedido; encerramento sem data (cópia da CND parada) = data do pedido, só p/ medição
 const titDataCampo=(r,c)=>String(r[c]||(c==='dt_criacao'?r.dt_pedido:c==='dt_encerramento'&&r.medicao?r.dt_pedido:'')||'').slice(0,10);
@@ -770,8 +770,8 @@ function titFiltrados(){
 // Colunas fixas primeiro; depois todas as datas em ordem cronológica, com o SLA (dias) entre cada data e a seguinte.
 // 'm' = data digitada na tela (tabela titulos_manual). Emissão nota: vem da nota; título sem nota → digitada.
 const TIT_DATAS=[
-  ['Criação medição',r=>r.dt_criacao],['Encerramento medição',r=>r.dt_encerramento||(r.medicao?r.dt_pedido:null)],['Emissão nota',r=>r.dt_emissao_nf,'nf'],['Data pedido',r=>r.dt_pedido],
-  ['Data envio validação',r=>r.dt_envio_validacao,'m','dt_envio_validacao'],['Data recebimento validação',r=>r.dt_receb_validacao,'m','dt_receb_validacao'],
+  ['Criação medição',r=>r.dt_criacao],['Encerramento medição',r=>r.dt_encerramento||(r.medicao?r.dt_pedido:null)],['Emissão nota',r=>r.dt_emissao_nf,'nf'],
+  ['Data envio validação',r=>r.dt_envio_validacao,'m','dt_envio_validacao'],['Data recebimento validação',r=>r.dt_receb_validacao,'m','dt_receb_validacao'],['Data pedido',r=>r.dt_pedido],
   ['Integração NFe',r=>r.dt_integracao],['Lançamento Protheus',r=>r.dt_lancamento],['Emissão contas a pagar',r=>r.dt_emissao_titulo],
   ['Vencimento',r=>r.dt_vencimento,'semSla'],['Vencimento real',r=>r.dt_vencimento_real],['Baixa',r=>r.dt_baixa]];
 // Uma linha = um produto. Medição tem sempre 1 produto; o pedido feito sem medição pode ter vários itens:
@@ -783,8 +783,11 @@ const TIT_COLS=[
   ['Valor pedido',r=>r.valor_pedido,'r'],['Nota',r=>r.nota],['Série',r=>r.serie],['Espécie',r=>r.especie],['Tipo nota',r=>r.tipo_nota],['Valor nota',r=>r.valor_nf,'r'],
   ['Prefixo título',r=>r.titulo_prefixo],['Nº título',r=>r.titulo_numero],['Parcela',r=>r.titulo_parcela],['Tipo título',r=>r.titulo_tipo],
   ['Valor título',r=>r.valor_titulo,'r'],['Saldo título',r=>r.saldo_titulo,'r'],['Situação',r=>titSituacao(r)]];
-TIT_DATAS.forEach((d,k)=>{TIT_COLS.push([d[0],d[1],d[2]==='m'?'m':d[2]==='nf'?'nf':'d',d[3]]);let n=TIT_DATAS[k+1];
-  if(n&&d[2]!=='semSla')TIT_COLS.push(['SLA '+d[0]+' → '+n[0],r=>tDias(d[1](r),n[1](r)),'s'])});
+// datas na ordem dada, com o ⏱ dias (SLA) entre cada data e a seguinte
+function titCadeia(ds){let out=[];ds.forEach((d,k)=>{out.push([d[0],d[1],d[2]==='m'?'m':d[2]==='nf'?'nf':'d',d[3]]);let n=ds[k+1];
+  if(n&&d[2]!=='semSla')out.push(['SLA '+d[0]+' → '+n[0],r=>tDias(d[1](r),n[1](r)),'s'])});return out}
+const TIT_FIXAS=TIT_COLS.slice();
+TIT_COLS.push(...titCadeia(TIT_DATAS));
 // grava data digitada (emissão da nota do título sem nota, envio/recebimento da validação)
 async function titSalvar(ri,campo,el){let r=TIT_VIS[ri];if(!r)return;let v=el.value||null;
   let{error}=await db.from('titulos_manual').upsert({chave:r.chave,[campo]:v,atualizado_em:new Date().toISOString(),atualizado_por:userEmail||null},{onConflict:'chave'});
@@ -864,7 +867,7 @@ function titEtapas(r){let ini=r.dt_criacao||r.dt_encerramento||r.dt_pedido,rot=!
 function titSla(i){let r=TIT_VIS[i];if(!r)return;
   let z=String(r.contrato||'').replace(/^0+/,'');
   $('pop-cab').innerHTML='<div style="font-size:16px;font-weight:800">⏱ SLA · '+(r.medicao?'Medição '+esc(r.medicao):'Pedido '+esc(r.pedido||'—')+' (sem medição)')+' · Filial '+esc(r.filial||'—')+'</div><div style="font-size:12.5px;color:#64748b;margin-top:3px">'+esc(r.nome_fornecedor||r.fornecedor||'')+' · contrato '+(z?esc(z):'sem contrato')+' · pedido '+esc(r.pedido||'—')+' · nota '+esc(r.nota||'—')+' · título '+esc(r.titulo_numero||'—')+'</div>';
-  let datas=[['Criação medição',r.dt_criacao],['Encerramento medição',r.dt_encerramento||(r.medicao?r.dt_pedido:null),!r.dt_encerramento&&r.dt_pedido?(r.medicao?'pelo pedido':'sem medição'):''],['Emissão nota',r.dt_emissao_nf,r.dt_emissao_nf&&!r._nfAuto?'digitada':''],['Data pedido',r.dt_pedido],['Envio validação',r.dt_envio_validacao],['Recebimento validação',r.dt_receb_validacao],['Integração NFe',r.dt_integracao,r.dt_integracao?'NFe Master':r.nota?'não achada no NFe Master':''],['Lançamento Protheus',r.dt_lancamento],['Emissão contas a pagar',r.dt_emissao_titulo],['Vencimento real',r.dt_vencimento_real],['Baixa',r.dt_baixa]];
+  let datas=[['Criação medição',r.dt_criacao],['Encerramento medição',r.dt_encerramento||(r.medicao?r.dt_pedido:null),!r.dt_encerramento&&r.dt_pedido?(r.medicao?'pelo pedido':'sem medição'):''],['Emissão nota',r.dt_emissao_nf,r.dt_emissao_nf&&!r._nfAuto?'digitada':''],['Envio validação',r.dt_envio_validacao],['Recebimento validação',r.dt_receb_validacao],['Data pedido',r.dt_pedido],['Integração NFe',r.dt_integracao,r.dt_integracao?'NFe Master':r.nota?'não achada no NFe Master':''],['Lançamento Protheus',r.dt_lancamento],['Emissão contas a pagar',r.dt_emissao_titulo],['Vencimento real',r.dt_vencimento_real],['Baixa',r.dt_baixa]];
   let nd='<span style="color:#cbd5e1">—</span>';
   $('pop-corpo').innerHTML='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">'+datas.map(([t,v,o])=>'<div style="border:1px solid #e2e8f0;border-radius:9px;padding:8px 10px;min-width:118px"><div style="font-size:11px;color:#64748b;font-weight:600">'+t+'</div><div style="font-weight:700;margin-top:2px">'+(v?tD(v):nd)+'</div>'+(o?'<div class="herdado">'+o+'</div>':'')+'</div>').join('')+'</div>'+
     '<table class="pop-sla"><thead><tr><th>Etapa</th><th>De</th><th>Até</th><th class="num sla">Dias</th></tr></thead><tbody>'+
@@ -895,9 +898,10 @@ function excelTitulos(tudo){
   if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
   // aba "Títulos" = exatamente a tabela do painel: mesmas colunas, mesma ordem, mesmos títulos e os valores como aparecem na tela
   // no Excel só as datas, em ordem cronológica (sem as colunas ⏱ dias entre elas)
-  let cols=TIT_COLS.filter(c=>c[2]!=='s');
-  // no Excel a Emissão nota vem como a primeira das datas; as demais seguem na ordem da tabela
-  {let k=cols.findIndex(c=>c[0]==='Emissão nota'),p=cols.findIndex(c=>['d','m','nf'].includes(c[2]));if(k>p&&p>=0)cols.splice(p,0,cols.splice(k,1)[0])}
+  // no Excel a Emissão nota vem como a primeira das datas, logo seguida do envio e do recebimento da validação;
+  // as demais seguem na ordem da tabela, com o ⏱ dias entre cada uma
+  let _ini=['Emissão nota','Data envio validação','Data recebimento validação'];
+  let cols=TIT_FIXAS.concat(titCadeia(_ini.map(n=>TIT_DATAS.find(d=>d[0]===n)).concat(TIT_DATAS.filter(d=>!_ini.includes(d[0])))));
   let nomes=titEtapas({medicao:'x'}).map(x=>x.nome.replace('Medição (pelo pedido)','Início da medição'));
   let cab=cols.map(c=>c[2]==='s'?'⏱ dias':c[0]);
   let val=(c,r)=>{let v=c[1](r),t=c[2];
