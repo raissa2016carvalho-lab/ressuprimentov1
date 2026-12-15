@@ -114,7 +114,7 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
     <div class="f"><label>Decisão</label><select id="f-dec" class="inp" onchange="desenhar()"><option value="">Todas</option><option value="pend">Pendentes</option><option value="descontar">Descontar</option><option value="abonar">Abonar</option></select></div>
     <div class="f"><label>Já avaliei</label><select id="f-conf" class="inp" onchange="desenhar()"><option value="">Todos</option><option value="nao">Falta avaliar</option><option value="sim">Já avaliei</option></select></div>
     <div class="f"><label>Avaliado por</label><select id="f-aval" class="inp" onchange="desenhar()" title="Operação = o gerente respondeu (abonar/descontar). Almoxarifado = o almoxarifado deu a decisão final."><option value="">Todos</option><option value="op">Operação</option><option value="alm">Almoxarifado</option><option value="nenhum">Ninguém avaliou</option></select></div>
-    <div class="f"><label>Buscar</label><input id="f-q" class="inp" placeholder="Nome, matrícula, SA ou produto..." oninput="desenhar()"></div>
+    <div class="f"><label>Buscar</label><input id="f-q" class="inp" placeholder="Nome, matrícula, SA, produto ou observação..." oninput="desenhar()"></div>
     <div class="f" style="border-top:1px solid #e2e8f0;padding-top:10px"><label>Em massa (lista filtrada)</label><div style="display:flex;flex-direction:column;gap:6px" id="btns-massa">
  <button class="btn" onclick="emMassa('descontar')" title="Marca DESCONTAR em todos os pendentes da lista filtrada">Descontar pendentes</button>
       <button class="btn" onclick="emMassa('abonar')" title="Marca ABONAR em todos os pendentes da lista filtrada">Abonar pendentes</button></div></div>
@@ -285,7 +285,7 @@ function filtrados(){
     if(cf&&!!(DEC[d.chave]||{}).conferido_em!==(cf==='sim'))return false;
     if(!passaAval(d,($('f-aval')||{}).value))return false;
     if(dc==='pend'&&de)return false; if(dc&&dc!=='pend'&&de!==dc)return false;
-    if(q&&![d.nome,d.matricula,d.sa,d.produto,d.descricao].some(x=>String(x||'').toLowerCase().includes(q)))return false;
+    if(q){let x=DEC[d.chave]||{};if(![d.nome,d.matricula,d.sa,d.produto,d.descricao,d.observacao,x.obs,x.gerente_obs,...(REV_TODAS[d.chave]||[]).map(r=>r.obs)].some(v=>String(v||'').toLowerCase().includes(q)))return false}
     return true});
 }
 function desenhar(){
