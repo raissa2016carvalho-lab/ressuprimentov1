@@ -71,6 +71,10 @@ input.cb{width:16px;height:16px;cursor:pointer;accent-color:#1e40af}
 .tit-side label{display:block;font-size:11px;font-weight:700;color:#475569;margin:8px 0 3px;text-transform:uppercase;letter-spacing:.3px}
 .tit-side input,.tit-side select{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:7px;padding:6px 8px;font-family:inherit;font-size:12.5px}
 .tit-bt{flex:1;width:100%;margin-top:6px;background:#fff;color:#1e40af;border:1px solid #1e40af;border-radius:7px;padding:6px 8px;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer}.tit-bt.az{background:#1e40af;color:#fff}
+.set-ck{position:relative;font-size:13px;text-transform:none;font-weight:500;color:#191919;margin-bottom:6px}.set-ck summary{list-style:none;cursor:pointer;border:1px solid #cbd5e1;border-radius:8px;padding:6px 26px 6px 8px;background:#fff;min-width:120px;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.set-ck summary::after{content:'▾';position:absolute;right:8px;top:6px;color:#64748b}.set-ck summary.on{border-color:#1e40af;background:#eff6ff;font-weight:700;color:#1e40af}.set-ck summary::-webkit-details-marker{display:none}
+.set-ck>div{position:absolute;z-index:50;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 8px 24px rgba(15,23,42,.15);padding:6px;min-width:220px;max-height:320px;overflow:auto;margin-top:4px}
+.set-ck>div label{display:flex!important;flex-direction:row!important;gap:6px;align-items:center;padding:4px 6px;border-radius:6px;cursor:pointer;font-size:13px!important;font-weight:500!important;text-transform:none!important;color:#191919!important;letter-spacing:0!important}.set-ck>div label:hover{background:#f1f5f9}
 .ind{font-size:13px;color:#191919}.ind-filtros{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;margin-bottom:12px}
 .ind-filtros label{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.3px}.ind-filtros select,.ind-filtros input{font:13px inherit;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;min-width:120px;text-transform:none;font-weight:500;color:#191919}
 .ind-filtros .tit-bt{width:auto;margin:0}
@@ -298,6 +302,16 @@ async function carregar(){
 
 // ── Filtros de seleção múltipla: o <select multiple> escondido guarda a escolha; o botão mostra a lista de marcar ──
 // vazio = todos. A opção de valor "" (Todas/Todos) não aparece na lista: o botão "Limpar" faz esse papel.
+// Setor: um filtro só (o do painel, f-setor) vale para todas as abas, inclusive Títulos e Indicadores
+const setorOk=x=>{let st=vals('f-setor');return !st.length||st.some(v=>v==='__sem'?!x:x===v)};
+let _setAberto=false;
+function setorChecks(){let el=$('f-setor'),v=vals('f-setor'),ops=[...el.options].filter(o=>o.value!=='');
+  let rot=!v.length?'Todos':v.length===1?ops.find(o=>o.value===v[0]).textContent:v.length+' selecionados';
+  return '<details class="set-ck"'+(_setAberto?' open':'')+' ontoggle="_setAberto=this.open"><summary'+(v.length?' class="on"':'')+'>'+esc(rot)+'</summary><div>'+
+    '<label><input type="checkbox"'+(v.length?'':' checked')+' onchange="setorMarcar(null)"> <b>Todos</b></label>'+
+    ops.map(o=>'<label><input type="checkbox" value="'+esc(o.value)+'"'+(v.includes(o.value)?' checked':'')+' onchange="setorMarcar(this)"> '+esc(o.textContent)+'</label>').join('')+'</div></details>'}
+function setorMarcar(cb){let v=vals('f-setor');if(!cb)v=[];else if(cb.checked)v.push(cb.value);else v=v.filter(x=>x!==cb.value);
+  msSet('f-setor',v);pag=0;TIT_PAG=0;render()}
 function vals(id){return [...$(id).options].filter(o=>o.selected&&o.value!=='').map(o=>o.value)}
 function msSet(id,arr){[...$(id).options].forEach(o=>o.selected=arr.includes(o.value));msBotao(id)}
 function msBotao(id){let el=$(id),b=$('msb-'+id);if(!b)return;let v=vals(id),ops=[...el.options].filter(o=>o.value!=='');
@@ -659,7 +673,7 @@ function htmlSd1(n){
 
 // gráfico: valor das notas por setor (usa os filtros da tela, menos o de setor)
 function renderSetor(){
-  let l=notasFiltradas(true),g={},tot=0;
+  let l=notasFiltradas(),g={},tot=0;
   l.forEach(n=>{let k=setorDa(n).setor||'Sem setor',x=g[k]||(g[k]={setor:k,valor:0,notas:0,forn:new Set()});x.valor+=Number(n.valor_total)||0;x.notas++;x.forn.add(chaveCnpj(n.fornecedor_cnpj));tot+=Number(n.valor_total)||0});
   let rows=Object.values(g).sort((a,b)=>(a.setor==='Sem setor')-(b.setor==='Sem setor')||b.valor-a.valor),max=Math.max(1,...rows.map(r=>r.valor));
   $('resumo').innerHTML='<div class="resumo-card azul"><div class="val">'+fmtR0(tot)+'</div><div class="lab">Valor das notas '+_rotPeriodo()+'</div></div>'+
@@ -803,7 +817,7 @@ function titFiltrados(){
     if(TIT_F.fil&&r.filial!==TIT_F.fil)return false;
     if(TIT_F.sit&&titSituacao(r)!==TIT_F.sit)return false;
     if(TIT_F.stn&&titStNota(r)!==TIT_F.stn)return false;
-    if(TIT_F.setor){let x=titSetor(r);if(TIT_F.setor==='__sem'?x:x!==TIT_F.setor)return false}
+    if(!setorOk(titSetor(r)))return false;
     if(TIT_F.st&&titStatus(r)!==TIT_F.st)return false;
     if(TIT_F.org==='com'&&!r.medicao||TIT_F.org==='sem'&&r.medicao)return false;
     if(c){let d=titDataCampo(r,c);
@@ -891,7 +905,7 @@ function renderTitulos(){
     '<label>Buscar</label><input id="tit-q" placeholder="Medição, contrato, pedido, nota, fornecedor, CNPJ, produto…" value="'+esc(TIT_F.q)+'" oninput="TIT_F.q=this.value;TIT_PAG=0;clearTimeout(window._titT);window._titT=setTimeout(()=>{render();let e=$(\'tit-q\');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},300)">'+
     '<label>Filial</label><select onchange="TIT_F.fil=this.value;TIT_PAG=0;render()">'+opt('','Todas',TIT_F.fil)+fils.map(f=>opt(f,f,TIT_F.fil)).join('')+'</select>'+
     '<label>Medição</label><select onchange="TIT_F.org=this.value;TIT_PAG=0;render()">'+[['','Com e sem medição'],['com','Só com medição'],['sem','Só pedidos sem medição']].map(([v,t])=>opt(v,t,TIT_F.org||'')).join('')+'</select>'+
-    '<label>Setor</label><select onchange="TIT_F.setor=this.value;TIT_PAG=0;render()">'+opt('','Todos',TIT_F.setor||'')+opt('__sem','⚠ Sem setor',TIT_F.setor||'')+setoresTodos().filter(x=>x!=='Outros').map(v=>opt(v,v,TIT_F.setor||'')).join('')+'</select>'+
+    '<label>Setor</label>'+setorChecks()+
     '<label>Status do lançamento</label><select onchange="TIT_F.st=this.value;TIT_PAG=0;render()">'+opt('','Todos',TIT_F.st||'')+['Em dia','Atrasada','Vencida','Não lançada'].map(v=>opt(v,v,TIT_F.st||'')).join('')+'</select>'+
     '<label>Status da nota</label><select onchange="TIT_F.stn=this.value;TIT_PAG=0;render()">'+opt('','Todos',TIT_F.stn||'')+['Autorizada','Cancelada','Recusada (NFS-e)','Não lançada','Denegada','Sem nota','Não está no NFe Master'].map(v=>opt(v,v,TIT_F.stn||'')).join('')+'</select>'+
     '<label>Situação do título</label><select onchange="TIT_F.sit=this.value;TIT_PAG=0;render()">'+[['','Todas'],['baixado','Baixado'],['em aberto','Em aberto (no prazo)'],['vencido','Vencido sem baixa'],['sem título','Com nota, sem título'],['sem nota','Sem nota']].map(([v,t])=>opt(v,t,TIT_F.sit)).join('')+'</select>'+
@@ -969,7 +983,7 @@ const indRmi=v=>{v=Number(v)||0;let a=Math.abs(v);return a>=1e6?'R$ '+indN(v/1e6
 function indMedicoes(){
   let M={};(TIT||[]).forEach(r=>{if(!r.medicao)return;let k=r.filial+'|'+r.contrato+'|'+r.medicao;
     let m=M[k]=M[k]||{k,filial:r.filial,contrato:r.contrato,medicao:r.medicao,pedido:r.pedido,cri:r.dt_criacao,enc:r.dt_encerramento,vp:0,venc:null,
-      forn:r.nome_fantasia||r.nome_fornecedor||r.fornecedor||'',fornNome:r.nome_fornecedor||'',setor:titSetor(r)||'Sem setor'};
+      forn:r.nome_fantasia||r.nome_fornecedor||r.fornecedor||'',fornNome:r.nome_fornecedor||'',setorRaw:titSetor(r)||'',setor:titSetor(r)||'Sem setor'};
     m.vp=Math.max(m.vp,Number(r.valor_pedido)||0);let v=r.dt_vencimento_real||r.dt_vencimento;if(v&&(!m.venc||v<m.venc))m.venc=v});
   return Object.values(M).map(m=>{m.mes=m.enc?String(m.enc).slice(0,7):'';m.ant=m.enc&&m.venc?tDias(m.enc,m.venc):null;m.fora=m.ant!=null&&m.ant<10;
     m.tempo=m.cri&&m.enc?tDias(m.cri,m.enc):null;if(m.tempo!=null&&m.tempo<0)m.tempo=null;return m});
@@ -1027,7 +1041,7 @@ function renderIndicadores(){
   if(TIT_ERRO){$('tabela').innerHTML='<div class="msg-vazio">Não consegui carregar: '+esc(TIT_ERRO)+'</div>';return}
   let todas=indMedicoes(),mt=indMeta();
   let fils=[...new Set(todas.map(m=>m.filial).filter(Boolean))].sort(),sets=[...new Set(todas.map(m=>m.setor))].sort();
-  let base=todas.filter(m=>m.mes&&(!IND_F.fil||m.filial===IND_F.fil)&&(!IND_F.setor||m.setor===IND_F.setor));
+  let base=todas.filter(m=>m.mes&&(!IND_F.fil||m.filial===IND_F.fil)&&setorOk(m.setorRaw));
   let hoje=_iso(new Date()).slice(0,7),todosMeses=[...new Set(base.map(m=>m.mes))].filter(m=>m<=hoje).sort();
   if(!todosMeses.length){$('tabela').innerHTML=indFiltrosHtml(fils,sets,[])+'<div class="msg-vazio">Nenhuma medição encerrada com esses filtros.</div>';return}
   // meses contínuos do primeiro ao último
@@ -1135,7 +1149,7 @@ function indFiltrosHtml(fils,sets,meses,sel,mt){
   mt=mt||indMeta();let o=(v,t,c)=>'<option value="'+esc(v)+'"'+(String(c)===String(v)?' selected':'')+'>'+esc(t)+'</option>';
   return '<div class="ind-filtros">'+
     '<label>Filial<select onchange="IND_F.fil=this.value;render()">'+o('','Todas',IND_F.fil)+fils.map(f=>o(f,f,IND_F.fil)).join('')+'</select></label>'+
-    '<label>Setor<select onchange="IND_F.setor=this.value;render()">'+o('','Todos',IND_F.setor)+sets.map(f=>o(f,f,IND_F.setor)).join('')+'</select></label>'+
+    '<label>Setor'+setorChecks()+'</label>'+
     '<label>Histórico<select onchange="IND_F.meses=+this.value;render()">'+[[6,'Últimos 6 meses'],[12,'Últimos 12 meses'],[24,'Últimos 24 meses'],[0,'Tudo']].map(([v,t])=>o(v,t,IND_F.meses)).join('')+'</select></label>'+
     (meses.length?'<label>Mês em destaque<select onchange="IND_F.mes=this.value;render()">'+meses.slice().reverse().map(m=>o(m,indMesLongo(m),sel)).join('')+'</select></label>':'')+
     '<label>Meta M03C15 (% máx.)<input type="number" step="0.1" min="0" value="'+(mt.pct??'')+'" placeholder="ex.: 10" onchange="indMetaSalvar(\'pct\',this.value)"></label>'+
@@ -1144,7 +1158,7 @@ function indFiltrosHtml(fils,sets,meses,sel,mt){
 }
 function excelIndicadores(){
   if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
-  let base=indMedicoes().filter(m=>m.mes&&(!IND_F.fil||m.filial===IND_F.fil)&&(!IND_F.setor||m.setor===IND_F.setor));
+  let base=indMedicoes().filter(m=>m.mes&&(!IND_F.fil||m.filial===IND_F.fil)&&setorOk(m.setorRaw));
   let meses=[...new Set(base.map(m=>m.mes))].sort();if(IND_F.meses)meses=meses.slice(-IND_F.meses);
   let dt=v=>{let m=/^(\d{4})-(\d{2})-(\d{2})/.exec(v||'');return m?new Date(Date.UTC(+m[1],+m[2]-1,+m[3])):null};
   let aoa=[['Mês','Medições','Valor medido','Valor fora do prazo (M03C15)','% fora','Medições fora','Tempo médio dias (M03C20)','Mediana dias','Medições sem vencimento']];
