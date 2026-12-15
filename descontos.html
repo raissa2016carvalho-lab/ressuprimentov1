@@ -31,6 +31,17 @@ body.bq-trancado>*:not(#tela-login){display:none!important}
 .inp:focus{border-color:#1e40af}
 .btn{background:#fff;color:#475569;border:1px solid #e2e8f0;border-radius:8px;padding:7px 12px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit;white-space:nowrap}
 .btn:hover{border-color:#1e40af;color:#1e40af}
+.alx{display:grid;gap:12px}.alx .cz{color:#64748b;font-size:11.5px}.alx-top{display:flex;align-items:center;gap:10px}.alx-top>div{flex:1}
+.alx-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.alx-card{background:#fff;border:1px solid #e2e8f0;border-left:5px solid;border-radius:10px;padding:10px 12px}.alx-card.clk{cursor:pointer}.alx-card.clk:hover{background:#f8fafc}.alx-card.on{outline:2px solid #1e40af}
+.alx-card .t{font-size:11px;color:#475569;text-transform:uppercase;letter-spacing:.3px}.alx-card b{display:block;font-size:24px;line-height:1.2}.alx-card .v{font-weight:700;font-size:13px}.alx-card .s{font-size:11px;color:#64748b}
+.alx-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.alx-w2{grid-column:1/-1}.alx-box{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;min-width:0}.alx-box .h{font-weight:800;margin-bottom:8px;color:#334155}
+.alx-t{width:100%;border-collapse:collapse;font-size:12.5px}.alx-t th{text-align:left;font-size:10.5px;color:#64748b;text-transform:uppercase;border-bottom:1px solid #e2e8f0;padding:5px 6px}.alx-t td{padding:6px;border-bottom:1px solid #f1f5f9;vertical-align:top}.alx-t .n{text-align:right;white-space:nowrap}.alx-t .nw{white-space:nowrap}.alx-t tr.clk{cursor:pointer}.alx-t tr.clk:hover td{background:#f8fafc}
+.alx-lista .obs{font-size:11px;color:#334155;font-style:italic;max-width:260px}.alx-tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px;white-space:nowrap}.alx-tag.ok{background:#ccfbf1;color:#0f766e}.alx-tag.lar{background:#ffedd5;color:#c2410c}.alx-tag.az{background:#dbeafe;color:#1d4ed8}.alx-tag.cz2{background:#f1f5f9;color:#475569}
+.alx-bar{width:90px;height:8px;background:#e5e7eb;border-radius:4px;overflow:hidden}.alx-bar div{height:8px}
+.alx-ritmo{display:flex;align-items:flex-end;gap:3px;height:150px;overflow-x:auto;padding-bottom:18px}.alx-ritmo .col{flex:1 0 18px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;position:relative}.alx-ritmo .bar{width:70%;display:flex;flex-direction:column-reverse;border-radius:3px 3px 0 0;overflow:hidden;min-height:1px}.alx-ritmo span{position:absolute;bottom:-16px;font-size:9.5px;color:#64748b;white-space:nowrap}
+.alx-leg{display:flex;gap:12px;font-size:11.5px;color:#475569;margin-top:4px}.alx-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+.alx-fil{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.alx-fil select,.alx-fil input{border:1px solid #cbd5e1;border-radius:8px;padding:6px 8px;font:inherit;font-size:12.5px}.alx-fil input{min-width:240px}
+@media(max-width:900px){.alx-cards{grid-template-columns:1fr 1fr}.alx-grid{grid-template-columns:1fr}}
 .kpis{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .kpis div{flex:1;min-width:140px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;font-size:11.5px;color:#64748b}
 .kpis b{display:block;font-size:19px;color:#0f172a;margin-top:2px}
@@ -111,6 +122,7 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
     <button class="btn" id="bt-analise" onclick="VISAO='analise';desenhar()">📊 Análise e gráficos</button>
     <button class="btn" id="bt-hist" onclick="VISAO='hist';desenhar()" title="Quem mudou o quê, e quando — com botão para desfazer">🕘 Histórico</button>
     <button class="btn so-admin" id="bt-ger" onclick="VISAO='gerentes';desenhar()" title="Quem é o gerente de cada centro de custo, só para este painel">👥 Gerentes</button>
+    <button class="btn so-admin" id="bt-almox" onclick="VISAO='almox';desenhar()" title="Tudo o que o almoxarifado decidiu: abonos, descontos, onde manteve ou mudou a resposta do gerente, por pessoa e por dia">🏷 O que o almoxarifado fez</button>
     <button class="btn so-admin" id="bt-abon" onclick="VISAO='abonos';desenhar()" title="O que cada gerente abonou: quantidade, valor, justificativas e se o almoxarifado manteve">🧾 Abonos por gerente</button>
     <button class="btn" id="bt-desfazer" style="display:none;border-color:#ea580c;color:#ea580c" onclick="desfazerLote()">↩ Desfazer a última marcação em massa</button>
     <span style="flex:1"></span>
@@ -125,6 +137,7 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
   <div id="hist" style="display:none"></div>
   <div id="ger" style="display:none"></div>
   <div id="abon" style="display:none"></div>
+  <div id="almox" style="display:none"></div>
   <div class="tab" id="caixa-lista"><table>
     <thead><tr>
       <th data-ord="emissao">Emissão / SA</th><th data-ord="cc" title="Centro de custo e quem fez a SA no Protheus (CP_SOLICIT)">CC / Solicitante</th><th data-ord="nome">Funcionário</th><th data-ord="produto">Produto</th>
@@ -277,13 +290,96 @@ function desenhar(){
   $('hist').style.display=VISAO==='hist'?'':'none';$('bt-hist').style.borderColor=VISAO==='hist'?'#1e40af':'';
   $('ger').style.display=VISAO==='gerentes'?'':'none';if($('bt-ger'))$('bt-ger').style.borderColor=VISAO==='gerentes'?'#1e40af':'';
   $('abon').style.display=VISAO==='abonos'?'':'none';if($('bt-abon'))$('bt-abon').style.borderColor=VISAO==='abonos'?'#1e40af':'';
-  $('kpis').style.display=VISAO==='gerentes'||VISAO==='abonos'?'none':'';
+  $('almox').style.display=VISAO==='almox'?'':'none';if($('bt-almox'))$('bt-almox').style.borderColor=VISAO==='almox'?'#1e40af':'';
+  $('kpis').style.display=VISAO==='gerentes'||VISAO==='abonos'||VISAO==='almox'?'none':'';
+  if(VISAO==='almox')return desenharAlmox();
   if(VISAO==='gerentes')return carregarGerDesc();
   if(VISAO==='abonos')return carregarAbonos();
   let L=filtrados();
   if(VISAO==='hist'){desenharKpis(L);return desenharHist()}
   if(VISAO==='analise'){desenharKpis(L);return desenharAnalise(L)}
   desenharKpis(L);desenharLista(L);
+}
+// ── Tela "O que o almoxarifado fez": todas as decisões do almoxarifado no período/filtros, comparadas com a resposta do gerente ──
+let ALX_F={tipo:'',quem:'',q:''},ALX_LIM=100;
+const ALX_TIPOS=[['','Todas as decisões'],['manteve','Manteve o gerente'],['mudou_ad','Gerente abonou → almox. descontou'],['mudou_da','Gerente descontou → almox. abonou'],['sem_ger','Decidiu sem resposta do gerente'],['abonar','Almox. abonou'],['descontar','Almox. descontou']];
+function alxTipo(x){let g=x.gerente_decisao||'',a=x.decisao||'';if(!a)return '';if(!g)return 'sem_ger';return g===a?'manteve':g==='abonar'?'mudou_ad':'mudou_da'}
+function alxNome(e){return e?String(e).split('@')[0].split(/[._]/).filter(Boolean).map(p=>p[0].toUpperCase()+p.slice(1)).join(' '):''}
+function alxLinhas(){
+  let L=filtrados(),q=ALX_F.q.toLowerCase().trim();
+  return L.filter(d=>{let x=DEC[d.chave]||{};if(!x.decisao)return false;let t=alxTipo(x);
+    if(ALX_F.tipo&&(ALX_F.tipo==='abonar'||ALX_F.tipo==='descontar'?x.decisao!==ALX_F.tipo:t!==ALX_F.tipo))return false;
+    if(ALX_F.quem&&(x.decidido_por||'')!==ALX_F.quem)return false;
+    if(q&&![d.nome,d.matricula,d.descricao,d.produto,d.cc,NOME_CC[d.cc],x.obs,x.gerente_obs,x.gerente_por].join(' ').toLowerCase().includes(q))return false;return true})
+   .sort((a,b)=>String((DEC[b.chave]||{}).decidido_em||'').localeCompare(String((DEC[a.chave]||{}).decidido_em||'')));
+}
+function desenharAlmox(){
+  let el=$('almox'),L=filtrados(),v=d=>Number(d.valor_desconto)||0,soma=a=>a.reduce((s,d)=>s+v(d),0);
+  let dec=L.filter(d=>(DEC[d.chave]||{}).decisao),por=t=>dec.filter(d=>alxTipo(DEC[d.chave])===t);
+  let ab=dec.filter(d=>DEC[d.chave].decisao==='abonar'),ds=dec.filter(d=>DEC[d.chave].decisao==='descontar');
+  let man=por('manteve'),mad=por('mudou_ad'),mda=por('mudou_da'),sg=por('sem_ger'),comG=man.length+mad.length+mda.length;
+  let conf=L.filter(d=>(DEC[d.chave]||{}).conferido_em),pend=L.filter(d=>!(DEC[d.chave]||{}).decisao),pc=(a,b)=>b?Math.round(a/b*100)+'%':'–';
+  let card=(ic,t,n,val,sub,cor,tipo)=>`<div class="alx-card${tipo!=null?' clk':''}${tipo!=null&&ALX_F.tipo===tipo?' on':''}" ${tipo!=null?`onclick="ALX_F.tipo='${tipo}';ALX_LIM=100;desenharAlmox()"`:''} style="border-left-color:${cor}"><div class="t">${ic} ${t}</div><b style="color:${cor}">${n.toLocaleString('pt-BR')}</b><div class="v">${val}</div><div class="s">${sub||''}</div></div>`;
+  // por pessoa do almoxarifado
+  let P={};dec.forEach(d=>{let x=DEC[d.chave],k=x.decidido_por||'(sem nome)',p=P[k]=P[k]||{n:0,ab:0,vab:0,ds:0,vds:0,mud:0,man:0,sg:0,ult:''};p.n++;
+    if(x.decisao==='abonar'){p.ab++;p.vab+=v(d)}else{p.ds++;p.vds+=v(d)}let t=alxTipo(x);if(t==='manteve')p.man++;else if(t==='sem_ger')p.sg++;else p.mud++;if(String(x.decidido_em||'')>p.ult)p.ult=String(x.decidido_em||'')});
+  // por gerente (quem respondeu)
+  let G={};dec.forEach(d=>{let x=DEC[d.chave];if(!x.gerente_decisao)return;let k=x.gerente_por||'(sem nome)',g=G[k]=G[k]||{n:0,man:0,ad:0,vad:0,da:0,vda:0};g.n++;let t=alxTipo(x);
+    if(t==='manteve')g.man++;else if(t==='mudou_ad'){g.ad++;g.vad+=v(d)}else if(t==='mudou_da'){g.da++;g.vda+=v(d)}});
+  // ritmo: decisões por dia
+  let D={};dec.forEach(d=>{let x=DEC[d.chave],k=String(x.decidido_em||'').slice(0,10);if(!k)return;let o=D[k]=D[k]||{ab:0,ds:0};x.decisao==='abonar'?o.ab++:o.ds++});
+  let dias=Object.keys(D).sort(),mx=Math.max(1,...dias.map(k=>D[k].ab+D[k].ds));
+  let ritmo=dias.length?`<div class="alx-ritmo">${dias.map(k=>{let o=D[k],h=(o.ab+o.ds)/mx*100,ha=o.ab/mx*100;return `<div class="col" title="${k.split('-').reverse().join('/')}: ${o.ab+o.ds} decisão(ões) · ${o.ab} abonou · ${o.ds} descontou"><div class="bar" style="height:${h}%"><div style="height:${h?ha/h*100:0}%;background:#16a34a"></div><div style="flex:1;background:#ea580c"></div></div><span>${k.slice(8,10)}/${k.slice(5,7)}</span></div>`}).join('')}</div>
+    <div class="alx-leg"><span><i style="background:#16a34a"></i>Abonou</span><span><i style="background:#ea580c"></i>Descontou</span></div>`:'<div class="cz">Nenhuma decisão no filtro.</div>';
+  let barra=(p,cor)=>`<div class="alx-bar"><div style="width:${p}%;background:${cor}"></div></div>`;
+  let pessoas=Object.entries(P).sort((a,b)=>b[1].n-a[1].n);
+  let geren=Object.entries(G).sort((a,b)=>(b[1].ad+b[1].da)-(a[1].ad+a[1].da)||b[1].n-a[1].n);
+  let lin=alxLinhas(),mostra=lin.slice(0,ALX_LIM);
+  let tag=t=>({manteve:'<span class="alx-tag ok">Manteve o gerente</span>',mudou_ad:'<span class="alx-tag lar">Mudou: gerente abonou</span>',mudou_da:'<span class="alx-tag az">Mudou: gerente descontou</span>',sem_ger:'<span class="alx-tag cz2">Sem resposta do gerente</span>'})[t]||'';
+  let dRot=v=>v==='abonar'?'<b style="color:#16a34a">Abonar</b>':v==='descontar'?'<b style="color:#dc2626">Descontar</b>':'<span class="cz">—</span>';
+  let quem=[...new Set(dec.map(d=>DEC[d.chave].decidido_por).filter(Boolean))].sort();
+  el.innerHTML=`<div class="alx">
+  <div class="alx-top"><div><div style="font-size:16px;font-weight:800">🏷 O que o almoxarifado fez</div><div class="cz">Período e filtros da tela · ${dec.length.toLocaleString('pt-BR')} decisões do almoxarifado em ${L.length.toLocaleString('pt-BR')} descontos (${pc(dec.length,L.length)})</div></div>
+    <button class="btn" onclick="excelAlmox()" style="border-color:#16a34a;color:#16a34a">⬇ Excel</button></div>
+  <div class="alx-cards">
+    ${card('🏷','Decisões do almoxarifado',dec.length,fmtR(soma(dec)),pc(dec.length,L.length)+' dos descontos · '+pend.length+' ainda sem decisão','#1e40af','')}
+    ${card('✅','Abonou',ab.length,fmtR(soma(ab)),'clique para ver','#16a34a','abonar')}
+    ${card('💸','Descontou',ds.length,fmtR(soma(ds)),'clique para ver','#dc2626','descontar')}
+    ${card('🤝','Manteve o gerente',man.length,fmtR(soma(man)),pc(man.length,comG)+' das respostas dos gerentes','#0f766e','manteve')}
+    ${card('🟠','Gerente abonou → descontou',mad.length,fmtR(soma(mad)),'almoxarifado não aceitou o abono','#ea580c','mudou_ad')}
+    ${card('🔵','Gerente descontou → abonou',mda.length,fmtR(soma(mda)),'almoxarifado abonou mesmo assim','#2563eb','mudou_da')}
+    ${card('⏳','Sem resposta do gerente',sg.length,fmtR(soma(sg)),'almoxarifado decidiu sozinho','#64748b','sem_ger')}
+    ${card('👁','Marcou "já avaliei"',conf.length,'',pc(conf.length,L.length)+' dos descontos','#7c3aed',null)}
+  </div>
+  <div class="alx-grid">
+    <div class="alx-box"><div class="h">📅 Ritmo: decisões por dia</div>${ritmo}</div>
+    <div class="alx-box"><div class="h">👤 Por pessoa do almoxarifado</div><table class="alx-t"><tr><th>Quem</th><th class="n">Decisões</th><th class="n">Abonou</th><th class="n">Descontou</th><th class="n">Mudou o gerente</th><th class="n">Última</th></tr>
+      ${pessoas.map(([e,p])=>`<tr class="clk" onclick="ALX_F.quem=ALX_F.quem==='${esc(e)}'?'':'${esc(e)}';ALX_LIM=100;desenharAlmox()" ${ALX_F.quem===e?'style="background:#eff6ff"':''}><td><b>${esc(alxNome(e))}</b></td><td class="n">${p.n}</td><td class="n">${p.ab}<div class="cz">${fmtR(p.vab)}</div></td><td class="n">${p.ds}<div class="cz">${fmtR(p.vds)}</div></td><td class="n">${p.mud}</td><td class="n">${p.ult?fmtDH(p.ult):''}</td></tr>`).join('')||'<tr><td colspan="6" class="cz">—</td></tr>'}</table></div>
+    <div class="alx-box alx-w2"><div class="h">👥 Respostas dos gerentes × decisão do almoxarifado</div><table class="alx-t"><tr><th>Gerente</th><th class="n">Respostas decididas</th><th class="n">Almox. manteve</th><th class="n">Gerente abonou → almox. descontou</th><th class="n">Gerente descontou → almox. abonou</th><th>Concordância</th></tr>
+      ${geren.map(([e,g])=>{let p=g.n?Math.round(g.man/g.n*100):0;return `<tr><td><b>${esc(alxNome(e))}</b></td><td class="n">${g.n}</td><td class="n" style="color:#0f766e;font-weight:700">${g.man}</td><td class="n">${g.ad?`<b style="color:#ea580c">${g.ad}</b><div class="cz">${fmtR(g.vad)}</div>`:'<span class="cz">0</span>'}</td><td class="n">${g.da?`<b style="color:#2563eb">${g.da}</b><div class="cz">${fmtR(g.vda)}</div>`:'<span class="cz">0</span>'}</td><td><div style="display:flex;gap:6px;align-items:center">${barra(p,p>=80?'#16a34a':p>=50?'#f59e0b':'#dc2626')}<b>${p}%</b></div></td></tr>`}).join('')||'<tr><td colspan="6" class="cz">Nenhum gerente respondeu ainda neste filtro.</td></tr>'}</table></div>
+  </div>
+  <div class="alx-box"><div class="alx-fil"><div class="h" style="margin:0;flex:1">📋 Todas as decisões (${lin.length.toLocaleString('pt-BR')})</div>
+    <select onchange="ALX_F.tipo=this.value;ALX_LIM=100;desenharAlmox()">${ALX_TIPOS.map(([v,t])=>`<option value="${v}"${ALX_F.tipo===v?' selected':''}>${t}</option>`).join('')}</select>
+    <select onchange="ALX_F.quem=this.value;ALX_LIM=100;desenharAlmox()"><option value="">Todas as pessoas</option>${quem.map(e=>`<option value="${esc(e)}"${ALX_F.quem===e?' selected':''}>${esc(alxNome(e))}</option>`).join('')}</select>
+    <input placeholder="Buscar nome, matrícula, item, CC, observação…" value="${esc(ALX_F.q)}" oninput="ALX_F.q=this.value;ALX_LIM=100;clearTimeout(window._alxT);window._alxT=setTimeout(()=>{desenharAlmox();let i=document.querySelector('.alx-fil input');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},300)">
+    ${ALX_F.tipo||ALX_F.quem||ALX_F.q?'<button class="btn" onclick="ALX_F={tipo:\'\',quem:\'\',q:\'\'};desenharAlmox()">Limpar</button>':''}</div>
+    <div style="overflow:auto"><table class="alx-t alx-lista"><tr><th>Decidido em</th><th>Quem</th><th>Funcionário</th><th>Item</th><th>CC</th><th class="n">Valor</th><th>Gerente</th><th>Almoxarifado</th><th>Situação</th></tr>
+    ${mostra.map(d=>{let x=DEC[d.chave];return `<tr><td class="nw">${fmtDH(x.decidido_em)}</td><td class="nw">${esc(alxNome(x.decidido_por))}</td><td><b>${esc(d.nome||'')}</b><div class="cz">${esc(d.matricula||'')} · ${esc(d.filial||'')}</div></td><td>${esc(d.descricao||d.produto||'')}<div class="cz">${esc(MOTIVO[d.motivo]||d.motivo||'')}</div></td><td title="${esc(NOME_CC[d.cc]||d.desc_cc||'')}">${esc(d.cc||'')}</td><td class="n">${fmtR(d.valor_desconto)}</td>
+      <td>${dRot(x.gerente_decisao)}${x.gerente_por?` <span class="cz">${esc(alxNome(x.gerente_por))}</span>`:''}${x.gerente_obs?`<div class="obs">“${esc(x.gerente_obs)}”</div>`:''}</td>
+      <td>${dRot(x.decisao)}${x.obs?`<div class="obs">“${esc(x.obs)}”</div>`:''}</td><td>${tag(alxTipo(x))}</td></tr>`}).join('')||'<tr><td colspan="9" class="cz" style="padding:14px">Nenhuma decisão com esses filtros.</td></tr>'}</table></div>
+    ${lin.length>mostra.length?`<div style="text-align:center;margin-top:8px"><button class="btn" onclick="ALX_LIM+=200;desenharAlmox()">Mostrar mais (${(lin.length-mostra.length).toLocaleString('pt-BR')} restantes)</button></div>`:''}
+  </div></div>`;
+}
+function excelAlmox(){
+  if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
+  let R={manteve:'Manteve o gerente',mudou_ad:'Gerente abonou → almox. descontou',mudou_da:'Gerente descontou → almox. abonou',sem_ger:'Sem resposta do gerente'},dt=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'';
+  let linhas=alxLinhas().map(d=>{let x=DEC[d.chave];return {'Decidido em':fmtDH(x.decidido_em),'Almoxarifado (quem)':x.decidido_por||'','Decisão do almoxarifado':x.decisao,'Obs. do almoxarifado':x.obs||'','Situação':R[alxTipo(x)]||'',
+    'Resposta do gerente':x.gerente_decisao||'','Gerente':x.gerente_por||'','Respondido em':fmtDH(x.gerente_em),'Obs. do gerente':x.gerente_obs||'',
+    'Data inclusão':dt(d.datinc),'Filial':d.filial,'SA':d.sa,'CC':d.cc,'Nome CC':NOME_CC[d.cc]||d.desc_cc||'','Matrícula':d.matricula,'Nome':d.nome,'Produto':d.produto,'Descrição':d.descricao,'Motivo':MOTIVO[d.motivo]||d.motivo||'','Valor desconto':Number(d.valor_desconto)||0,
+    'Conferido ("já avaliei")':x.conferido_em?fmtDH(x.conferido_em)+' '+(x.conferido_por||''):'','Lote (marcação em massa)':x.lote||''}});
+  if(!linhas.length)return alert('Nenhuma decisão com esses filtros.');
+  let ws=XLSX.utils.json_to_sheet(linhas),wb=XLSX.utils.book_new();ws['!autofilter']={ref:ws['!ref']};
+  XLSX.utils.book_append_sheet(wb,ws,'Decisões do almoxarifado');XLSX.writeFile(wb,'descontos_almoxarifado_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 function desenharKpis(L){
   let tot=L.reduce((s,d)=>s+(Number(d.valor_desconto)||0),0),mat=L.reduce((s,d)=>s+(Number(d.valor)||0),0);
