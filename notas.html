@@ -831,6 +831,17 @@ function renderTitulos(){
   if(!TIT.length){$('paginador').innerHTML='';$('tabela').innerHTML='<div class="msg-vazio">Ainda não há títulos carregados. Eles chegam quando o <b>sync_medicoes_titulos.py</b> rodar no computador do Protheus.</div>';return}
   let l=titFiltrados(),sit=k=>l.filter(r=>titSituacao(r)===k),meds=new Set(l.filter(r=>r.medicao).map(r=>r.filial+'|'+r.contrato+'|'+r.medicao)),psm=new Set(l.filter(r=>!r.medicao).map(r=>r.filial+'|'+r.pedido));
   let ab=sit('em aberto'),ve=sit('vencido'),bx=sit('baixado'),soma=(a,c)=>a.reduce((t,r)=>t+(Number(r[c])||0),0);
+  // indicadores M03C15 e M03C20 (cards no topo, seguem os filtros)
+  {let M={};l.forEach(r=>{if(!r.medicao)return;let k=r.filial+'|'+r.contrato+'|'+r.medicao,m=M[k]=M[k]||{cri:r.dt_criacao,enc:r.dt_encerramento,vp:0,venc:null};
+      m.vp=Math.max(m.vp,Number(r.valor_pedido)||0);let v=r.dt_vencimento_real||r.dt_vencimento;if(v&&(!m.venc||v<m.venc))m.venc=v});
+    let ms=Object.values(M),comV=ms.filter(m=>m.enc&&m.venc),fora=comV.filter(m=>tDias(m.enc,m.venc)<10),sv=a=>a.reduce((t,m)=>t+m.vp,0);
+    let vF=sv(fora),vT=sv(comV),pct=vT?vF/vT*100:0;
+    let tm=ms.map(m=>m.cri&&m.enc?tDias(m.cri,m.enc):null).filter(d=>d!=null&&d>=0).sort((a,b)=>a-b),med=tm.length?tm.reduce((a,b)=>a+b,0)/tm.length:null,mid=tm.length?tm[Math.floor(tm.length/2)]:null;
+    let n=v=>v.toLocaleString('pt-BR'),cod=c=>'<span style="font:700 11px monospace;color:#64748b;background:#f1f5f9;border-radius:4px;padding:1px 5px;margin-right:6px">'+c+'</span>';
+    $('resumo').innerHTML='<div class="resumo-card alerta" title="Medição encerrada com menos de 10 dias de antecedência do vencimento do título (contas a pagar), ou depois dele. Valor = valor do pedido da medição. Vencimento: o real; sem ele, o original. Medição com mais de uma parcela: a primeira a vencer.">'+
+        '<div class="val">'+fmtR0(vF)+'</div><div class="lab">'+cod('M03C15')+'Medições fora do prazo (valor)</div><div class="sub">'+n(fora.length)+' de '+n(comV.length)+' medições · '+pct.toLocaleString('pt-BR',{maximumFractionDigits:1})+'% do valor ('+fmtR0(vT)+')</div></div>'+
+      '<div class="resumo-card azul" title="Dias corridos da criação ao encerramento da medição (média das medições do filtro que têm as duas datas)">'+
+        '<div class="val">'+(med==null?'—':med.toLocaleString('pt-BR',{maximumFractionDigits:1})+' dias')+'</div><div class="lab">'+cod('M03C20')+'Tempo médio de aprovação da medição</div><div class="sub">criação → encerramento · '+n(tm.length)+' medições'+(mid!=null?' · mediana '+mid+' dias':'')+'</div></div>'}
   let atu=TIT.reduce((m,r)=>r.atualizado_em>m?r.atualizado_em:m,'');
   let fils=[...new Set(TIT.map(r=>r.filial).filter(Boolean))].sort();
   let opt=(v,t,cur)=>'<option value="'+esc(v)+'"'+(cur===v?' selected':'')+'>'+esc(t)+'</option>';
