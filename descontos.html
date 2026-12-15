@@ -419,7 +419,7 @@ function revDesenhar(chave,H){
   let acao=REV_ERRO?'<div class="rev-aviso">A revisão do coordenador ainda não está ligada: falta criar a tabela no banco.</div>'
     :!isAdmin?'':fech?'<div class="rev-aviso">Período já foi para a folha: não dá para revisar.</div>':!x.decisao?'<div class="rev-aviso">O almoxarifado ainda não decidiu este desconto.</div>'
     :`<div class="rev-acao"><div style="font-weight:700;margin-bottom:4px">🧭 Revisão do coordenador ${s==='concordou'?'<span class="alx-tag ok">👍 já concordou</span>':s==='reverteu'?'<span class="alx-tag lar">↩ já reverteu</span>':''}</div>
-      <textarea id="rev-obs" placeholder="Comentário (obrigatório se não concordar)"></textarea>
+      <textarea id="rev-obs" placeholder="Comentário (obrigatório se não concordar)${inv==='abonar'?'; ao reverter para ABONAR ele vira a justificativa do abono':''}"></textarea>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn" style="border-color:#16a34a;background:#16a34a;color:#fff" onclick="revisar('${esc(chave)}',true,this)">👍 Concordo (${x.decisao==='abonar'?'abonar':'descontar'})</button>
       <button class="btn" style="border-color:#dc2626;color:#dc2626" onclick="revisar('${esc(chave)}',false,this)">👎 Não concordo: reverter para ${inv==='abonar'?'ABONAR':'DESCONTAR'}</button></div>
       <div class="cz" style="margin-top:4px">Não concordar troca a decisão do almoxarifado (${x.decisao==='abonar'?'abonar → descontar':'descontar → abonar'}) e fica registrado no histórico.</div></div>`;
@@ -437,7 +437,7 @@ async function revisar(chave,concorda,bt){
   if(bt)bt.disabled=false;
   if(error)return alert('Não consegui salvar: '+error.message);
   let agora=new Date().toISOString(),r={chave,concorda,obs:obs||null,decisao_antes:x.decisao,decisao_depois:data||x.decisao,por:userEmail,em:agora};
-  if(!concorda)DEC[chave]=Object.assign({},x,{decisao:data,decidido_por:userEmail,decidido_em:agora});
+  if(!concorda)DEC[chave]=Object.assign({},x,{decisao:data,decidido_por:userEmail,decidido_em:agora},data==='abonar'?{obs}:{});
   (REV=REV||{})[chave]=r;(REV_TODAS[chave]=REV_TODAS[chave]||[]).push(r);
   let H=[];try{let q=await db.from('descontos_decisao_hist').select('*').eq('chave',chave).order('em');H=q.data||[]}catch(e){}
   revDesenhar(chave,H);if(VISAO==='almox')desenharAlmox();
