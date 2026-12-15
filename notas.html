@@ -310,7 +310,7 @@ let _setAberto=false;
 let _bfLen=-1,_bfSet=null;
 function buscaFora(){
   let old=$('busca-fora');if(old)old.remove();
-  let b=($('f-busca').value||'').toLowerCase().trim(),bd=b.replace(/\D/g,'');if(b.length<3||MODO_RECEB||!(aba==='notas'||aba==='forn'))return;
+  let b=($('f-busca').value||'').toLowerCase().trim(),bd=b.replace(/\D/g,'');if(b.length<3||MODO_RECEB||aba!=='notas')return;
   if(TIT===null){if(!TIT_CARREG)carregarTitulos();return}
   if(_bfLen!==notas.length){_bfLen=notas.length;_bfSet=new Set(notas.map(n=>chaveCnpj(n.fornecedor_cnpj)))}
   let G={};TIT.forEach(r=>{let k=chaveCnpj(r.cnpj);if(!k||_bfSet.has(k))return;
@@ -386,6 +386,17 @@ function agrupar(){
   });
   lista=Object.values(m).sort((a,b)=>b.notas-a.notas||b.valor-a.valor);
 }
+// aba Por fornecedor: todos os fornecedores — os com nota no período (NFe Master) + os que só têm medição/pedido no Protheus + os com setor cadastrado
+function fornTodos(){
+  let M={},out=lista.map(f=>(M[f.cnpj]=Object.assign({},f,{med:0,ped:0,vmed:0,orig:'nota'})));
+  let ch=new Set();
+  (TIT||[]).forEach(r=>{let k=chaveCnpj(r.cnpj);if(!k)return;let f=M[k];
+    if(!f){f=M[k]={cnpj:k,nome:r.nome_fornecedor||r.nome_fantasia||r.fornecedor||'(sem nome)',notas:0,valor:0,ultima:0,med:0,ped:0,vmed:0,orig:'protheus'};out.push(f)}
+    let c=r.filial+'|'+r.contrato+'|'+r.medicao+'|'+r.pedido;if(ch.has(c))return;ch.add(c);
+    if(r.medicao)f.med++;else f.ped++;f.vmed+=Number(r.valor_pedido)||0});
+  Object.entries(setForn||{}).forEach(([k,x])=>{if(!k||M[k])return;out.push(M[k]={cnpj:k,nome:x.nome||'(sem nome)',notas:0,valor:0,ultima:0,med:0,ped:0,vmed:0,orig:'cadastro'})});
+  return out.sort((a,b)=>b.notas-a.notas||b.valor-a.valor||(b.med+b.ped)-(a.med+a.ped)||b.vmed-a.vmed||String(a.nome).localeCompare(String(b.nome),'pt-BR'));
+}
 
 const MANIF={'210210':'Ciência da operação','210200':'Confirmação da operação','210220':'Desconhecimento','210240':'Operação não realizada','203206':'Recusada (NFS-e)','203202':'Confirmada (NFS-e)'};
 // NFS-e recusada pela B&Q no portal (evento 203206): não vai ser lançada
@@ -425,7 +436,7 @@ function notasFiltradas(ignorarSetor){
 }
 function fornFiltrados(){
   let b=$('f-busca').value.toLowerCase().trim(),bd=b.replace(/\D/g,''),st=vals('f-setor');
-  return lista.filter(f=>{let s=(setForn[f.cnpj]||{}).setor||'';
+  return fornTodos().filter(f=>{let s=(setForn[f.cnpj]||{}).setor||'';
     if(st.length&&!st.some(x=>x==='__sem'?!s:s===x))return false;
     if(b&&!f.nome.toLowerCase().includes(b)&&!(bd&&f.cnpj.includes(bd)))return false;return true});
 }
@@ -445,9 +456,9 @@ function resumoNotas(){
     (sd1?'<div class="resumo-card" style="cursor:pointer" onclick="$(\'f-sd1\').value=\'sim\';pag=0;render()" title="Clique para ver só essas"><div class="val" style="color:#7c3aed">'+ns.filter(n=>PEND(n)&&sd1[n.id]).length.toLocaleString('pt-BR')+'</div><div class="lab">Pendentes no NFe Master mas <b>já lançadas na SD1</b></div><div class="sub">lançamento manual no Protheus</div></div>':'');
 }
 function resumoForn(){
-  let tot=lista.length,com=lista.filter(f=>(setForn[f.cnpj]||{}).setor).length;
+  let tf=fornTodos(),tot=tf.length,com=tf.filter(f=>(setForn[f.cnpj]||{}).setor).length,cn=tf.filter(f=>f.notas).length;
   $('resumo').innerHTML=
-    '<div class="resumo-card"><div class="val">'+tot.toLocaleString('pt-BR')+'</div><div class="lab">Fornecedores com nota no período</div></div>'+
+    '<div class="resumo-card"><div class="val">'+tot.toLocaleString('pt-BR')+'</div><div class="lab">Fornecedores</div><div class="sub">'+cn.toLocaleString('pt-BR')+' com nota no período · '+(tot-cn).toLocaleString('pt-BR')+' sem nota no período (medição/pedido no Protheus ou só cadastro de setor)'+(TIT===null?' · carregando medições…':'')+'</div></div>'+
     '<div class="resumo-card verde"><div class="val">'+com.toLocaleString('pt-BR')+'</div><div class="lab">Com setor (padrão do fornecedor)</div></div>'+
     '<div class="resumo-card alerta"><div class="val">'+(tot-com).toLocaleString('pt-BR')+'</div><div class="lab">Sem setor</div><div class="sub">o setor do fornecedor vale para todas as notas dele que não tiverem setor próprio</div></div>';
 }
@@ -516,7 +527,7 @@ function paginar(l){l=ordenar(l);let pags=Math.max(1,Math.ceil(l.length/POR_PAG)
   return l.slice(pag*POR_PAG,(pag+1)*POR_PAG)}
 
 function render(){
-  if(!MODO_RECEB&&(aba==='notas'||aba==='forn'))setTimeout(buscaFora,0);
+  if(!MODO_RECEB&&aba==='notas')setTimeout(buscaFora,0);
   if($('btn-excel'))$('btn-excel').style.display=!MODO_RECEB&&aba==='notas'?'':'none';
   if(MODO_RECEB){renderReceb();return}
   agrupar();
@@ -649,13 +660,16 @@ function renderSla(){
         '<td>'+(x.dig?'<span class="pill st-3" title="Já está na SD1 (lançada em '+_fd(x.dig)+')">Lançada</span>':x.pre?'<span class="pill" style="background:#e0f2fe;color:#075985" title="Pré-nota criada em '+_fd(x.pre)+', aguardando classificação no Protheus">Pré-nota</span>':statusUnico(n))+'</td></tr>'}).join('')+'</tbody></table>';
 }
 function renderForn(){
+  if(TIT===null&&!TIT_CARREG)carregarTitulos();
   resumoForn();
   let parte=paginar(fornFiltrados());
   if(!parte.length){$('tabela').innerHTML='<div class="msg-vazio">Nenhum fornecedor com esses filtros.</div>';$('paginador').innerHTML='';return}
-  $('tabela').innerHTML='<table><thead><tr><th>Fornecedor</th><th class="num">Notas</th><th class="num">Valor</th><th class="num">Última emissão</th><th>Setor padrão</th></tr></thead><tbody>'+
+  $('tabela').innerHTML='<table><thead><tr><th>Fornecedor</th><th class="num">Notas</th><th class="num">Valor</th><th class="num">Última emissão</th><th class="num" title="Medições e pedidos sem medição no Protheus (aba Títulos), todos os períodos">Medições / pedidos</th><th class="num" title="Valor dos pedidos das medições (aba Títulos)">Valor medições</th><th>Setor padrão</th></tr></thead><tbody>'+
     parte.map(f=>{let v=(setForn[f.cnpj]||{}).setor||'';
-      return '<tr><td><div style="font-weight:600">'+esc(f.nome)+'</div><div class="cnpj">'+fmtCnpj(f.cnpj)+'</div></td><td class="num">'+f.notas+'</td><td class="num">'+fmtR0(f.valor)+'</td>'+
+      return '<tr><td><div style="font-weight:600">'+esc(f.nome)+'</div><div class="cnpj">'+fmtCnpj(f.cnpj)+(f.notas?'':' <span class="herdado" title="'+(f.orig==='protheus'?'Tem medição/pedido no Protheus, mas nenhuma nota no NFe Master neste período':f.orig==='cadastro'?'Só tem o setor cadastrado: nenhuma nota no período e nenhuma medição/pedido':'Sem nota no período')+'">· sem nota no período</span>')+'</div></td><td class="num">'+f.notas+'</td><td class="num">'+fmtR0(f.valor)+'</td>'+
         '<td class="num">'+(f.ultima?new Date(f.ultima).toLocaleDateString('pt-BR'):'—')+'</td>'+
+        '<td class="num">'+(f.med||f.ped?'<a href="#" onclick="TIT_F.q='+esc(JSON.stringify(f.cnpj))+';TIT_PAG=0;setAba(\'titulos\');return false" title="Ver na aba Títulos">'+f.med+(f.ped?' / '+f.ped:'')+'</a>':'<span style="color:#cbd5e1">—</span>')+'</td>'+
+        '<td class="num">'+(f.vmed?fmtR0(f.vmed):'<span style="color:#cbd5e1">—</span>')+'</td>'+
         '<td><select class="sel-setor'+(v?'':' vazio')+'" data-cnpj="'+f.cnpj+'" data-nome="'+esc(f.nome)+'" onchange="salvarForn(this)">'+opcSetor(v)+'</select></td></tr>'}).join('')+'</tbody></table>';
 }
 
@@ -783,7 +797,7 @@ async function carregarTitulos(){
     for(let i=0;i<cods.length;i+=300){let{data}=await db.from('itens').select('codigo,descricao').in('codigo',cods.slice(i,i+300));
       (data||[]).forEach(x=>TIT_DESC[String(x.codigo).trim()]=x.descricao)}
     TIT=out}catch(e){TIT_ERRO=e.message||String(e);TIT=[]}
-  TIT_CARREG=false;if(aba==='titulos'||aba==='ind')render();else if(aba==='notas'||aba==='forn')buscaFora()}
+  TIT_CARREG=false;if(aba==='titulos'||aba==='ind')render();else if(aba==='forn')render();else if(aba==='notas')buscaFora()}
 const tD=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'';
 const tDt=v=>v?new Date(String(v).slice(0,10)+'T00:00:00'):null;
 const tDias=(a,b)=>a&&b?Math.round((tDt(b)-tDt(a))/864e5):null;
