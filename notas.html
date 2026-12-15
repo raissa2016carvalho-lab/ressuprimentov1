@@ -810,7 +810,9 @@ const TIT_COLS=[
   ['Valor título',r=>r.valor_titulo,'r'],['Saldo título',r=>r.saldo_titulo,'r'],['Situação',r=>titSituacao(r)]];
 // datas na ordem dada, com o ⏱ dias (SLA) entre cada data e a seguinte
 function titCadeia(ds){let out=[];ds.forEach((d,k)=>{out.push([d[0],d[1],d[2]==='m'?'m':d[2]==='nf'?'nf':'d',d[3]]);let n=ds[k+1];
-  if(n&&d[2]!=='semSla')out.push(['SLA '+d[0]+' → '+n[0],r=>tDias(d[1](r),n[1](r)),'s'])});return out}
+  // data seguinte faltando: o SLA conta até a próxima data que existir (e as colunas de SLA puladas ficam vazias)
+  let prox=r=>{for(let j=k+1;j<ds.length;j++){let v=ds[j][1](r);if(v)return [v,ds[j][0],j]}return null};
+  if(n&&d[2]!=='semSla')out.push(['SLA '+d[0]+' → '+n[0],r=>{let a=d[1](r),p=a&&prox(r);return p?tDias(a,p[0]):null},'s',r=>{let a=d[1](r),p=a&&prox(r);return p&&p[2]>k+1?p[1]:''}])});return out}
 const TIT_FIXAS=TIT_COLS.slice();
 TIT_COLS.push(...titCadeia(TIT_DATAS));
 // grava data digitada (emissão da nota do título sem nota, envio/recebimento da validação)
@@ -846,7 +848,7 @@ function renderTitulos(){
     if(t==='r')return '<td class="num" style="white-space:nowrap">'+fmtR(v)+'</td>';
     if(t==='n')return '<td class="num">'+v+'</td>';
     if(t==='cnpj')return '<td class="cnpj" style="white-space:nowrap">'+fmtCnpj(v)+'</td>';
-    if(t==='s')return '<td class="num" title="'+esc(c[0].slice(4))+'"><b style="color:'+_corSla(Math.abs(v))+'">'+v+'</b></td>';
+    if(t==='s'){let pl=c[3]&&c[3](r);return '<td class="num" title="'+esc(pl?c[0].slice(4).split(' → ')[0]+' → '+pl+' (datas do meio em branco)':c[0].slice(4))+'"><b style="color:'+_corSla(Math.abs(v))+'">'+v+'</b>'+(pl?'<span style="color:#94a3b8;font-size:10px">*</span>':'')+'</td>'}
     if(c[0]==='Status nota'){let cor={Cancelada:'#dc2626',Denegada:'#dc2626','Recusada (NFS-e)':'#dc2626','Não lançada':'#ea580c',Autorizada:'#16a34a'}[titStNota(r)]||'#64748b';return '<td style="white-space:nowrap"><b style="color:'+cor+'">'+esc(v)+'</b></td>'}
     if(c[0]==='Descrição produto')return '<td style="white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis" title="'+esc(v)+'">'+esc(v)+'</td>';
     if(c[0]==='Situação'){let cor={baixado:'#16a34a',vencido:'#dc2626','em aberto':'#b45309'}[v]||'#64748b';return '<td style="white-space:nowrap"><b style="color:'+cor+'">'+esc(v)+'</b></td>'}
