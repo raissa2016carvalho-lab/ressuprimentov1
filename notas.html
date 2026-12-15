@@ -78,7 +78,9 @@ input.cb{width:16px;height:16px;cursor:pointer;accent-color:#1e40af}
 .set-ck>div label{display:flex!important;flex-direction:row!important;gap:6px;align-items:center;padding:4px 6px;border-radius:6px;cursor:pointer;font-size:13px!important;font-weight:500!important;text-transform:none!important;color:#191919!important;letter-spacing:0!important}.set-ck>div label:hover{background:#f1f5f9}
 .ind{font-size:13px;color:#191919}.ind-filtros{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;margin-bottom:12px}
 .ind-filtros label{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.3px}.ind-filtros select,.ind-filtros input{font:13px inherit;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;min-width:120px;text-transform:none;font-weight:500;color:#191919}
-.ind-filtros .tit-bt{width:auto;margin:0}.ind-atalhos{display:flex;gap:4px;flex-wrap:wrap;align-self:flex-end}.ind-atalhos .tit-bt{padding:5px 8px;font-size:12px}
+.ind-filtros .tit-bt{width:auto;margin:0}.ind-atalhos{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}.ind-atalhos .tit-bt{flex:1 1 auto;width:auto;margin:0;padding:5px 6px;font-size:11.5px}
+.ind-side .set-ck summary{min-width:0}.ind-side label .set-ck{margin-top:3px}.ind-side>label{display:block}.ind-side>label>select,.ind-side>label>input{margin-top:3px;text-transform:none;font-weight:500;color:#191919;letter-spacing:0}
+.tit-main.ind .ind-heros{grid-template-columns:1fr 1fr}.tit-main.ind .ind-hero-per{grid-column:1/-1;grid-template-columns:repeat(4,1fr)}
 .ind-heros{display:grid;grid-template-columns:1fr 1fr 1.15fr;gap:12px;margin-bottom:12px}.ind-hero{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:14px 16px;position:relative}
 .ind-cod{font:700 11px ui-monospace,monospace;color:#64748b;letter-spacing:.5px}.ind-tit{font-weight:700;margin:2px 0 6px;color:#334155}.ind-big{font-size:32px;font-weight:800;line-height:1.1;margin-bottom:6px}.ind-big small{font-size:15px;font-weight:600;color:#666}
 .ind-sub{color:#475569;margin-top:3px}.ind-delta{font-weight:700;font-size:12px;margin-left:4px}.ind-st{display:inline-block;margin-top:8px;font-size:12px;font-weight:700;padding:3px 8px;border-radius:20px}.ind-st.bom{background:#dcfce7;color:#0a7d1c}.ind-st.ruim{background:#fee2e2;color:#b91c1c}
@@ -1104,7 +1106,7 @@ function renderIndicadores(){
   let todas=indMedicoes(),mt=indMeta();
   let fils=[...new Set(todas.map(m=>m.filial).filter(Boolean))].sort(),sets=[...new Set(todas.map(m=>m.setor))].sort();
   let {base,meses}=indBase(todas);
-  if(!meses.length){$('tabela').innerHTML='<div class="ind">'+indFiltrosHtml(fils,sets,[])+'<div class="msg-vazio">Nenhuma medição com '+esc(indCampoTxt())+' nesse período e com esses filtros.</div></div>';return}
+  if(!meses.length){$('tabela').innerHTML='<div class="tit-lay">'+indFiltrosHtml(fils,sets,[])+'<div class="tit-main ind"><div class="msg-vazio">Nenhuma medição com '+esc(indCampoTxt())+' nesse período e com esses filtros.</div></div></div>';return}
   let porMes=meses.map(m=>indAgrupa(base.filter(x=>x.mes===m)));
   // Entre datas (De/Até): filtra tudo, menos os gráficos de evolução mês a mês. Padrão: o último mês com dado
   if(IND_F.sde==='hist'){IND_F.sde=meses[0]+'-01';IND_F.sate=indFimMes(meses[meses.length-1])}
@@ -1186,8 +1188,7 @@ function renderIndicadores(){
     '<tr class="tot"><td>Período</td><td class="n">'+per.n+'</td><td class="n">'+fmtR0(per.vT)+'</td><td class="n">'+fmtR0(per.vF)+'</td><td class="n"><b>'+indN(per.pct)+'%</b></td><td class="n">'+per.nF+'</td><td class="n">'+indN(per.tm)+'</td><td class="n">'+indN(per.med,0)+'</td></tr></tbody></table>';
 
   let leg=(itens)=>'<div class="ind-leg">'+itens.map(([c,t,tr])=>'<span><i style="background:'+c+(tr?';height:2px;border-top:2px dashed '+c+';background:none':'')+'"></i>'+t+'</span>').join('')+'</div>';
-  $('tabela').innerHTML='<div class="ind" id="ind">'+indFiltrosHtml(fils,sets,meses,sel,mt)+hero+
-    (ins.length?'<div class="ind-card ind-ins"><div class="ind-h">🧠 O que os números dizem</div>'+ins.map(t=>'<div>'+t+'</div>').join('')+'</div>':'')+
+  $('tabela').innerHTML='<div class="tit-lay">'+indFiltrosHtml(fils,sets,meses,sel,mt)+'<div class="tit-main ind" id="ind">'+hero+
     '<div class="ind-grid">'+
       '<div class="ind-card ind-w2"><div class="ind-h">M03C15 · Valor medido por mês: no prazo × fora do prazo <span class="herdado">(o número em cima é o % fora)</span></div>'+leg([[IND_COR.ok,'No prazo (10 dias ou mais antes do vencimento)'],[IND_COR.fora,'Fora do prazo']])+indSvgBarras(meses,porMes,v=>indRmi(v).replace('R$ ',''))+'</div>'+
       '<div class="ind-card"><div class="ind-h">M03C15 · % do valor fora do prazo</div>'+leg([[IND_COR.fora,'% fora'],...(mt.pct!=null?[[IND_COR.meta,'Meta',1]]:[])])+
@@ -1204,7 +1205,7 @@ function renderIndicadores(){
       '<div class="ind-card ind-w2"><div class="ind-h">📅 Mês a mês <span class="herdado">(clique num mês para usar ele no De / Até; em azul os meses dentro do De / Até)</span></div><div style="overflow-x:auto">'+tab+'</div></div>'+
     '</div>'+
     '<div class="herdado" style="margin:10px 2px">Regras: mês = mês da <b>'+esc(indCampoTxt())+'</b> (filtro Período pela). <b>M03C15</b>: medição encerrada com menos de 10 dias antes do vencimento do título no contas a pagar (vencimento real; sem ele, o original; com várias parcelas, a primeira a vencer); valor = valor do pedido da medição; medição sem título/vencimento fica fora da conta. <b>M03C20</b>: dias corridos da criação ao encerramento. Metas ficam salvas neste computador.</div>'+
-    '</div><div id="ind-tip" class="ind-tip"></div>';
+    '</div></div><div id="ind-tip" class="ind-tip"></div>';
   let box=$('ind'),tip=$('ind-tip');
   box.onmousemove=e=>{let t=e.target.closest('[data-tip]');if(!t){tip.style.display='none';return}let p=t.dataset.tip.split('|');
     tip.innerHTML='<b>'+p[0]+'</b>'+p.slice(1).map(x=>'<div>'+x+'</div>').join('');tip.style.display='block';
@@ -1213,7 +1214,7 @@ function renderIndicadores(){
 }
 function indFiltrosHtml(fils,sets,meses,sel,mt){
   mt=mt||indMeta();let o=(v,t,c)=>'<option value="'+esc(v)+'"'+(String(c)===String(v)?' selected':'')+'>'+esc(t)+'</option>';
-  return '<div class="ind-filtros">'+
+  return '<aside class="tit-side ind-side">'+
     '<label>Filial<select onchange="IND_F.fil=this.value;render()">'+o('','Todas',IND_F.fil)+fils.map(f=>o(f,f,IND_F.fil)).join('')+'</select></label>'+
     '<label>Setor'+setorChecks()+'</label>'+
     '<label>Período pela<select onchange="IND_F.campo=this.value;render()">'+IND_CAMPOS.map(([v,t])=>o(v,t,IND_F.campo)).join('')+'</select></label>'+
@@ -1223,7 +1224,7 @@ function indFiltrosHtml(fils,sets,meses,sel,mt){
     '<div class="ind-atalhos">'+[['mes','Este mês'],['ant','Mês passado'],['30','30 dias'],['ano','Este ano'],['hist','Todo o histórico']].map(([v,t])=>'<button class="tit-bt" onclick="indAtalho(\''+v+'\')">'+t+'</button>').join('')+'</div>'+
     '<label>Meta M03C15 (% máx.)<input type="number" step="0.1" min="0" value="'+(mt.pct??'')+'" placeholder="ex.: 10" onchange="indMetaSalvar(\'pct\',this.value)"></label>'+
     '<label>Meta M03C20 (dias)<input type="number" step="0.1" min="0" value="'+(mt.tempo??'')+'" placeholder="ex.: 3" onchange="indMetaSalvar(\'tempo\',this.value)"></label>'+
-    '<span style="flex:1"></span><button class="tit-bt az" onclick="excelIndicadores()">⬇ Excel</button><button class="tit-bt" onclick="TIT=null;render()">↻ Recarregar</button></div>';
+    '<button class="tit-bt az" style="margin-top:12px" onclick="excelIndicadores()">⬇ Excel</button><button class="tit-bt" onclick="TIT=null;render()">↻ Recarregar</button></aside>';
 }
 function excelIndicadores(){
   if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
