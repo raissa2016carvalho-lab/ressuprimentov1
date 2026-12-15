@@ -114,6 +114,7 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
     <button class="btn so-admin" id="bt-abon" onclick="VISAO='abonos';desenhar()" title="O que cada gerente abonou: quantidade, valor, justificativas e se o almoxarifado manteve">🧾 Abonos por gerente</button>
     <button class="btn" id="bt-desfazer" style="display:none;border-color:#ea580c;color:#ea580c" onclick="desfazerLote()">↩ Desfazer a última marcação em massa</button>
     <span style="flex:1"></span>
+    <button class="btn so-admin" onclick="abrirCoord()" title="Quadro para mostrar ao coordenador: onde o almoxarifado e os gerentes concordaram e onde divergiram (abonou × descontou)">⚖ Resumo para o coordenador</button>
     <button class="btn so-admin" onclick="abrirEmail()" title="Texto pronto para mandar aos gerentes: linhas de desconto e quanto já foi tratado, por gerente">📧 E-mail de acompanhamento</button>
     <button class="btn" onclick="excelCompleto(this)" title="Excel com TODOS os descontos (todos os períodos): todas as colunas, todas as datas, respostas, decisões, última alteração e o histórico de alterações">⬇ Excel base completa</button>
     <button class="btn so-admin" onclick="exportar()" title="Arquivo para importar no Protheus: um CSV por centro de custo (com um CC escolhido no filtro, baixa só o dele)">⬇ Arquivo para o Protheus</button>
@@ -136,6 +137,19 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
   </div>
 </div>
 
+<div id="m-coord" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:50;padding:20px;overflow:auto" onclick="if(event.target===this)this.style.display='none'">
+  <div style="background:#fff;border-radius:14px;max-width:900px;margin:20px auto;padding:18px 20px">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+      <b style="font-size:15px;flex:1">⚖ Resumo para o coordenador · almoxarifado × gerentes</b>
+      <button class="btn" onclick="copiarCoordImagem(this)" style="border-color:#1e40af;background:#1e40af;color:#fff">🖼 Copiar como imagem</button>
+      <button class="btn" onclick="_emBotao(this,async()=>_emBaixar(await emailPng('rc-corpo'),'descontos_resumo_coordenador'))" style="border-color:#1e40af;color:#1e40af">⬇ Baixar imagem</button>
+      <button class="btn" onclick="excelCoord()" style="border-color:#16a34a;color:#16a34a">⬇ Excel das divergências</button>
+      <button class="btn" onclick="$('m-coord').style.display='none'">Fechar</button>
+    </div>
+    <div class="cz" style="margin-bottom:8px">Usa o período e os filtros que estão na tela. "Copiar como imagem": cole (Ctrl+V) no e-mail ou no WhatsApp.</div>
+    <div id="rc-corpo" style="border:1px solid #e2e8f0;border-radius:10px;padding:14px;font-family:Arial,sans-serif;font-size:13px;color:#0f172a"></div>
+  </div>
+</div>
 <div id="m-email" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:50;padding:20px;overflow:auto" onclick="if(event.target===this)this.style.display='none'">
   <div style="background:#fff;border-radius:14px;max-width:900px;margin:20px auto;padding:18px 20px">
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
@@ -964,11 +978,11 @@ async function copiarEmails(){
   catch(e){t.focus();t.select();document.execCommand('copy');alert('E-mails copiados.')}
 }
 // e-mail como imagem: desenha o quadro (#em-corpo) num PNG, com 2x de resolução para ficar nítido
-async function emailPng(){
+async function emailPng(id){
   if(!window.html2canvas)throw new Error('Não consegui carregar o gerador de imagem. Atualize a página e tente de novo.');
-  let el=$('em-corpo'),w=Math.min(720,Math.max(560,el.scrollWidth));
+  id=id||'em-corpo';let el=$(id),w=Math.min(760,Math.max(560,el.scrollWidth));
   let cv=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',width:w,windowWidth:w+40,useCORS:true,
-    onclone:doc=>{let c=doc.getElementById('em-corpo');c.style.width=w+'px';c.style.padding='16px';c.style.background='#fff';
+    onclone:doc=>{let c=doc.getElementById(id);c.style.width=w+'px';c.style.padding='16px';c.style.background='#fff';
       c.querySelectorAll('img').forEach(i=>{if(/logo-bq\.png$/.test(i.src))i.src='/logo-bq.png'})}});   // logo do próprio site: não "suja" a imagem
   return await new Promise((ok,er)=>cv.toBlob(b=>b?ok(b):er(new Error('Não consegui gerar a imagem.')),'image/png'));
 }
@@ -977,8 +991,85 @@ function copiarEmailImagem(bt){return _emBotao(bt,async()=>{
   if(!(navigator.clipboard&&window.ClipboardItem)){await baixarEmailImagem();return alert('Este navegador não deixa copiar imagem: baixei a figura. Anexe ou arraste para o e-mail.')}
   try{await navigator.clipboard.write([new ClipboardItem({'image/png':emailPng()})]);alert('Imagem copiada! No Outlook/Gmail é só colar (Ctrl+V) no corpo do e-mail.')}
   catch(e){let b=await emailPng();_emBaixar(b);alert('O navegador não deixou copiar a imagem, então baixei a figura. Anexe ou arraste para o e-mail.')}})}
-function _emBaixar(b){let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='descontos_acompanhamento_'+new Date().toISOString().slice(0,10)+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+function _emBaixar(b,nome){let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=(nome||'descontos_acompanhamento')+'_'+new Date().toISOString().slice(0,10)+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 function baixarEmailImagem(bt){return _emBotao(bt,async()=>_emBaixar(await emailPng()))}
+
+// ── Resumo para o coordenador: almoxarifado × gerentes (concordaram, gerente abonou e almox. descontou, e o contrário) ──
+function coordClasse(d){let x=DEC[d.chave]||{},g=x.gerente_decisao||'',a=x.decisao||'';
+  return g&&a?(g===a?'igual':g==='abonar'?'ga_ad':'gd_aa'):g?'so_ger':a?'so_alm':'pend'}
+function coordDados(){
+  let L=filtrados(),v=d=>Number(d.valor_desconto)||0,C={};
+  ['igual','ga_ad','gd_aa','so_ger','so_alm','pend'].forEach(k=>C[k]={n:0,v:0});
+  let G={};
+  L.forEach(d=>{let k=coordClasse(d),x=DEC[d.chave]||{};C[k].n++;C[k].v+=v(d);
+    let gs=x.gerente_por?[x.gerente_por]:abGer(d.cc);
+    gs.forEach(e=>{let g=G[e]=G[e]||{n:0,resp:0,ab:0,vab:0,manteve:0,vman:0,mudou:0,vmud:0,ga:0,vga:0,igual:0,ambos:0};g.n++;
+      if(x.gerente_decisao){g.resp++;if(x.gerente_decisao==='abonar'){g.ab++;g.vab+=v(d)}}
+      if(k==='igual'||k==='ga_ad'||k==='gd_aa'){g.ambos++;if(k==='igual')g.igual++}
+      if(x.gerente_decisao==='abonar'&&x.decisao==='abonar'){g.manteve++;g.vman+=v(d)}
+      if(k==='ga_ad'){g.mudou++;g.vmud+=v(d)}
+      if(k==='gd_aa'){g.ga++;g.vga+=v(d)}})});
+  let div=L.filter(d=>{let k=coordClasse(d);return k==='ga_ad'||k==='gd_aa'}).sort((a,b)=>v(b)-v(a));
+  return {L,C,G,div};
+}
+function abrirCoord(){
+  let {L,C,G,div}=coordDados(),per=$('f-per'),rot=per.options[per.selectedIndex].text.replace(/ · .*/,''),hoje=new Date().toLocaleDateString('pt-BR');
+  const F='font-family:Arial,Helvetica,sans-serif;',NAVY='#1b2e6b',LAR='#f26522',LOGO='https://ressuprimentov1.vercel.app/logo-bq.png';
+  let fR=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}),dt=v=>v?new Date(v).toLocaleDateString('pt-BR'):'';
+  let ambos=C.igual.n+C.ga_ad.n+C.gd_aa.n,pc=ambos?Math.round(C.igual.n/ambos*100):null;
+  let card=(ic,rot,c,cor,fundo,sub)=>`<td width="25%" valign="top" style="padding:0 4px"><table width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${fundo}" style="background:${fundo};border-radius:10px;padding:12px;border-left:5px solid ${cor}">
+    <div style="${F}font-size:11px;color:#475569;text-transform:uppercase;letter-spacing:.4px">${ic} ${rot}</div><div style="${F}font-size:26px;font-weight:bold;color:${cor};line-height:1.2">${c.n}</div><div style="${F}font-size:12px;color:#334155;font-weight:bold">${fR(c.v)}</div>${sub?`<div style="${F}font-size:11px;color:#64748b">${sub}</div>`:''}</td></tr></table></td>`;
+  let cel=`style="${F}padding:7px 8px;border-bottom:1px solid #e5e7eb;font-size:12.5px;color:#0f172a"`,celN=`style="${F}padding:7px 8px;border-bottom:1px solid #e5e7eb;font-size:12.5px;text-align:right;white-space:nowrap;color:#0f172a"`;
+  let th=(t,r)=>`<th style="${F}padding:7px 8px;background:${NAVY};color:#fff;font-size:10.5px;text-transform:uppercase;letter-spacing:.4px;text-align:${r?'right':'left'};border-bottom:2px solid ${LAR}">${t}</th>`;
+  let barra=p=>{if(p==null)return '<span style="color:#94a3b8">–</span>';let cor=p>=80?'#16a34a':p>=50?'#f59e0b':'#dc2626',w=Math.round(p*0.9);
+    return `<table cellpadding="0" cellspacing="0" border="0"><tr><td><table cellpadding="0" cellspacing="0" border="0" width="90" style="width:90px;table-layout:fixed"><tr>${w>0?`<td width="${w}" height="8" bgcolor="${cor}" style="background:${cor};font-size:0">&nbsp;</td>`:''}${w<90?`<td width="${90-w}" height="8" bgcolor="#e5e7eb" style="background:#e5e7eb;font-size:0">&nbsp;</td>`:''}</tr></table></td><td style="${F}padding-left:6px;font-size:12px;font-weight:bold">${p}%</td></tr></table>`};
+  let GL=Object.entries(G).filter(([e,g])=>g.resp||g.mudou||g.ga).sort((a,b)=>(b[1].mudou+b[1].ga)-(a[1].mudou+a[1].ga)||b[1].vab-a[1].vab);
+  let nomeG=e=>e==='(sem gerente no cadastro)'?'(sem gerente)':_nomeGer(e);
+  let top=div.slice(0,15);
+  let html=`<table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;max-width:740px"><tr><td>
+<table width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#f8fafc" style="background:#f8fafc;padding:12px 18px;border-radius:12px 12px 0 0;border:1px solid #e5e7eb;border-bottom:0">
+  <table width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td><img src="${LOGO}" alt="B&amp;Q Energia" width="120" height="38" style="display:block;border:0;width:120px;height:38px"></td><td align="right" style="${F}font-size:12px;color:${NAVY}">Almoxarifado · Descontos de EPI</td></tr></table></td></tr>
+<tr><td bgcolor="${NAVY}" style="background:${NAVY};padding:16px 18px;border-left:6px solid ${LAR}">
+  <div style="${F}font-size:12px;color:#fdba74;letter-spacing:1px;text-transform:uppercase;font-weight:bold">⚖ Almoxarifado × gerentes</div>
+  <div style="${F}font-size:20px;color:#fff;font-weight:bold;margin-top:4px">${pc==null?'Ainda sem casos decididos pelos dois':`Concordamos em ${pc}% dos casos que os dois decidiram`}</div>
+  <div style="${F}font-size:12.5px;color:#cbd5e1;margin-top:4px">Período da folha ${esc(rot)} · ${L.length} descontos · atualizado em ${hoje}</div></td></tr></table>
+<table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:12px 0"><tr>
+  ${card('✅','Concordaram',C.igual,'#16a34a','#f0fdf4','mesma decisão')}${card('🟠','Gerente abonou · almox. descontou',C.ga_ad,'#ea580c','#fff7ed','')}${card('🔵','Gerente descontou · almox. abonou',C.gd_aa,'#1d4ed8','#eff6ff','')}${card('⏳','Só um decidiu',{n:C.so_ger.n+C.so_alm.n,v:C.so_ger.v+C.so_alm.v},'#64748b','#f1f5f9',C.so_ger.n+' só gerente · '+C.so_alm.n+' só almox.'+(C.pend.n?' · '+C.pend.n+' sem nada':''))}
+</tr></table>
+<div style="${F}font-size:14px;font-weight:bold;color:${NAVY};margin:4px 0 6px;border-left:4px solid ${LAR};padding-left:8px">👥 Por gerente</div>
+<table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:1px solid #e5e7eb">
+<tr>${th('Gerente')}${th('Respondeu',1)}${th('Abonou',1)}${th('Almox. manteve o abono',1)}${th('Almox. descontou',1)}${th('Gerente descontou · almox. abonou',1)}${th('Concordância')}</tr>
+${GL.map(([e,g])=>`<tr><td ${cel}><b>${esc(nomeG(e))}</b></td><td ${celN}>${g.resp} de ${g.n}</td><td ${celN}>${g.ab}<div style="font-size:10.5px;color:#64748b">${fR(g.vab)}</div></td>
+  <td ${celN}><span style="color:#16a34a;font-weight:bold">${g.manteve}</span><div style="font-size:10.5px;color:#64748b">${fR(g.vman)}</div></td>
+  <td ${celN}>${g.mudou?`<b style="color:#ea580c">${g.mudou}</b><div style="font-size:10.5px;color:#64748b">${fR(g.vmud)}</div>`:'<span style="color:#94a3b8">0</span>'}</td>
+  <td ${celN}>${g.ga?`<b style="color:#1d4ed8">${g.ga}</b><div style="font-size:10.5px;color:#64748b">${fR(g.vga)}</div>`:'<span style="color:#94a3b8">0</span>'}</td>
+  <td ${cel}>${barra(g.ambos?Math.round(g.igual/g.ambos*100):null)}</td></tr>`).join('')||`<tr><td ${cel} colspan="7">Nenhum gerente respondeu ainda neste filtro.</td></tr>`}
+</table>
+<div style="${F}font-size:14px;font-weight:bold;color:${NAVY};margin:14px 0 6px;border-left:4px solid ${LAR};padding-left:8px">🔎 Onde divergimos${div.length>top.length?` · os ${top.length} de maior valor (de ${div.length})`:''}</div>
+${top.length?`<table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:1px solid #e5e7eb">
+<tr>${th('Funcionário / item')}${th('Valor',1)}${th('Gerente')}${th('Almoxarifado')}</tr>
+${top.map(d=>{let x=DEC[d.chave]||{},ga=x.gerente_decisao==='abonar';return `<tr><td ${cel}><b>${esc(d.nome||'')}</b><div style="font-size:11px;color:#64748b">${esc(d.descricao||d.produto||'')} · ${esc(MOTIVO[d.motivo]||d.motivo||'')} · CC ${esc(d.cc||'')}</div></td>
+  <td ${celN}><b>${fR(d.valor_desconto)}</b></td>
+  <td ${cel}><span style="${F}font-weight:bold;color:${ga?'#16a34a':'#b91c1c'}">${ga?'Abonar':'Descontar'}</span> <span style="font-size:11px;color:#64748b">${esc(nomeG(x.gerente_por||''))} ${dt(x.gerente_em)}</span>${x.gerente_obs?`<div style="font-size:11px;color:#334155;font-style:italic">“${esc(x.gerente_obs)}”</div>`:''}</td>
+  <td ${cel}><span style="${F}font-weight:bold;color:${x.decisao==='abonar'?'#16a34a':'#b91c1c'}">${x.decisao==='abonar'?'Abonar':'Descontar'}</span> <span style="font-size:11px;color:#64748b">${esc(nomeG(x.decidido_por||''))} ${dt(x.decidido_em)}</span>${x.obs?`<div style="font-size:11px;color:#334155;font-style:italic">“${esc(x.obs)}”</div>`:''}</td></tr>`}).join('')}
+</table>`:`<div style="${F}font-size:13px;color:#16a34a">Nenhuma divergência neste filtro. 🎉</div>`}
+<p style="${F}margin:12px 0 0;font-size:10.5px;color:#94a3b8">Concordância = casos em que gerente e almoxarifado decidiram e a decisão foi a mesma. Valores = valor do desconto. Filtros da tela aplicados.</p>
+</td></tr></table>`;
+  $('rc-corpo').innerHTML=html;$('m-coord').style.display='block';
+}
+function copiarCoordImagem(bt){return _emBotao(bt,async()=>{
+  if(!(navigator.clipboard&&window.ClipboardItem)){_emBaixar(await emailPng('rc-corpo'),'descontos_resumo_coordenador');return alert('Este navegador não deixa copiar imagem: baixei a figura.')}
+  try{await navigator.clipboard.write([new ClipboardItem({'image/png':emailPng('rc-corpo')})]);alert('Imagem copiada! É só colar (Ctrl+V) no e-mail ou no WhatsApp.')}
+  catch(e){_emBaixar(await emailPng('rc-corpo'),'descontos_resumo_coordenador');alert('O navegador não deixou copiar a imagem, então baixei a figura.')}})}
+function excelCoord(){
+  if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
+  let {L}=coordDados(),R={igual:'Concordaram',ga_ad:'Gerente abonou · almox. descontou',gd_aa:'Gerente descontou · almox. abonou',so_ger:'Só o gerente respondeu',so_alm:'Só o almoxarifado decidiu',pend:'Ninguém decidiu'},dt=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'';
+  let ord={ga_ad:0,gd_aa:1,so_ger:2,so_alm:3,igual:4,pend:5};
+  let linhas=L.slice().sort((a,b)=>ord[coordClasse(a)]-ord[coordClasse(b)]||(Number(b.valor_desconto)||0)-(Number(a.valor_desconto)||0)).map(d=>{let x=DEC[d.chave]||{};return {'Situação':R[coordClasse(d)],'Data inclusão':dt(d.datinc),'Filial':d.filial,'SA':d.sa,'CC':d.cc,'Nome CC':NOME_CC[d.cc]||d.desc_cc||'','Matrícula':d.matricula,'Nome':d.nome,'Produto':d.produto,'Descrição':d.descricao,'Motivo':MOTIVO[d.motivo]||d.motivo||'','Valor desconto':Number(d.valor_desconto)||0,
+    'Gerente':x.gerente_por||'','Resposta do gerente':x.gerente_decisao||'','Respondido em':fmtDH(x.gerente_em),'Obs. do gerente':x.gerente_obs||'','Almoxarifado':x.decidido_por||'','Decisão do almoxarifado':x.decisao||'','Decidido em':fmtDH(x.decidido_em),'Obs. do almoxarifado':x.obs||''}});
+  let ws=XLSX.utils.json_to_sheet(linhas),wb=XLSX.utils.book_new();ws['!autofilter']={ref:ws['!ref']};
+  XLSX.utils.book_append_sheet(wb,ws,'Almox x gerentes');XLSX.writeFile(wb,'descontos_almox_x_gerentes_'+new Date().toISOString().slice(0,10)+'.xlsx');
+}
 async function copiarEmail(){
   let html=$('em-corpo').innerHTML;
   try{await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([EMAIL_TXT],{type:'text/plain'})})]);alert('E-mail copiado. Cole no Outlook ou no Gmail.')}
