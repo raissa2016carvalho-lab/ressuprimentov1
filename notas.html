@@ -1078,7 +1078,7 @@ function indSvgBarras(meses,dados,fmtY,meta){
     let ok=h1>0?'<path d="'+indBarra(x,yo,bw,h1,h2>1?0:4)+'" fill="'+IND_COR.ok+'"/>':'';
     let fo=h2>0?'<path d="'+indBarra(x,yf,bw,Math.max(0,h2-2),4)+'" fill="'+IND_COR.fora+'"/>':'';
     let fs=pw/n<34?9:10.5,lb=d.vT?'<text x="'+X(i)+'" y="'+(yf-17)+'" text-anchor="middle" font-size="'+fs+'" font-weight="700" fill="'+IND_COR.txt+'">'+indN(d.pct,0)+'%</text>'+
-      '<text x="'+X(i)+'" y="'+(yf-6)+'" text-anchor="middle" font-size="'+(fs-1)+'" fill="#c2410c">'+(d.vF?indRcurto(d.vF):'0')+'</text>':'';
+      '<text x="'+X(i)+'" y="'+(yf-6)+'" text-anchor="middle" font-size="'+(fs-1)+'" fill="#c2410c">'+'R$ '+(d.vF?indRcurto(d.vF):'0')+'</text>':'';
     let tip=esc(indMesLongo(meses[i]))+'|Fora do prazo: '+fmtR0(d.vF)+' ('+indN(d.pct)+'%)|No prazo: '+fmtR0(d.vT-d.vF)+'|'+d.nF+' de '+d.nV+' medições fora';
     return ok+fo+lb+'<rect x="'+(X(i)-pw/n/2)+'" y="'+T+'" width="'+(pw/n)+'" height="'+ph+'" fill="transparent" data-tip="'+tip+'"/>'}).join('');
   return '<svg viewBox="0 0 '+W+' '+H+'" class="ind-svg" role="img">'+g+bars+indEixoX(meses,X,H,pw/n,T+ph)+'</svg>';
@@ -1199,10 +1199,10 @@ function renderIndicadores(){
   let leg=(itens)=>'<div class="ind-leg">'+itens.map(([c,t,tr])=>'<span><i style="background:'+c+(tr?';height:2px;border-top:2px dashed '+c+';background:none':'')+'"></i>'+t+'</span>').join('')+'</div>';
   $('tabela').innerHTML='<div class="tit-lay">'+indFiltrosHtml(fils,sets,meses,sel,mt)+'<div class="tit-main ind" id="ind">'+hero+
     '<div class="ind-grid">'+
-      '<div class="ind-card ind-w2"><div class="ind-h">M03C15 · Valor medido por mês: no prazo × fora do prazo <span class="herdado">(em cima o % fora e o valor fora do prazo)</span></div>'+leg([[IND_COR.ok,'No prazo (10 dias ou mais antes do vencimento) · no período: <b>'+fmtR0(per.vT-per.vF)+'</b>'],[IND_COR.fora,'Fora do prazo · no período: <b>'+fmtR0(per.vF)+'</b> ('+indN(per.pct)+'%)']])+indSvgBarras(meses,porMes,v=>indRmi(v).replace('R$ ',''))+'</div>'+
-      '<div class="ind-card ind-w2"><div class="ind-h">M03C15 · % do valor fora do prazo <span class="herdado">(em cima o %, embaixo o valor fora do prazo do mês)</span></div>'+
+      '<div class="ind-card ind-w2"><div class="ind-h">M03C15 · Valor medido por mês: no prazo × fora do prazo <span class="herdado">(em cima: % fora e valor fora do prazo em R$)</span></div>'+leg([[IND_COR.ok,'No prazo (10 dias ou mais antes do vencimento) · no período: <b>'+fmtR0(per.vT-per.vF)+'</b>'],[IND_COR.fora,'Fora do prazo · no período: <b>'+fmtR0(per.vF)+'</b> ('+indN(per.pct)+'%)']])+indSvgBarras(meses,porMes,v=>indRmi(v).replace('R$ ',''))+'</div>'+
+      '<div class="ind-card ind-w2"><div class="ind-h">M03C15 · % do valor fora do prazo <span class="herdado">(rótulo: % fora; passe o mouse para ver o valor)</span></div>'+
         leg([[IND_COR.fora,'% do valor fora · no período: <b>'+indN(per.pct)+'%</b>'],['#c2410c','Valor fora do prazo · no período: <b>'+fmtR0(per.vF)+'</b> de '+fmtR0(per.vT)],['#94a3b8','Medições fora · no período: <b>'+per.nF+'</b> de '+per.nV],...(mt.pct!=null?[[IND_COR.meta,'Meta '+indN(mt.pct)+'%',1]]:[])])+
-        indSvgLinhas(meses,[{nome:'% fora',cor:IND_COR.fora,v:porMes.map(d=>d.pct),sub:porMes.map(d=>d.vT?indRcurto(d.vF):null),extra:porMes.map(d=>'Valor fora: '+fmtR0(d.vF)+' de '+fmtR0(d.vT)+'|'+d.nF+' de '+d.nV+' medições fora')}],v=>indN(v,0)+'%',mt.pct,indN(mt.pct)+'%',10)+'</div>'+
+        indSvgLinhas(meses,[{nome:'% fora',cor:IND_COR.fora,v:porMes.map(d=>d.pct),extra:porMes.map(d=>'Valor fora: '+fmtR0(d.vF)+' de '+fmtR0(d.vT)+'|'+d.nF+' de '+d.nV+' medições fora')}],v=>indN(v,0)+'%',mt.pct,indN(mt.pct)+'%',10)+'</div>'+
       '<div class="ind-card ind-w2"><div class="ind-h">M03C20 · Tempo de aprovação (criação → encerramento)</div>'+leg([[IND_COR.tempo,'Média · no período: <b>'+indN(per.tm)+' d</b>'],[IND_COR.mediana,'Mediana · no período: <b>'+indN(per.med,0)+' d</b>'],...(mt.tempo!=null?[[IND_COR.meta,'Meta '+indN(mt.tempo)+' d',1]]:[])])+
         indSvgLinhas(meses,[{nome:'Média',cor:IND_COR.tempo,v:porMes.map(d=>d.tm),extra:porMes.map(d=>d.nT+' medições')},{nome:'Mediana',cor:IND_COR.mediana,corTxt:'#0a7d5a',baixo:true,v:porMes.map(d=>d.med)}],v=>indN(v)+' d',mt.tempo,indN(mt.tempo)+' d',2)+'</div>'+
       '<div class="ind-card ind-w2"><div class="ind-h">Com quantos dias antes do vencimento as medições foram encerradas · '+selTxt+' <span class="herdado">(peso pelo valor)</span></div>'+dist+'</div>'+
