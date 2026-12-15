@@ -712,7 +712,7 @@ function renderMatriz(){
 }
 // ===== Títulos: medição × pedido × nota × título do contas a pagar (tabela medicoes_titulos ← sync_medicoes_titulos.py) =====
 // Uma linha por medição × pedido × nota × parcela. Período = "Emitidas de / até" da tela, aplicado na data escolhida.
-let TIT=null,TIT_CARREG=false,TIT_ERRO='',TIT_MAN_ERRO='',TIT_PAG=0,TIT_F={q:'',fil:'',sit:'',campo:''};
+let TIT_DESC={},TIT=null,TIT_CARREG=false,TIT_ERRO='',TIT_MAN_ERRO='',TIT_PAG=0,TIT_F={q:'',fil:'',sit:'',campo:''};
 const TIT_POR_PAG=100;
 async function carregarTitulos(){
   if(TIT_CARREG)return;TIT_CARREG=true;TIT_ERRO='';let out=[];
@@ -724,6 +724,9 @@ async function carregarTitulos(){
     out.forEach(r=>{r._nfAuto=r.dt_emissao_nf;let m=man[r.chave]||{};
       if(!r.dt_emissao_nf&&m.dt_emissao_nf)r.dt_emissao_nf=m.dt_emissao_nf;
       r.dt_envio_validacao=m.dt_envio_validacao||null;r.dt_receb_validacao=m.dt_receb_validacao||null});
+    let cods=[...new Set(out.map(titProduto).filter(Boolean))];
+    for(let i=0;i<cods.length;i+=300){let{data}=await db.from('itens').select('codigo,descricao').in('codigo',cods.slice(i,i+300));
+      (data||[]).forEach(x=>TIT_DESC[String(x.codigo).trim()]=x.descricao)}
     TIT=out}catch(e){TIT_ERRO=e.message||String(e);TIT=[]}
   TIT_CARREG=false;if(aba==='titulos')render()}
 const tD=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'';
@@ -732,7 +735,7 @@ const tDias=(a,b)=>a&&b?Math.round((tDt(b)-tDt(a))/864e5):null;
 // "Período pela": todas as datas da tabela, na mesma ordem cronológica das colunas
 const TIT_CAMPOS=[['','Tudo (sem filtro de data)'],['dt_criacao','Criação da medição'],['dt_encerramento','Encerramento da medição'],['dt_emissao_nf','Emissão da nota'],
   ['dt_envio_validacao','Data envio validação'],['dt_receb_validacao','Data recebimento validação'],['dt_pedido','Data do pedido'],['dt_integracao','Integração NFe'],['dt_lancamento','Lançamento no Protheus'],
-  ['dt_emissao_titulo','Emissão contas a pagar'],['dt_vencimento','Vencimento'],['dt_vencimento_real','Vencimento real'],['dt_baixa','Baixa do título']];
+  ['dt_vencimento','Vencimento'],['dt_vencimento_real','Vencimento real'],['dt_baixa','Baixa do título']];
 // data usada no período: criação sem data = data do pedido; encerramento sem data (cópia da CND parada) = data do pedido, só p/ medição
 const titDataCampo=(r,c)=>String(r[c]||(c==='dt_criacao'?r.dt_pedido:c==='dt_encerramento'&&r.medicao?r.dt_pedido:'')||'').slice(0,10);
 function titSituacao(r){let hoje=_iso(new Date());
@@ -758,6 +761,7 @@ function titFiltrados(){
   return (TIT||[]).filter(r=>{
     if(TIT_F.fil&&r.filial!==TIT_F.fil)return false;
     if(TIT_F.sit&&titSituacao(r)!==TIT_F.sit)return false;
+    if(TIT_F.stn&&r.status_nota!==TIT_F.stn)return false;
     if(TIT_F.setor){let x=titSetor(r);if(TIT_F.setor==='__sem'?x:x!==TIT_F.setor)return false}
     if(TIT_F.st&&titStatus(r)!==TIT_F.st)return false;
     if(TIT_F.org==='com'&&!r.medicao||TIT_F.org==='sem'&&r.medicao)return false;
@@ -772,15 +776,15 @@ function titFiltrados(){
 const TIT_DATAS=[
   ['Criação medição',r=>r.dt_criacao],['Encerramento medição',r=>r.dt_encerramento||(r.medicao?r.dt_pedido:null)],['Emissão nota',r=>r.dt_emissao_nf,'nf'],
   ['Data envio validação',r=>r.dt_envio_validacao,'m','dt_envio_validacao'],['Data recebimento validação',r=>r.dt_receb_validacao,'m','dt_receb_validacao'],['Data pedido',r=>r.dt_pedido],
-  ['Integração NFe',r=>r.dt_integracao],['Lançamento Protheus',r=>r.dt_lancamento],['Emissão contas a pagar',r=>r.dt_emissao_titulo],
+  ['Integração NFe',r=>r.dt_integracao],['Lançamento Protheus',r=>r.dt_lancamento],
   ['Vencimento',r=>r.dt_vencimento,'semSla'],['Vencimento real',r=>r.dt_vencimento_real],['Baixa',r=>r.dt_baixa]];
 // Uma linha = um produto. Medição tem sempre 1 produto; o pedido feito sem medição pode ter vários itens:
 // mostra o item de serviço (código 7…) ou, se não houver, o primeiro. Os demais ficam só no "passar o mouse".
 function titProduto(r){let ps=String(r.produtos||'').split(/,\s*/).filter(Boolean);return ps.find(p=>p[0]==='7')||ps[0]||null}
 const TIT_COLS=[
-  ['Status',r=>titStatus(r)],['Filial',r=>r.filial],['Contrato',r=>r.contrato],['Medição',r=>r.medicao],['Pedido',r=>r.pedido],['Produtos',r=>titProduto(r)],
+  ['Status',r=>titStatus(r)],['Filial',r=>r.filial],['Contrato',r=>r.contrato],['Medição',r=>r.medicao],['Pedido',r=>r.pedido],['Produtos',r=>titProduto(r)],['Descrição produto',r=>TIT_DESC[titProduto(r)]||null],
   ['Origem',r=>r.origem],['Setor',r=>titSetor(r)||null],['Fornecedor',r=>r.fornecedor],['Loja',r=>r.loja],['Nome fornecedor',r=>r.nome_fornecedor],['Nome fantasia',r=>r.nome_fantasia],['CNPJ',r=>r.cnpj,'cnpj'],
-  ['Valor pedido',r=>r.valor_pedido,'r'],['Nota',r=>r.nota],['Série',r=>r.serie],['Espécie',r=>r.especie],['Tipo nota',r=>r.tipo_nota],['Valor nota',r=>r.valor_nf,'r'],
+  ['Valor pedido',r=>r.valor_pedido,'r'],['Nota',r=>r.nota],['Série',r=>r.serie],['Espécie',r=>r.especie],['Tipo nota',r=>r.tipo_nota],['Status nota',r=>r.status_nota],['Valor nota',r=>r.valor_nf,'r'],
   ['Prefixo título',r=>r.titulo_prefixo],['Nº título',r=>r.titulo_numero],['Parcela',r=>r.titulo_parcela],['Tipo título',r=>r.titulo_tipo],
   ['Valor título',r=>r.valor_titulo,'r'],['Saldo título',r=>r.saldo_titulo,'r'],['Situação',r=>titSituacao(r)]];
 // datas na ordem dada, com o ⏱ dias (SLA) entre cada data e a seguinte
@@ -821,6 +825,8 @@ function renderTitulos(){
     if(t==='n')return '<td class="num">'+v+'</td>';
     if(t==='cnpj')return '<td class="cnpj" style="white-space:nowrap">'+fmtCnpj(v)+'</td>';
     if(t==='s')return '<td class="num" title="'+esc(c[0].slice(4))+'"><b style="color:'+_corSla(Math.abs(v))+'">'+v+'</b></td>';
+    if(c[0]==='Status nota'){let cor={Cancelada:'#dc2626',Denegada:'#dc2626',Autorizada:'#16a34a'}[v]||'#64748b';return '<td style="white-space:nowrap"><b style="color:'+cor+'">'+esc(v)+'</b></td>'}
+    if(c[0]==='Descrição produto')return '<td style="white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis" title="'+esc(v)+'">'+esc(v)+'</td>';
     if(c[0]==='Situação'){let cor={baixado:'#16a34a',vencido:'#dc2626','em aberto':'#b45309'}[v]||'#64748b';return '<td style="white-space:nowrap"><b style="color:'+cor+'">'+esc(v)+'</b></td>'}
     if(c[0]==='Produtos'){let ps=String(r.produtos||'').split(/,\s*/).filter(Boolean),tt=ps.length>1?'Pedido sem medição com '+ps.length+' itens:\n'+ps.join('\n'):v;
       return '<td style="white-space:nowrap;font-family:ui-monospace,monospace;font-size:11.5px" title="'+esc(tt)+'">'+esc(v)+'</td>'}
@@ -832,6 +838,7 @@ function renderTitulos(){
     '<label>Medição</label><select onchange="TIT_F.org=this.value;TIT_PAG=0;render()">'+[['','Com e sem medição'],['com','Só com medição'],['sem','Só pedidos sem medição']].map(([v,t])=>opt(v,t,TIT_F.org||'')).join('')+'</select>'+
     '<label>Setor</label><select onchange="TIT_F.setor=this.value;TIT_PAG=0;render()">'+opt('','Todos',TIT_F.setor||'')+opt('__sem','⚠ Sem setor',TIT_F.setor||'')+setoresTodos().filter(x=>x!=='Outros').map(v=>opt(v,v,TIT_F.setor||'')).join('')+'</select>'+
     '<label>Status do lançamento</label><select onchange="TIT_F.st=this.value;TIT_PAG=0;render()">'+opt('','Todos',TIT_F.st||'')+['Em dia','Atrasada','Vencida','Não lançada'].map(v=>opt(v,v,TIT_F.st||'')).join('')+'</select>'+
+    '<label>Status da nota</label><select onchange="TIT_F.stn=this.value;TIT_PAG=0;render()">'+opt('','Todos',TIT_F.stn||'')+['Autorizada','Cancelada','Denegada','Sem nota','Não está no NFe Master'].map(v=>opt(v,v,TIT_F.stn||'')).join('')+'</select>'+
     '<label>Situação do título</label><select onchange="TIT_F.sit=this.value;TIT_PAG=0;render()">'+[['','Todas'],['baixado','Baixado'],['em aberto','Em aberto (no prazo)'],['vencido','Vencido sem baixa'],['sem título','Com nota, sem título'],['sem nota','Sem nota']].map(([v,t])=>opt(v,t,TIT_F.sit)).join('')+'</select>'+
     '<label>Período pela</label><select onchange="TIT_F.campo=this.value;TIT_PAG=0;render()">'+TIT_CAMPOS.map(([v,t])=>opt(v,t,TIT_F.campo)).join('')+'</select>'+
     '<div><div><label>De</label><input type="date" value="'+esc($('f-de').value)+'"'+(TIT_F.campo?'':' disabled title="Período pela: Tudo (sem filtro de data)"')+' onchange="$(\'f-de\').value=this.value;TIT_PAG=0;render()"></div><div><label>Até</label><input type="date" value="'+esc($('f-ate').value)+'"'+(TIT_F.campo?'':' disabled title="Período pela: Tudo (sem filtro de data)"')+' onchange="$(\'f-ate\').value=this.value;TIT_PAG=0;render()"></div></div>'+
@@ -867,7 +874,7 @@ function titEtapas(r){let ini=r.dt_criacao||r.dt_encerramento||r.dt_pedido,rot=!
 function titSla(i){let r=TIT_VIS[i];if(!r)return;
   let z=String(r.contrato||'').replace(/^0+/,'');
   $('pop-cab').innerHTML='<div style="font-size:16px;font-weight:800">⏱ SLA · '+(r.medicao?'Medição '+esc(r.medicao):'Pedido '+esc(r.pedido||'—')+' (sem medição)')+' · Filial '+esc(r.filial||'—')+'</div><div style="font-size:12.5px;color:#64748b;margin-top:3px">'+esc(r.nome_fornecedor||r.fornecedor||'')+' · contrato '+(z?esc(z):'sem contrato')+' · pedido '+esc(r.pedido||'—')+' · nota '+esc(r.nota||'—')+' · título '+esc(r.titulo_numero||'—')+'</div>';
-  let datas=[['Criação medição',r.dt_criacao],['Encerramento medição',r.dt_encerramento||(r.medicao?r.dt_pedido:null),!r.dt_encerramento&&r.dt_pedido?(r.medicao?'pelo pedido':'sem medição'):''],['Emissão nota',r.dt_emissao_nf,r.dt_emissao_nf&&!r._nfAuto?'digitada':''],['Envio validação',r.dt_envio_validacao],['Recebimento validação',r.dt_receb_validacao],['Data pedido',r.dt_pedido],['Integração NFe',r.dt_integracao,r.dt_integracao?'NFe Master':r.nota?'não achada no NFe Master':''],['Lançamento Protheus',r.dt_lancamento],['Emissão contas a pagar',r.dt_emissao_titulo],['Vencimento real',r.dt_vencimento_real],['Baixa',r.dt_baixa]];
+  let datas=[['Criação medição',r.dt_criacao],['Encerramento medição',r.dt_encerramento||(r.medicao?r.dt_pedido:null),!r.dt_encerramento&&r.dt_pedido?(r.medicao?'pelo pedido':'sem medição'):''],['Emissão nota',r.dt_emissao_nf,r.dt_emissao_nf&&!r._nfAuto?'digitada':''],['Envio validação',r.dt_envio_validacao],['Recebimento validação',r.dt_receb_validacao],['Data pedido',r.dt_pedido],['Integração NFe',r.dt_integracao,r.dt_integracao?'NFe Master':r.nota?'não achada no NFe Master':''],['Lançamento Protheus',r.dt_lancamento],['Vencimento real',r.dt_vencimento_real],['Baixa',r.dt_baixa]];
   let nd='<span style="color:#cbd5e1">—</span>';
   $('pop-corpo').innerHTML='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">'+datas.map(([t,v,o])=>'<div style="border:1px solid #e2e8f0;border-radius:9px;padding:8px 10px;min-width:118px"><div style="font-size:11px;color:#64748b;font-weight:600">'+t+'</div><div style="font-weight:700;margin-top:2px">'+(v?tD(v):nd)+'</div>'+(o?'<div class="herdado">'+o+'</div>':'')+'</div>').join('')+'</div>'+
     '<table class="pop-sla"><thead><tr><th>Etapa</th><th>De</th><th>Até</th><th class="num sla">Dias</th></tr></thead><tbody>'+
