@@ -751,6 +751,27 @@ function titStatus(r){let v=r.dt_vencimento_real||r.dt_vencimento,l=r.dt_lancame
 // setor do título: o da nota (quando a nota está no painel e tem setor próprio); senão o setor padrão do fornecedor
 let _titNfIdx=null,_titNfLen=-1;
 const _n6=v=>String(v||'').replace(/\D/g,'').slice(-6).replace(/^0+/,'');
+// medição sem nota lançada: procura no NFe Master a nota recusada/cancelada/não lançada do mesmo fornecedor, filial e valor
+// (emitida de 45 dias antes até 15 dias depois do encerramento da medição). Notas já lançadas ficam de fora (ambíguo).
+let _titNmLen=-1,_titNmTit=null;
+function titNfMaster(){
+  if(!TIT||(_titNmLen===notas.length&&_titNmTit===TIT))return;_titNmLen=notas.length;_titNmTit=TIT;
+  TIT.forEach(r=>{if(r._nfNM){r.dt_emissao_nf=null;r._nfAuto=null;r._nfNM=false}r._nm=null});
+  if(!notas.length)return;
+  let usadas=new Set(TIT.filter(r=>r.nota).map(r=>r.filial+'|'+chaveCnpj(r.cnpj)+'|'+_n6(r.nota))),idx={};
+  notas.forEach(n=>{let tipo=n.status_nfe==='C'?'Cancelada':RECUSADA(n)?'Recusada (NFS-e)':!lancada(n)?'Não lançada':'';if(!tipo||!n.emissao)return;
+    let fil=String(n.filial||'').padStart(2,'0'),k=fil+'|'+chaveCnpj(n.fornecedor_cnpj)+'|'+Math.round((Number(n.valor_total)||0)*100);
+    if(usadas.has(fil+'|'+chaveCnpj(n.fornecedor_cnpj)+'|'+_n6(n.numero)))return;(idx[k]=idx[k]||[]).push({n,tipo,dt:String(n.emissao).slice(0,10)})});
+  let pegas=new Set(),cand=[];
+  TIT.forEach(r=>{if(r.nota||!r.cnpj||!(Number(r.valor_pedido)>0))return;let base=r.dt_encerramento||r.dt_criacao||r.dt_pedido;if(!base)return;
+    (idx[r.filial+'|'+chaveCnpj(r.cnpj)+'|'+Math.round(Number(r.valor_pedido)*100)]||[]).forEach(c=>{let d=tDias(base,c.dt);if(d>=-45&&d<=15)cand.push({r,c,d:Math.abs(d)})})});
+  // cada nota vai para a medição mais próxima; cada medição fica com uma nota só
+  cand.sort((a,b)=>a.d-b.d).forEach(({r,c})=>{if(r._nm||pegas.has(c.n.id))return;let k=r.filial+'|'+r.contrato+'|'+r.medicao+'|'+r.pedido;
+    TIT.forEach(x=>{if(x.filial+'|'+x.contrato+'|'+x.medicao+'|'+x.pedido===k&&!x.nota){x._nm={numero:c.n.numero,tipo:c.tipo,dt:c.dt,rec:c.n.data_manifestacao};
+      if(!x.dt_emissao_nf){x.dt_emissao_nf=c.dt;x._nfAuto=c.dt;x._nfNM=true}}});pegas.add(c.n.id)});
+}
+const titStNota=r=>r._nm?r._nm.tipo:r.status_nota;
+const titStTexto=r=>r._nm?r._nm.tipo+(r._nm.tipo==='Recusada (NFS-e)'&&r._nm.rec?' em '+tD(r._nm.rec):'')+' · NF '+r._nm.numero:r.status_nota;
 function titSetor(r){
   if(_titNfLen!==notas.length){_titNfIdx={};_titNfLen=notas.length;notas.forEach(n=>{_titNfIdx[n.filial+'|'+chaveCnpj(n.fornecedor_cnpj)+'|'+_n6(n.numero)]=n})}
   let n=r.nota&&_titNfIdx[r.filial+'|'+chaveCnpj(r.cnpj)+'|'+_n6(r.nota)];
@@ -761,7 +782,7 @@ function titFiltrados(){
   return (TIT||[]).filter(r=>{
     if(TIT_F.fil&&r.filial!==TIT_F.fil)return false;
     if(TIT_F.sit&&titSituacao(r)!==TIT_F.sit)return false;
-    if(TIT_F.stn&&r.status_nota!==TIT_F.stn)return false;
+    if(TIT_F.stn&&titStNota(r)!==TIT_F.stn)return false;
     if(TIT_F.setor){let x=titSetor(r);if(TIT_F.setor==='__sem'?x:x!==TIT_F.setor)return false}
     if(TIT_F.st&&titStatus(r)!==TIT_F.st)return false;
     if(TIT_F.org==='com'&&!r.medicao||TIT_F.org==='sem'&&r.medicao)return false;
@@ -784,7 +805,7 @@ function titProduto(r){let ps=String(r.produtos||'').split(/,\s*/).filter(Boolea
 const TIT_COLS=[
   ['Status',r=>titStatus(r)],['Filial',r=>r.filial],['Contrato',r=>r.contrato],['Medição',r=>r.medicao],['Pedido',r=>r.pedido],['Produtos',r=>titProduto(r)],['Descrição produto',r=>TIT_DESC[titProduto(r)]||null],
   ['Origem',r=>r.origem],['Setor',r=>titSetor(r)||null],['Fornecedor',r=>r.fornecedor],['Loja',r=>r.loja],['Nome fornecedor',r=>r.nome_fornecedor],['Nome fantasia',r=>r.nome_fantasia],['CNPJ',r=>r.cnpj,'cnpj'],
-  ['Valor pedido',r=>r.valor_pedido,'r'],['Nota',r=>r.nota],['Série',r=>r.serie],['Espécie',r=>r.especie],['Tipo nota',r=>r.tipo_nota],['Status nota',r=>r.status_nota],['Valor nota',r=>r.valor_nf,'r'],
+  ['Valor pedido',r=>r.valor_pedido,'r'],['Nota',r=>r.nota],['Série',r=>r.serie],['Espécie',r=>r.especie],['Tipo nota',r=>r.tipo_nota],['Status nota',titStTexto],['Valor nota',r=>r.valor_nf,'r'],
   ['Prefixo título',r=>r.titulo_prefixo],['Nº título',r=>r.titulo_numero],['Parcela',r=>r.titulo_parcela],['Tipo título',r=>r.titulo_tipo],
   ['Valor título',r=>r.valor_titulo,'r'],['Saldo título',r=>r.saldo_titulo,'r'],['Situação',r=>titSituacao(r)]];
 // datas na ordem dada, com o ⏱ dias (SLA) entre cada data e a seguinte
@@ -801,6 +822,7 @@ async function titSalvar(ri,campo,el){let r=TIT_VIS[ri];if(!r)return;let v=el.va
   cx=document.querySelector('.tit-caixa');if(cx){cx.scrollLeft=sl;cx.scrollTop=st}}
 function titInput(ri,campo,v,tt){return '<td style="white-space:nowrap"><input type="date" class="tit-dt" value="'+esc(v||'')+'" data-orig="'+esc(v||'')+'"'+(TIT_MAN_ERRO?' disabled title="Falta a tabela titulos_manual no banco"':' title="'+tt+'"')+' onchange="titSalvar('+ri+',\''+campo+'\',this)"></td>'}
 function renderTitulos(){
+  titNfMaster();
   $('resumo').innerHTML='';
   if(TIT===null){$('paginador').innerHTML='';$('tabela').innerHTML='<div class="msg-vazio">Carregando os títulos…</div>';carregarTitulos();return}
   if(TIT_ERRO){$('tabela').innerHTML='<div class="msg-vazio">Não consegui carregar os títulos: '+esc(TIT_ERRO)+'</div>';return}
@@ -814,7 +836,7 @@ function renderTitulos(){
   let parte=TIT_VIS=l.slice(TIT_PAG*TIT_POR_PAG,(TIT_PAG+1)*TIT_POR_PAG),TCOLS=TIT_COLS;
   let cel=(c,r,ri)=>{let v=c[1](r),t=c[2];
     if(t==='m')return titInput(ri,c[3],v,'Digite a data ('+c[0]+')');
-    if(t==='nf'){if(r._nfAuto)return '<td style="white-space:nowrap">'+tD(v)+'</td>';return titInput(ri,'dt_emissao_nf',v,'Sem data de emissão da nota: digite a data')}if(c[0]==='Medição'&&!v&&t!=='s')return '<td style="white-space:nowrap"><span style="color:#7c3aed;font-size:11px;font-weight:700" title="Pedido de serviço feito sem medição">sem medição</span></td>';if(v==null||v==='')return '<td><span style="color:#cbd5e1">—</span></td>';
+    if(t==='nf'){if(r._nfNM)return '<td style="white-space:nowrap" title="Data da NF '+esc(r._nm.numero)+' no NFe Master ('+esc(r._nm.tipo)+'): a nota não foi lançada no Protheus">'+tD(v)+' <span style="font-size:10px;color:#ea580c;font-weight:700">NFe Master</span></td>';if(r._nfAuto)return '<td style="white-space:nowrap">'+tD(v)+'</td>';return titInput(ri,'dt_emissao_nf',v,'Sem data de emissão da nota: digite a data')}if(c[0]==='Medição'&&!v&&t!=='s')return '<td style="white-space:nowrap"><span style="color:#7c3aed;font-size:11px;font-weight:700" title="Pedido de serviço feito sem medição">sem medição</span></td>';if(v==null||v==='')return '<td><span style="color:#cbd5e1">—</span></td>';
     if(c[0]==='Encerramento medição'&&!r.dt_encerramento&&!r.medicao)return '<td><span class="herdado">sem medição</span></td>';
     if(c[0]==='Encerramento medição'&&!r.dt_encerramento)return '<td style="white-space:nowrap" title="A medição não está na cópia da LWHCND010 (parou em 22/06/2026): vale a data do pedido, que o Protheus gera no encerramento da medição">'+tD(v)+'<div class="herdado">pelo pedido</div></td>';
     if(c[0]==='Status'){let k=TIT_ST_COR[v];let tt=r.dt_lancamento?'Lançada em '+tD(r.dt_lancamento)+' · vencimento '+tD(r.dt_vencimento_real||r.dt_vencimento):'Ainda não lançada no Protheus · vencimento '+(tD(r.dt_vencimento_real||r.dt_vencimento)||'sem título');
@@ -825,7 +847,7 @@ function renderTitulos(){
     if(t==='n')return '<td class="num">'+v+'</td>';
     if(t==='cnpj')return '<td class="cnpj" style="white-space:nowrap">'+fmtCnpj(v)+'</td>';
     if(t==='s')return '<td class="num" title="'+esc(c[0].slice(4))+'"><b style="color:'+_corSla(Math.abs(v))+'">'+v+'</b></td>';
-    if(c[0]==='Status nota'){let cor={Cancelada:'#dc2626',Denegada:'#dc2626',Autorizada:'#16a34a'}[v]||'#64748b';return '<td style="white-space:nowrap"><b style="color:'+cor+'">'+esc(v)+'</b></td>'}
+    if(c[0]==='Status nota'){let cor={Cancelada:'#dc2626',Denegada:'#dc2626','Recusada (NFS-e)':'#dc2626','Não lançada':'#ea580c',Autorizada:'#16a34a'}[titStNota(r)]||'#64748b';return '<td style="white-space:nowrap"><b style="color:'+cor+'">'+esc(v)+'</b></td>'}
     if(c[0]==='Descrição produto')return '<td style="white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis" title="'+esc(v)+'">'+esc(v)+'</td>';
     if(c[0]==='Situação'){let cor={baixado:'#16a34a',vencido:'#dc2626','em aberto':'#b45309'}[v]||'#64748b';return '<td style="white-space:nowrap"><b style="color:'+cor+'">'+esc(v)+'</b></td>'}
     if(c[0]==='Produtos'){let ps=String(r.produtos||'').split(/,\s*/).filter(Boolean),tt=ps.length>1?'Pedido sem medição com '+ps.length+' itens:\n'+ps.join('\n'):v;
@@ -838,7 +860,7 @@ function renderTitulos(){
     '<label>Medição</label><select onchange="TIT_F.org=this.value;TIT_PAG=0;render()">'+[['','Com e sem medição'],['com','Só com medição'],['sem','Só pedidos sem medição']].map(([v,t])=>opt(v,t,TIT_F.org||'')).join('')+'</select>'+
     '<label>Setor</label><select onchange="TIT_F.setor=this.value;TIT_PAG=0;render()">'+opt('','Todos',TIT_F.setor||'')+opt('__sem','⚠ Sem setor',TIT_F.setor||'')+setoresTodos().filter(x=>x!=='Outros').map(v=>opt(v,v,TIT_F.setor||'')).join('')+'</select>'+
     '<label>Status do lançamento</label><select onchange="TIT_F.st=this.value;TIT_PAG=0;render()">'+opt('','Todos',TIT_F.st||'')+['Em dia','Atrasada','Vencida','Não lançada'].map(v=>opt(v,v,TIT_F.st||'')).join('')+'</select>'+
-    '<label>Status da nota</label><select onchange="TIT_F.stn=this.value;TIT_PAG=0;render()">'+opt('','Todos',TIT_F.stn||'')+['Autorizada','Cancelada','Denegada','Sem nota','Não está no NFe Master'].map(v=>opt(v,v,TIT_F.stn||'')).join('')+'</select>'+
+    '<label>Status da nota</label><select onchange="TIT_F.stn=this.value;TIT_PAG=0;render()">'+opt('','Todos',TIT_F.stn||'')+['Autorizada','Cancelada','Recusada (NFS-e)','Não lançada','Denegada','Sem nota','Não está no NFe Master'].map(v=>opt(v,v,TIT_F.stn||'')).join('')+'</select>'+
     '<label>Situação do título</label><select onchange="TIT_F.sit=this.value;TIT_PAG=0;render()">'+[['','Todas'],['baixado','Baixado'],['em aberto','Em aberto (no prazo)'],['vencido','Vencido sem baixa'],['sem título','Com nota, sem título'],['sem nota','Sem nota']].map(([v,t])=>opt(v,t,TIT_F.sit)).join('')+'</select>'+
     '<label>Período pela</label><select onchange="TIT_F.campo=this.value;TIT_PAG=0;render()">'+TIT_CAMPOS.map(([v,t])=>opt(v,t,TIT_F.campo)).join('')+'</select>'+
     '<div><div><label>De</label><input type="date" value="'+esc($('f-de').value)+'"'+(TIT_F.campo?'':' disabled title="Período pela: Tudo (sem filtro de data)"')+' onchange="$(\'f-de\').value=this.value;TIT_PAG=0;render()"></div><div><label>Até</label><input type="date" value="'+esc($('f-ate').value)+'"'+(TIT_F.campo?'':' disabled title="Período pela: Tudo (sem filtro de data)"')+' onchange="$(\'f-ate\').value=this.value;TIT_PAG=0;render()"></div></div>'+
@@ -874,7 +896,7 @@ function titEtapas(r){let ini=r.dt_criacao||r.dt_encerramento||r.dt_pedido,rot=!
 function titSla(i){let r=TIT_VIS[i];if(!r)return;
   let z=String(r.contrato||'').replace(/^0+/,'');
   $('pop-cab').innerHTML='<div style="font-size:16px;font-weight:800">⏱ SLA · '+(r.medicao?'Medição '+esc(r.medicao):'Pedido '+esc(r.pedido||'—')+' (sem medição)')+' · Filial '+esc(r.filial||'—')+'</div><div style="font-size:12.5px;color:#64748b;margin-top:3px">'+esc(r.nome_fornecedor||r.fornecedor||'')+' · contrato '+(z?esc(z):'sem contrato')+' · pedido '+esc(r.pedido||'—')+' · nota '+esc(r.nota||'—')+' · título '+esc(r.titulo_numero||'—')+'</div>';
-  let datas=[['Criação medição',r.dt_criacao],['Encerramento medição',r.dt_encerramento||(r.medicao?r.dt_pedido:null),!r.dt_encerramento&&r.dt_pedido?(r.medicao?'pelo pedido':'sem medição'):''],['Emissão nota',r.dt_emissao_nf,r.dt_emissao_nf&&!r._nfAuto?'digitada':''],['Envio validação',r.dt_envio_validacao],['Recebimento validação',r.dt_receb_validacao],['Data pedido',r.dt_pedido],['Integração NFe',r.dt_integracao,r.dt_integracao?'NFe Master':r.nota?'não achada no NFe Master':''],['Lançamento Protheus',r.dt_lancamento],['Vencimento real',r.dt_vencimento_real],['Baixa',r.dt_baixa]];
+  let datas=[['Criação medição',r.dt_criacao],['Encerramento medição',r.dt_encerramento||(r.medicao?r.dt_pedido:null),!r.dt_encerramento&&r.dt_pedido?(r.medicao?'pelo pedido':'sem medição'):''],['Emissão nota',r.dt_emissao_nf,r._nfNM?'NFe Master · NF '+r._nm.numero+' '+r._nm.tipo.toLowerCase():r.dt_emissao_nf&&!r._nfAuto?'digitada':''],['Envio validação',r.dt_envio_validacao],['Recebimento validação',r.dt_receb_validacao],['Data pedido',r.dt_pedido],['Integração NFe',r.dt_integracao,r.dt_integracao?'NFe Master':r.nota?'não achada no NFe Master':''],['Lançamento Protheus',r.dt_lancamento],['Vencimento real',r.dt_vencimento_real],['Baixa',r.dt_baixa]];
   let nd='<span style="color:#cbd5e1">—</span>';
   $('pop-corpo').innerHTML='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">'+datas.map(([t,v,o])=>'<div style="border:1px solid #e2e8f0;border-radius:9px;padding:8px 10px;min-width:118px"><div style="font-size:11px;color:#64748b;font-weight:600">'+t+'</div><div style="font-weight:700;margin-top:2px">'+(v?tD(v):nd)+'</div>'+(o?'<div class="herdado">'+o+'</div>':'')+'</div>').join('')+'</div>'+
     '<table class="pop-sla"><thead><tr><th>Etapa</th><th>De</th><th>Até</th><th class="num sla">Dias</th></tr></thead><tbody>'+
@@ -900,6 +922,7 @@ addEventListener('resize',()=>{if(aba==='titulos')titAjustarCaixa()});
 // Excel com tudo: colunas da tabela, status, situação e cada etapa do SLA (dias), + aba com o SLA geral.
 // tudo=true ignora os filtros (todas as linhas carregadas).
 function excelTitulos(tudo){
+  titNfMaster();
   let l=tudo?[...(TIT||[])].sort((a,b)=>String(b.dt_criacao||b.dt_pedido||'').localeCompare(String(a.dt_criacao||a.dt_pedido||''))):titFiltrados();
   if(!l.length)return alert('Nenhum título com esses filtros.');
   if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
