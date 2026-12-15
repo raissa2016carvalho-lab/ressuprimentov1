@@ -71,6 +71,7 @@ input.cb{width:16px;height:16px;cursor:pointer;accent-color:#1e40af}
 .tit-side label{display:block;font-size:11px;font-weight:700;color:#475569;margin:8px 0 3px;text-transform:uppercase;letter-spacing:.3px}
 .tit-side input,.tit-side select{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:7px;padding:6px 8px;font-family:inherit;font-size:12.5px}
 .tit-bt{flex:1;width:100%;margin-top:6px;background:#fff;color:#1e40af;border:1px solid #1e40af;border-radius:7px;padding:6px 8px;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer}.tit-bt.az{background:#1e40af;color:#fff}
+.aviso-fora{background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:13px}
 .set-ck{position:relative;font-size:13px;text-transform:none;font-weight:500;color:#191919;margin-bottom:6px}.set-ck summary{list-style:none;cursor:pointer;border:1px solid #cbd5e1;border-radius:8px;padding:6px 26px 6px 8px;background:#fff;min-width:120px;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .set-ck summary::after{content:'▾';position:absolute;right:8px;top:6px;color:#64748b}.set-ck summary.on{border-color:#1e40af;background:#eff6ff;font-weight:700;color:#1e40af}.set-ck summary::-webkit-details-marker{display:none}
 .set-ck>div{position:absolute;z-index:50;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 8px 24px rgba(15,23,42,.15);padding:6px;min-width:220px;max-height:320px;overflow:auto;margin-top:4px}
@@ -305,6 +306,25 @@ async function carregar(){
 // Setor: um filtro só (o do painel, f-setor) vale para todas as abas, inclusive Títulos e Indicadores
 const setorOk=x=>{let st=vals('f-setor');return !st.length||st.some(v=>v==='__sem'?!x:x===v)};
 let _setAberto=false;
+// busca por fornecedor que não tem nota no NFe Master (ex.: fatura/boleto de benefício): avisa e leva para Títulos
+let _bfLen=-1,_bfSet=null;
+function buscaFora(){
+  let old=$('busca-fora');if(old)old.remove();
+  let b=($('f-busca').value||'').toLowerCase().trim(),bd=b.replace(/\D/g,'');if(b.length<3||MODO_RECEB||!(aba==='notas'||aba==='forn'))return;
+  if(TIT===null){if(!TIT_CARREG)carregarTitulos();return}
+  if(_bfLen!==notas.length){_bfLen=notas.length;_bfSet=new Set(notas.map(n=>chaveCnpj(n.fornecedor_cnpj)))}
+  let G={};TIT.forEach(r=>{let k=chaveCnpj(r.cnpj);if(!k||_bfSet.has(k))return;
+    let t=[r.fornecedor,r.nome_fornecedor,r.nome_fantasia].join(' ').toLowerCase();if(!t.includes(b)&&!(bd.length>=4&&String(r.cnpj||'').includes(bd)))return;
+    let g=G[k]=G[k]||{nome:r.nome_fornecedor||r.nome_fantasia||r.fornecedor,cnpj:r.cnpj,setor:titSetor(r),med:new Set(),ped:new Set(),v:0,ch:new Set()};
+    if(r.medicao)g.med.add(r.filial+'|'+r.contrato+'|'+r.medicao);else g.ped.add(r.filial+'|'+r.pedido);
+    let ck=r.filial+'|'+r.contrato+'|'+r.medicao+'|'+r.pedido;if(!g.ch.has(ck)){g.ch.add(ck);g.v+=Number(r.valor_pedido)||0}});
+  let gs=Object.values(G);if(!gs.length)return;
+  let d=document.createElement('div');d.id='busca-fora';d.className='aviso-fora';
+  d.innerHTML='<div style="font-weight:800;margin-bottom:4px">ℹ Fornecedor sem nota no NFe Master</div>'+gs.slice(0,5).map(g=>'<div style="margin:3px 0"><b>'+esc(g.nome)+'</b> <span class="herdado">'+esc(g.cnpj||'')+(g.setor?' · '+esc(g.setor):'')+'</span><br>'+
+      'Não tem nenhuma nota no NFe Master (o documento dele não chega como NF-e/NFS-e), por isso não aparece aqui. Tem <b>'+g.med.size+'</b> medição(ões)'+(g.ped.size?' e <b>'+g.ped.size+'</b> pedido(s) sem medição':'')+' · '+fmtR0(g.v)+' na aba Títulos.</div>').join('')+
+    '<button class="tit-bt az" style="width:auto;margin-top:6px" onclick="TIT_F.q='+esc(JSON.stringify(b))+';TIT_PAG=0;setAba(\'titulos\')">💰 Ver em Títulos</button>';
+  $('tabela').prepend(d);
+}
 function setorChecks(){let el=$('f-setor'),v=vals('f-setor'),ops=[...el.options].filter(o=>o.value!=='');
   let rot=!v.length?'Todos':v.length===1?ops.find(o=>o.value===v[0]).textContent:v.length+' selecionados';
   return '<details class="set-ck"'+(_setAberto?' open':'')+' ontoggle="_setAberto=this.open"><summary'+(v.length?' class="on"':'')+'>'+esc(rot)+'</summary><div>'+
@@ -496,6 +516,7 @@ function paginar(l){l=ordenar(l);let pags=Math.max(1,Math.ceil(l.length/POR_PAG)
   return l.slice(pag*POR_PAG,(pag+1)*POR_PAG)}
 
 function render(){
+  if(!MODO_RECEB&&(aba==='notas'||aba==='forn'))setTimeout(buscaFora,0);
   if($('btn-excel'))$('btn-excel').style.display=!MODO_RECEB&&aba==='notas'?'':'none';
   if(MODO_RECEB){renderReceb();return}
   agrupar();
@@ -762,7 +783,7 @@ async function carregarTitulos(){
     for(let i=0;i<cods.length;i+=300){let{data}=await db.from('itens').select('codigo,descricao').in('codigo',cods.slice(i,i+300));
       (data||[]).forEach(x=>TIT_DESC[String(x.codigo).trim()]=x.descricao)}
     TIT=out}catch(e){TIT_ERRO=e.message||String(e);TIT=[]}
-  TIT_CARREG=false;if(aba==='titulos'||aba==='ind')render()}
+  TIT_CARREG=false;if(aba==='titulos'||aba==='ind')render();else if(aba==='notas'||aba==='forn')buscaFora()}
 const tD=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'';
 const tDt=v=>v?new Date(String(v).slice(0,10)+'T00:00:00'):null;
 const tDias=(a,b)=>a&&b?Math.round((tDt(b)-tDt(a))/864e5):null;
