@@ -6,6 +6,7 @@
 <script src="vendor/supabase-2.118.0.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-datalabels/2.2.0/chartjs-plugin-datalabels.min.js"></script>
 <link rel="stylesheet" href="/padrao.css"><style>
@@ -139,11 +140,13 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
   <div style="background:#fff;border-radius:14px;max-width:900px;margin:20px auto;padding:18px 20px">
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
       <b style="font-size:15px;flex:1">E-mail de acompanhamento dos descontos</b>
-      <button class="btn" onclick="copiarEmail()" style="border-color:#1e40af;color:#1e40af">📋 Copiar e-mail</button>
+      <button class="btn" id="em-bt-img" onclick="copiarEmailImagem(this)" style="border-color:#1e40af;background:#1e40af;color:#fff">🖼 Copiar como imagem</button>
+      <button class="btn" onclick="baixarEmailImagem(this)" style="border-color:#1e40af;color:#1e40af">⬇ Baixar imagem</button>
+      <button class="btn" onclick="copiarEmail()" style="border-color:#94a3b8;color:#475569">📋 Copiar como texto</button>
       <a class="btn" id="em-mailto" style="text-decoration:none">✉ Abrir no e-mail</a>
       <button class="btn" onclick="$('m-email').style.display='none'">Fechar</button>
     </div>
-    <div class="cz" style="margin-bottom:8px">"Copiar e-mail" leva a tabela formatada: cole no Outlook/Gmail. "Abrir no e-mail" já preenche os destinatários e o assunto (o corpo vai em texto simples).</div>
+    <div class="cz" style="margin-bottom:8px">"Copiar como imagem" copia o quadro como figura: no Outlook/Gmail é só colar (Ctrl+V) no corpo do e-mail. Se o navegador não deixar copiar imagem, use "Baixar imagem" e anexe/arraste a figura. "Copiar como texto" leva a tabela formatada. "Abrir no e-mail" já preenche os destinatários e o assunto (o corpo vai em texto simples).</div>
     <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin-bottom:8px">
       <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><b style="font-size:12.5px;flex:1">📇 E-mails de todos os gerentes <span class="cz">(<span id="em-n">0</span>) — copie e cole no "Para" do e-mail</span></b>
         <button class="btn" onclick="copiarEmails()" style="border-color:#1e40af;color:#1e40af">📋 Copiar e-mails</button></div>
@@ -960,6 +963,22 @@ async function copiarEmails(){
   let t=$('em-para');try{await navigator.clipboard.writeText(t.value);alert('E-mails copiados ('+$('em-n').textContent+'). Cole no "Para" do e-mail.')}
   catch(e){t.focus();t.select();document.execCommand('copy');alert('E-mails copiados.')}
 }
+// e-mail como imagem: desenha o quadro (#em-corpo) num PNG, com 2x de resolução para ficar nítido
+async function emailPng(){
+  if(!window.html2canvas)throw new Error('Não consegui carregar o gerador de imagem. Atualize a página e tente de novo.');
+  let el=$('em-corpo'),w=Math.min(720,Math.max(560,el.scrollWidth));
+  let cv=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',width:w,windowWidth:w+40,useCORS:true,
+    onclone:doc=>{let c=doc.getElementById('em-corpo');c.style.width=w+'px';c.style.padding='16px';c.style.background='#fff';
+      c.querySelectorAll('img').forEach(i=>{if(/logo-bq\.png$/.test(i.src))i.src='/logo-bq.png'})}});   // logo do próprio site: não "suja" a imagem
+  return await new Promise((ok,er)=>cv.toBlob(b=>b?ok(b):er(new Error('Não consegui gerar a imagem.')),'image/png'));
+}
+async function _emBotao(bt,fn){let t=bt&&bt.textContent;if(bt){bt.disabled=true;bt.textContent='⏳ Gerando...'}try{await fn()}catch(e){alert(e.message||e)}finally{if(bt){bt.disabled=false;bt.textContent=t}}}
+function copiarEmailImagem(bt){return _emBotao(bt,async()=>{
+  if(!(navigator.clipboard&&window.ClipboardItem)){await baixarEmailImagem();return alert('Este navegador não deixa copiar imagem: baixei a figura. Anexe ou arraste para o e-mail.')}
+  try{await navigator.clipboard.write([new ClipboardItem({'image/png':emailPng()})]);alert('Imagem copiada! No Outlook/Gmail é só colar (Ctrl+V) no corpo do e-mail.')}
+  catch(e){let b=await emailPng();_emBaixar(b);alert('O navegador não deixou copiar a imagem, então baixei a figura. Anexe ou arraste para o e-mail.')}})}
+function _emBaixar(b){let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='descontos_acompanhamento_'+new Date().toISOString().slice(0,10)+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+function baixarEmailImagem(bt){return _emBotao(bt,async()=>_emBaixar(await emailPng()))}
 async function copiarEmail(){
   let html=$('em-corpo').innerHTML;
   try{await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([EMAIL_TXT],{type:'text/plain'})})]);alert('E-mail copiado. Cole no Outlook ou no Gmail.')}
