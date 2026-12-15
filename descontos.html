@@ -114,6 +114,7 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
     <button class="btn" id="bt-desfazer" style="display:none;border-color:#ea580c;color:#ea580c" onclick="desfazerLote()">↩ Desfazer a última marcação em massa</button>
     <span style="flex:1"></span>
     <button class="btn so-admin" onclick="abrirEmail()" title="Texto pronto para mandar aos gerentes: linhas de desconto e quanto já foi tratado, por gerente">📧 E-mail de acompanhamento</button>
+    <button class="btn" onclick="excelCompleto(this)" title="Excel com TODOS os descontos (todos os períodos): todas as colunas, todas as datas, respostas, decisões, última alteração e o histórico de alterações">⬇ Excel base completa</button>
     <button class="btn so-admin" onclick="exportar()" title="Arquivo para importar no Protheus: um CSV por centro de custo (com um CC escolhido no filtro, baixa só o dele)">⬇ Arquivo para o Protheus</button>
   </div>
   <div id="uso" class="so-admin" style="display:none"></div>
@@ -397,6 +398,56 @@ function excelAvaliacao(){
     'Almoxarifado manteve o gerente?':x.decisao&&x.gerente_decisao?(x.decisao===x.gerente_decisao?'manteve':'mudou'):'','Decisão final':decDe(d)||'pendente','Última alteração':a.em?fmtDH(a.em):'','Alterado por':a.por||'','O que foi alterado':a.oque||''}});
   let ws=XLSX.utils.json_to_sheet(linhas),wb=XLSX.utils.book_new();ws['!autofilter']={ref:ws['!ref']};
   XLSX.utils.book_append_sheet(wb,ws,'Avaliações');XLSX.writeFile(wb,'descontos_quem_avaliou_'+new Date().toISOString().slice(0,10)+'.xlsx');
+}
+
+// ── Excel com a base completa: todos os descontos (todos os períodos), todas as datas, decisões e última alteração ──
+async function excelCompleto(bt){
+  if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
+  let txt=bt&&bt.textContent;if(bt){bt.disabled=true;bt.textContent='⏳ Montando a base...'}
+  try{
+    let L=await todas(()=>{let q=db.from('descontos_epi').select('*').order('datinc').order('chave');if(MEUS_CC)q=q.in('cc',MEUS_CC);return q});
+    L=L.filter(descValido);   // mesmas linhas que aparecem no painel
+    let D={},H={},HL=[];
+    (await todas(()=>db.from('descontos_decisao').select('*').order('chave'))).forEach(x=>D[x.chave]=x);
+    try{HL=await todas(()=>db.from('descontos_decisao_hist').select('*').order('em').order('id'))}catch(e){HL=[]}
+    let tem=new Set(L.map(d=>d.chave));HL=HL.filter(h=>tem.has(h.chave));
+    HL.forEach(h=>{let a=H[h.chave]=H[h.chave]||{n:0};a.n++;a.u=h});
+    // datas viram data do Excel (dd/mm/aaaa e dd/mm/aaaa hh:mm)
+    let ser=(y,m,d,h,mi)=>(Date.UTC(y,m-1,d,h||0,mi||0)-Date.UTC(1899,11,30))/864e5;
+    let dia=v=>{let m=/^(\d{4})-(\d{2})-(\d{2})/.exec(v||'');return m?{t:'n',v:ser(+m[1],+m[2],+m[3]),z:'dd/mm/yyyy'}:''};
+    let hora=v=>{if(!v)return '';let t=new Date(v);return isNaN(t)?'':{t:'n',v:ser(t.getFullYear(),t.getMonth()+1,t.getDate(),t.getHours(),t.getMinutes()),z:'dd/mm/yyyy hh:mm'}};
+    let num=v=>v==null||v===''?'':Number(v),R={abonar:'Abonar',descontar:'Descontar'},rr=v=>R[v]||v||'';
+    let ult=(x,h)=>{let u=null;[['gerente_em','gerente_por','Resposta do gerente'],['decidido_em','decidido_por','Decisão do almoxarifado'],['conferido_em','conferido_por','Marcou "já avaliei"'],['foto_em','foto_por','Foto']]
+      .forEach(([e,p,o])=>{if(x[e]&&(!u||String(x[e])>u.em))u={em:String(x[e]),por:x[p]||'',oque:o}});
+      if(h&&h.em&&(!u||String(h.em)>=u.em))u={em:String(h.em),por:h.por||'',oque:'Histórico: '+(h.acao||'alteração')};return u||{}};
+    let cab=['Chave','Filial','SA','Item','Emissão SA','Data inclusão','Período fechado','Matrícula','Nome','Função','CC','Nome CC','CC do funcionário','Produto','Descrição',
+      'Quantidade','Motivo','Observação','Solicitante','Vida útil (dias)','Dias desde a entrega anterior','Valor','Valor desconto','Status Protheus','Integrado na folha',
+      'Resposta do gerente','Gerente (quem respondeu)','Data resposta gerente','Obs. do gerente',
+      'Decisão do almoxarifado','Almoxarifado (quem decidiu)','Data decisão almoxarifado','Obs. do almoxarifado',
+      'Conferido por','Data conferência','Foto anexada','Foto por','Data foto','Lote (marcação em massa)',
+      'Decisão final','Nº de alterações no histórico','Última alteração','Alterado por','O que foi alterado','Atualizado do Protheus em'];
+    let linhas=L.map(d=>{let x=D[d.chave]||{},h=H[d.chave]||{},fe=abFech(d),u=ult(x,h.u);
+      let fin=fe?(d.integrado==='S'?'descontar':'abonar'):(x.decisao||x.gerente_decisao||'');
+      return [d.chave,d.filial||'',d.sa||'',d.item||'',dia(d.emissao),dia(d.datinc),fe?'Sim':'Não',d.matricula||'',d.nome||'',d.funcao||'',d.cc||'',NOME_CC[d.cc]||d.desc_cc||'',d.cc_func||'',d.produto||'',d.descricao||'',
+        num(d.quantidade),MOTIVO[d.motivo]||d.motivo||'',d.observacao||'',d.solicitante||'',num(d.vida_util),num(d.qtd_dias),num(d.valor),num(d.valor_desconto),d.status||'',d.integrado||'',
+        rr(x.gerente_decisao),x.gerente_por||'',hora(x.gerente_em),x.gerente_obs||'',
+        rr(x.decisao),x.decidido_por||'',hora(x.decidido_em),x.obs||'',
+        x.conferido_por||'',hora(x.conferido_em),x.foto_path?'Sim':'Não',x.foto_por||'',hora(x.foto_em),x.lote||'',
+        rr(fin)||'Pendente',h.n||0,hora(u.em),u.por||'',u.oque||'',hora(d.atualizado_em)]});
+    let ws=XLSX.utils.aoa_to_sheet([cab].concat(linhas)),wb=XLSX.utils.book_new();
+    let ri=cab.indexOf('Valor'),rd=cab.indexOf('Valor desconto');
+    for(let r=1;r<=linhas.length;r++)[ri,rd].forEach(c=>{let a=ws[XLSX.utils.encode_cell({r,c})];if(a&&a.t==='n')a.z='#,##0.00'});
+    ws['!autofilter']={ref:ws['!ref']};ws['!views']=[{state:'frozen',ySplit:1,topLeftCell:'A2'}];
+    ws['!cols']=cab.map(c=>({wch:Math.max(10,Math.min(40,c.length+2))}));
+    XLSX.utils.book_append_sheet(wb,ws,'Base completa');
+    // todas as alterações registradas, uma por linha
+    let ch=[['Chave','Data inclusão','Matrícula','Nome','Produto','Data da alteração','Alterado por','Ação','Decisão antes','Decisão depois','Gerente antes','Gerente depois','Obs. antes','Obs. depois','Lote']],P={};L.forEach(d=>P[d.chave]=d);
+    HL.slice().reverse().forEach(h=>{let d=P[h.chave]||{};ch.push([h.chave,dia(d.datinc),d.matricula||'',d.nome||'',d.produto||'',hora(h.em),h.por||'',h.acao||'',rr(h.decisao_ant),rr(h.decisao_nova),rr(h.gerente_ant),rr(h.gerente_nova),h.obs_ant||'',h.obs_nova||'',h.lote||''])});
+    let wh=XLSX.utils.aoa_to_sheet(ch);wh['!autofilter']={ref:wh['!ref']};wh['!cols']=ch[0].map(c=>({wch:Math.max(12,c.length+2)}));
+    XLSX.utils.book_append_sheet(wb,wh,'Histórico de alterações');
+    XLSX.writeFile(wb,'descontos_base_completa_'+new Date().toISOString().slice(0,10)+'.xlsx');
+  }catch(e){alert('Não consegui montar o Excel: '+(e.message||e))}
+  finally{if(bt){bt.disabled=false;bt.textContent=txt}}
 }
 
 // ── Abonos por gerente: descontos dos CCs de cada gerente (cadastro da aba Gerentes) e o que foi abonado ──
