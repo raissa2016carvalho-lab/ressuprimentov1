@@ -270,7 +270,7 @@ function barraCarga(feitas,total){
 }
 async function buscarSetores(tabela,chave){
   let out=[],de=0;
-  for(;;){let{data,error}=await db.from(tabela).select(chave+',setor,atualizado_por').range(de,de+999);
+  for(;;){let{data,error}=await db.from(tabela).select(chave+',setor,atualizado_por'+(tabela==='fornecedor_setor'?',nome':'')).range(de,de+999);
     if(error)return {erro:error};out=out.concat(data||[]);if(!data||data.length<1000)break;de+=1000}
   return {dados:out};
 }
@@ -394,7 +394,8 @@ function fornTodos(){
     if(!f){f=M[k]={cnpj:k,nome:r.nome_fornecedor||r.nome_fantasia||r.fornecedor||'(sem nome)',notas:0,valor:0,ultima:0,med:0,ped:0,vmed:0,orig:'protheus'};out.push(f)}
     let c=r.filial+'|'+r.contrato+'|'+r.medicao+'|'+r.pedido;if(ch.has(c))return;ch.add(c);
     if(r.medicao)f.med++;else f.ped++;f.vmed+=Number(r.valor_pedido)||0});
-  Object.entries(setForn||{}).forEach(([k,x])=>{if(!k||M[k])return;out.push(M[k]={cnpj:k,nome:x.nome||'(sem nome)',notas:0,valor:0,ultima:0,med:0,ped:0,vmed:0,orig:'cadastro'})});
+  let nm={};if(Object.keys(setForn||{}).some(k=>!M[k]&&!(setForn[k]||{}).nome))notas.forEach(n=>{let k=chaveCnpj(n.fornecedor_cnpj);if(k&&!nm[k])nm[k]=n.fornecedor_nome||n.fornecedor_fantasia});
+  Object.entries(setForn||{}).forEach(([k,x])=>{if(!k||M[k])return;out.push(M[k]={cnpj:k,nome:x.nome||nm[k]||'(sem nome)',notas:0,valor:0,ultima:0,med:0,ped:0,vmed:0,orig:'cadastro'})});
   return out.sort((a,b)=>b.notas-a.notas||b.valor-a.valor||(b.med+b.ped)-(a.med+a.ped)||b.vmed-a.vmed||String(a.nome).localeCompare(String(b.nome),'pt-BR'));
 }
 
