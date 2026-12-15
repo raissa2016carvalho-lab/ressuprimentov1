@@ -31,6 +31,10 @@ body.bq-trancado>*:not(#tela-login){display:none!important}
 .inp:focus{border-color:#1e40af}
 .btn{background:#fff;color:#475569;border:1px solid #e2e8f0;border-radius:8px;padding:7px 12px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit;white-space:nowrap}
 .btn:hover{border-color:#1e40af;color:#1e40af}
+.alx-rev{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#faf5ff;border:1px solid #e9d5ff;border-radius:12px;padding:10px 14px}.alx-rb{border:1px solid #d8b4fe;background:#fff;border-radius:20px;padding:5px 12px;cursor:pointer;font:inherit;font-size:12.5px}.alx-rb.on{background:#7c3aed;color:#fff;border-color:#7c3aed}.alx-rb.on .cz{color:#ede9fe}
+.alx-lupa{padding:3px 8px}.rev-box{margin:12px 0;border:2px solid #e9d5ff;background:#fdfbff;border-radius:12px;padding:12px 14px;display:grid;gap:10px}.rev-dec{display:grid;grid-template-columns:1fr 1fr;gap:12px}.rev-dec .obs{font-size:12px;font-style:italic;color:#334155;margin-top:2px}
+.rev-acao textarea{width:100%;box-sizing:border-box;min-height:52px;border:1px solid #cbd5e1;border-radius:8px;padding:6px 8px;font:inherit;font-size:12.5px}.rev-acao textarea.falta{border-color:#dc2626;background:#fef2f2}.rev-aviso{background:#f1f5f9;border-radius:8px;padding:8px 10px;color:#475569;font-size:12.5px}
+.rev-trilha summary{cursor:pointer;font-weight:700;color:#334155}.rev-trilha>div{border-left:3px solid #e2e8f0;padding:4px 10px;margin:6px 0;font-size:12.5px}.rev-trilha>div.rv{border-left-color:#7c3aed;background:#faf5ff}
 .alx{display:grid;gap:12px}.alx .cz{color:#64748b;font-size:11.5px}.alx-top{display:flex;align-items:center;gap:10px}.alx-top>div{flex:1}
 .alx-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.alx-card{background:#fff;border:1px solid #e2e8f0;border-left:5px solid;border-radius:10px;padding:10px 12px}.alx-card.clk{cursor:pointer}.alx-card.clk:hover{background:#f8fafc}.alx-card.on{outline:2px solid #1e40af}
 .alx-card .t{font-size:11px;color:#475569;text-transform:uppercase;letter-spacing:.3px}.alx-card b{display:block;font-size:24px;line-height:1.2}.alx-card .v{font-weight:700;font-size:13px}.alx-card .s{font-size:11px;color:#64748b}
@@ -302,18 +306,30 @@ function desenhar(){
 }
 // ── Tela "O que o almoxarifado fez": todas as decisões do almoxarifado no período/filtros, comparadas com a resposta do gerente ──
 let ALX_F={tipo:'',quem:'',q:''},ALX_LIM=100;
-const ALX_TIPOS=[['','Todas as decisões'],['manteve','Manteve o gerente'],['mudou_ad','Gerente abonou → almox. descontou'],['mudou_da','Gerente descontou → almox. abonou'],['sem_ger','Decidiu sem resposta do gerente'],['abonar','Almox. abonou'],['descontar','Almox. descontou']];
+// revisão do coordenador (tabela descontos_revisao): REV[chave] = última revisão; REV_TODAS[chave] = todas
+let REV=null,REV_TODAS={},REV_ERRO='',REV_CARREG=false;
+async function carregarRev(){if(REV_CARREG)return;REV_CARREG=true;let m={},t={};
+  try{for(let o=0;;o+=1000){let{data,error}=await db.from('descontos_revisao').select('*').order('em').order('id').range(o,o+999);if(error)throw error;
+      (data||[]).forEach(r=>{m[r.chave]=r;(t[r.chave]=t[r.chave]||[]).push(r)});if(!data||data.length<1000)break}REV_ERRO=''}
+  catch(e){REV_ERRO=e.message||String(e)}
+  REV=m;REV_TODAS=t;REV_CARREG=false;if(VISAO==='almox')desenharAlmox()}
+// situação da revisão: só conta se a revisão é da decisão que está valendo agora
+function revSit(d){let x=DEC[d.chave]||{},r=(REV||{})[d.chave];if(!x.decisao)return '';if(!r)return 'falta';
+  if(!r.concorda)return 'reverteu';return r.decisao_depois===x.decisao?'concordou':'falta'}
+const ALX_TIPOS=[['','Todas as decisões'],['manteve','Manteve o gerente'],['mudou_ad','Gerente abonou → almox. descontou'],['mudou_da','Gerente descontou → almox. abonou'],['sem_ger','Decidiu sem resposta do gerente'],['abonar','Almox. abonou'],['descontar','Almox. descontou'],['rev_falta','Coordenador: falta revisar'],['rev_ok','Coordenador: concordou'],['rev_rev','Coordenador: reverteu']];
 function alxTipo(x){let g=x.gerente_decisao||'',a=x.decisao||'';if(!a)return '';if(!g)return 'sem_ger';return g===a?'manteve':g==='abonar'?'mudou_ad':'mudou_da'}
 function alxNome(e){return e?String(e).split('@')[0].split(/[._]/).filter(Boolean).map(p=>p[0].toUpperCase()+p.slice(1)).join(' '):''}
 function alxLinhas(){
   let L=filtrados(),q=ALX_F.q.toLowerCase().trim();
   return L.filter(d=>{let x=DEC[d.chave]||{};if(!x.decisao)return false;let t=alxTipo(x);
-    if(ALX_F.tipo&&(ALX_F.tipo==='abonar'||ALX_F.tipo==='descontar'?x.decisao!==ALX_F.tipo:t!==ALX_F.tipo))return false;
+    if(ALX_F.tipo&&ALX_F.tipo.startsWith('rev_')){if(revSit(d)!=={rev_falta:'falta',rev_ok:'concordou',rev_rev:'reverteu'}[ALX_F.tipo])return false}
+    else if(ALX_F.tipo&&(ALX_F.tipo==='abonar'||ALX_F.tipo==='descontar'?x.decisao!==ALX_F.tipo:t!==ALX_F.tipo))return false;
     if(ALX_F.quem&&(x.decidido_por||'')!==ALX_F.quem)return false;
     if(q&&![d.nome,d.matricula,d.descricao,d.produto,d.cc,NOME_CC[d.cc],x.obs,x.gerente_obs,x.gerente_por].join(' ').toLowerCase().includes(q))return false;return true})
    .sort((a,b)=>String((DEC[b.chave]||{}).decidido_em||'').localeCompare(String((DEC[a.chave]||{}).decidido_em||'')));
 }
 function desenharAlmox(){
+  if(REV===null)carregarRev();
   let el=$('almox'),L=filtrados(),v=d=>Number(d.valor_desconto)||0,soma=a=>a.reduce((s,d)=>s+v(d),0);
   let dec=L.filter(d=>(DEC[d.chave]||{}).decisao),por=t=>dec.filter(d=>alxTipo(DEC[d.chave])===t);
   let ab=dec.filter(d=>DEC[d.chave].decisao==='abonar'),ds=dec.filter(d=>DEC[d.chave].decisao==='descontar');
@@ -351,6 +367,13 @@ function desenharAlmox(){
     ${card('⏳','Sem resposta do gerente',sg.length,fmtR(soma(sg)),'almoxarifado decidiu sozinho','#64748b','sem_ger')}
     ${card('👁','Marcou "já avaliei"',conf.length,'',pc(conf.length,L.length)+' dos descontos','#7c3aed',null)}
   </div>
+  <div class="alx-rev">${REV_ERRO?`<div>🧭 <b>Revisão do coordenador</b>: ainda não está ligada (falta criar a tabela no banco).</div>`:REV===null?'<div>🧭 Carregando as revisões do coordenador…</div>':(()=>{let rs=dec.map(revSit),n=k=>rs.filter(x=>x===k).length,vr=dec.filter(d=>revSit(d)==='reverteu');
+      return `<div style="font-weight:800">🧭 Revisão do coordenador</div>
+      <button class="alx-rb${ALX_F.tipo==='rev_falta'?' on':''}" onclick="ALX_F.tipo='rev_falta';ALX_LIM=100;desenharAlmox()">⏳ Falta revisar <b>${n('falta')}</b></button>
+      <button class="alx-rb${ALX_F.tipo==='rev_ok'?' on':''}" onclick="ALX_F.tipo='rev_ok';ALX_LIM=100;desenharAlmox()">👍 Concordou <b>${n('concordou')}</b></button>
+      <button class="alx-rb${ALX_F.tipo==='rev_rev'?' on':''}" onclick="ALX_F.tipo='rev_rev';ALX_LIM=100;desenharAlmox()">↩ Reverteu <b>${n('reverteu')}</b> <span class="cz">${fmtR(soma(vr))}</span></button>
+      <span class="cz">Clique em 🔎 na lista para ver o histórico do item e revisar.</span>`})()}
+  </div>
   <div class="alx-grid">
     <div class="alx-box"><div class="h">📅 Ritmo: decisões por dia</div>${ritmo}</div>
     <div class="alx-box"><div class="h">👤 Por pessoa do almoxarifado</div><table class="alx-t"><tr><th>Quem</th><th class="n">Decisões</th><th class="n">Abonou</th><th class="n">Descontou</th><th class="n">Mudou o gerente</th><th class="n">Última</th></tr>
@@ -363,12 +386,61 @@ function desenharAlmox(){
     <select onchange="ALX_F.quem=this.value;ALX_LIM=100;desenharAlmox()"><option value="">Todas as pessoas</option>${quem.map(e=>`<option value="${esc(e)}"${ALX_F.quem===e?' selected':''}>${esc(alxNome(e))}</option>`).join('')}</select>
     <input placeholder="Buscar nome, matrícula, item, CC, observação…" value="${esc(ALX_F.q)}" oninput="ALX_F.q=this.value;ALX_LIM=100;clearTimeout(window._alxT);window._alxT=setTimeout(()=>{desenharAlmox();let i=document.querySelector('.alx-fil input');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},300)">
     ${ALX_F.tipo||ALX_F.quem||ALX_F.q?'<button class="btn" onclick="ALX_F={tipo:\'\',quem:\'\',q:\'\'};desenharAlmox()">Limpar</button>':''}</div>
-    <div style="overflow:auto"><table class="alx-t alx-lista"><tr><th>Decidido em</th><th>Quem</th><th>Funcionário</th><th>Item</th><th>CC</th><th class="n">Valor</th><th>Gerente</th><th>Almoxarifado</th><th>Situação</th></tr>
+    <div style="overflow:auto"><table class="alx-t alx-lista"><tr><th>Decidido em</th><th>Quem</th><th>Funcionário</th><th>Item</th><th>CC</th><th class="n">Valor</th><th>Gerente</th><th>Almoxarifado</th><th>Situação</th><th>Coordenador</th><th></th></tr>
     ${mostra.map(d=>{let x=DEC[d.chave];return `<tr><td class="nw">${fmtDH(x.decidido_em)}</td><td class="nw">${esc(alxNome(x.decidido_por))}</td><td><b>${esc(d.nome||'')}</b><div class="cz">${esc(d.matricula||'')} · ${esc(d.filial||'')}</div></td><td>${esc(d.descricao||d.produto||'')}<div class="cz">${esc(MOTIVO[d.motivo]||d.motivo||'')}</div></td><td title="${esc(NOME_CC[d.cc]||d.desc_cc||'')}">${esc(d.cc||'')}</td><td class="n">${fmtR(d.valor_desconto)}</td>
       <td>${dRot(x.gerente_decisao)}${x.gerente_por?` <span class="cz">${esc(alxNome(x.gerente_por))}</span>`:''}${x.gerente_obs?`<div class="obs">“${esc(x.gerente_obs)}”</div>`:''}</td>
-      <td>${dRot(x.decisao)}${x.obs?`<div class="obs">“${esc(x.obs)}”</div>`:''}</td><td>${tag(alxTipo(x))}</td></tr>`}).join('')||'<tr><td colspan="9" class="cz" style="padding:14px">Nenhuma decisão com esses filtros.</td></tr>'}</table></div>
+      <td>${dRot(x.decisao)}${x.obs?`<div class="obs">“${esc(x.obs)}”</div>`:''}</td><td>${tag(alxTipo(x))}</td><td>${revTag(d)}</td><td><button class="btn alx-lupa" title="Histórico do item e revisão do coordenador" onclick="alxRev('${esc(d.chave)}')">🔎</button></td></tr>`}).join('')||'<tr><td colspan="11" class="cz" style="padding:14px">Nenhuma decisão com esses filtros.</td></tr>'}</table></div>
     ${lin.length>mostra.length?`<div style="text-align:center;margin-top:8px"><button class="btn" onclick="ALX_LIM+=200;desenharAlmox()">Mostrar mais (${(lin.length-mostra.length).toLocaleString('pt-BR')} restantes)</button></div>`:''}
   </div></div>`;
+}
+
+function revTag(d){let r=(REV||{})[d.chave],s=revSit(d);if(REV_ERRO||REV===null)return '';
+  if(s==='concordou')return `<span class="alx-tag ok" title="${esc(alxNome(r.por))} · ${fmtDH(r.em)}${r.obs?' · '+esc(r.obs):''}">👍 Concordou</span>`;
+  if(s==='reverteu')return `<span class="alx-tag lar" title="${esc(alxNome(r.por))} · ${fmtDH(r.em)} · ${esc(r.obs||'')}">↩ Reverteu</span><div class="cz">${r.decisao_antes==='abonar'?'abonar → descontar':'descontar → abonar'}</div>`;
+  return '<span class="alx-tag cz2">⏳ Falta revisar</span>'}
+// pop-up: histórico do item (retiradas e descontos da pessoa) + trilha das decisões + botões do coordenador
+async function alxRev(chave){
+  let d=DADOS.find(x=>x.chave===chave);if(!d)return;
+  await histItem(chave);
+  let cx=$('hist-caixa');if(!cx||!cx.firstElementChild)return;
+  let box=document.createElement('div');box.id='rev-box';box.className='rev-box';box.innerHTML='<div class="cz">Carregando a trilha das decisões…</div>';
+  cx.firstElementChild.after(box);
+  let H=[];try{let{data}=await db.from('descontos_decisao_hist').select('*').eq('chave',chave).order('em');H=data||[]}catch(e){}
+  revDesenhar(chave,H);
+}
+function revDesenhar(chave,H){
+  let box=$('rev-box');if(!box)return;let d=DADOS.find(x=>x.chave===chave)||{},x=DEC[chave]||{},rs=REV_TODAS[chave]||[],s=revSit(d);
+  let rot=v=>v==='abonar'?'<b style="color:#16a34a">Abonar</b>':v==='descontar'?'<b style="color:#dc2626">Descontar</b>':'<span class="cz">—</span>';
+  let ev=[];(H||[]).forEach(h=>{let p=[];if(h.gerente_ant!==h.gerente_nova)p.push('Gerente: '+rot(h.gerente_ant)+' → '+rot(h.gerente_nova));if(h.decisao_ant!==h.decisao_nova)p.push('Almoxarifado: '+rot(h.decisao_ant)+' → '+rot(h.decisao_nova));
+      if(h.obs_ant!==h.obs_nova&&h.obs_nova)p.push('obs. do gerente: “'+esc(h.obs_nova)+'”');if(p.length)ev.push({em:h.em,por:h.por,t:p.join(' · ')+(h.lote?' <span class="cz">(em massa)</span>':'')})});
+  rs.forEach(r=>ev.push({em:r.em,por:r.por,t:'🧭 <b>Coordenador '+(r.concorda?'concordou':'reverteu')+'</b>'+(r.concorda?'':' ('+rot(r.decisao_antes)+' → '+rot(r.decisao_depois)+')')+(r.obs?' · “'+esc(r.obs)+'”':''),rev:1}));
+  ev.sort((a,b)=>String(a.em).localeCompare(String(b.em)));
+  let fech=abFech(d),inv=x.decisao==='abonar'?'descontar':'abonar';
+  let acao=REV_ERRO?'<div class="rev-aviso">A revisão do coordenador ainda não está ligada: falta criar a tabela no banco.</div>'
+    :!isAdmin?'':fech?'<div class="rev-aviso">Período já foi para a folha: não dá para revisar.</div>':!x.decisao?'<div class="rev-aviso">O almoxarifado ainda não decidiu este desconto.</div>'
+    :`<div class="rev-acao"><div style="font-weight:700;margin-bottom:4px">🧭 Revisão do coordenador ${s==='concordou'?'<span class="alx-tag ok">👍 já concordou</span>':s==='reverteu'?'<span class="alx-tag lar">↩ já reverteu</span>':''}</div>
+      <textarea id="rev-obs" placeholder="Comentário (obrigatório se não concordar)"></textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn" style="border-color:#16a34a;background:#16a34a;color:#fff" onclick="revisar('${esc(chave)}',true,this)">👍 Concordo (${x.decisao==='abonar'?'abonar':'descontar'})</button>
+      <button class="btn" style="border-color:#dc2626;color:#dc2626" onclick="revisar('${esc(chave)}',false,this)">👎 Não concordo: reverter para ${inv==='abonar'?'ABONAR':'DESCONTAR'}</button></div>
+      <div class="cz" style="margin-top:4px">Não concordar troca a decisão do almoxarifado (${x.decisao==='abonar'?'abonar → descontar':'descontar → abonar'}) e fica registrado no histórico.</div></div>`;
+  box.innerHTML=`<div class="rev-dec"><div><div class="cz">Resposta do gerente</div>${rot(x.gerente_decisao)} <span class="cz">${esc(alxNome(x.gerente_por))} ${fmtDH(x.gerente_em)}</span>${x.gerente_obs?`<div class="obs">“${esc(x.gerente_obs)}”</div>`:''}</div>
+    <div><div class="cz">Decisão do almoxarifado (vale agora)</div>${rot(x.decisao)} <span class="cz">${esc(alxNome(x.decidido_por))} ${fmtDH(x.decidido_em)}</span>${x.obs?`<div class="obs">“${esc(x.obs)}”</div>`:''}</div></div>
+    ${acao}
+    <details class="rev-trilha"${ev.length&&ev.length<=8?' open':''}><summary>🕘 Trilha das decisões (${ev.length})</summary>${ev.map(e=>`<div class="${e.rev?'rv':''}"><span class="cz">${fmtDH(e.em)} · ${esc(alxNome(e.por))}</span><br>${e.t}</div>`).join('')||'<div class="cz">Sem alterações registradas.</div>'}</details>`;
+}
+async function revisar(chave,concorda,bt){
+  let obs=($('rev-obs')||{}).value||'';obs=obs.trim();
+  if(!concorda&&!obs){let t=$('rev-obs');if(t){t.classList.add('falta');t.focus()}return alert('Escreva por que não concorda.')}
+  let x=DEC[chave]||{};if(!concorda&&!confirm(`Reverter a decisão do almoxarifado para ${x.decisao==='abonar'?'DESCONTAR':'ABONAR'}?`))return;
+  if(bt)bt.disabled=true;
+  let{data,error}=await db.rpc('descontos_revisar',{p_chave:chave,p_concorda:concorda,p_obs:obs||null});
+  if(bt)bt.disabled=false;
+  if(error)return alert('Não consegui salvar: '+error.message);
+  let agora=new Date().toISOString(),r={chave,concorda,obs:obs||null,decisao_antes:x.decisao,decisao_depois:data||x.decisao,por:userEmail,em:agora};
+  if(!concorda)DEC[chave]=Object.assign({},x,{decisao:data,decidido_por:userEmail,decidido_em:agora});
+  (REV=REV||{})[chave]=r;(REV_TODAS[chave]=REV_TODAS[chave]||[]).push(r);
+  let H=[];try{let q=await db.from('descontos_decisao_hist').select('*').eq('chave',chave).order('em');H=q.data||[]}catch(e){}
+  revDesenhar(chave,H);if(VISAO==='almox')desenharAlmox();
 }
 function excelAlmox(){
   if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
@@ -376,7 +448,8 @@ function excelAlmox(){
   let linhas=alxLinhas().map(d=>{let x=DEC[d.chave];return {'Decidido em':fmtDH(x.decidido_em),'Almoxarifado (quem)':x.decidido_por||'','Decisão do almoxarifado':x.decisao,'Obs. do almoxarifado':x.obs||'','Situação':R[alxTipo(x)]||'',
     'Resposta do gerente':x.gerente_decisao||'','Gerente':x.gerente_por||'','Respondido em':fmtDH(x.gerente_em),'Obs. do gerente':x.gerente_obs||'',
     'Data inclusão':dt(d.datinc),'Filial':d.filial,'SA':d.sa,'CC':d.cc,'Nome CC':NOME_CC[d.cc]||d.desc_cc||'','Matrícula':d.matricula,'Nome':d.nome,'Produto':d.produto,'Descrição':d.descricao,'Motivo':MOTIVO[d.motivo]||d.motivo||'','Valor desconto':Number(d.valor_desconto)||0,
-    'Conferido ("já avaliei")':x.conferido_em?fmtDH(x.conferido_em)+' '+(x.conferido_por||''):'','Lote (marcação em massa)':x.lote||''}});
+    'Conferido ("já avaliei")':x.conferido_em?fmtDH(x.conferido_em)+' '+(x.conferido_por||''):'','Lote (marcação em massa)':x.lote||'',
+    'Coordenador':({falta:'Falta revisar',concordou:'Concordou',reverteu:'Reverteu'})[revSit(d)]||'','Revisado por':((REV||{})[d.chave]||{}).por||'','Revisado em':fmtDH(((REV||{})[d.chave]||{}).em),'Obs. do coordenador':((REV||{})[d.chave]||{}).obs||''}});
   if(!linhas.length)return alert('Nenhuma decisão com esses filtros.');
   let ws=XLSX.utils.json_to_sheet(linhas),wb=XLSX.utils.book_new();ws['!autofilter']={ref:ws['!ref']};
   XLSX.utils.book_append_sheet(wb,ws,'Decisões do almoxarifado');XLSX.writeFile(wb,'descontos_almoxarifado_'+new Date().toISOString().slice(0,10)+'.xlsx');
