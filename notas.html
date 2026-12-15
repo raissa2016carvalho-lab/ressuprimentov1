@@ -1084,9 +1084,11 @@ function renderIndicadores(){
   let meses=[],a=todosMeses[0],z=todosMeses[todosMeses.length-1];for(let m=a;m<=z;){meses.push(m);let y=+m.slice(0,4),mm=+m.slice(5,7)+1;if(mm>12){y++;mm=1}m=y+'-'+String(mm).padStart(2,'0')}
   if(IND_F.meses)meses=meses.slice(-IND_F.meses);
   let porMes=meses.map(m=>indAgrupa(base.filter(x=>x.mes===m)));
-  let sel=IND_F.mes&&meses.includes(IND_F.mes)?IND_F.mes:meses[meses.length-1],iS=meses.indexOf(sel),cur=porMes[iS],ant=iS>0?porMes[iS-1]:null;
+  // Mês (ou período todo) escolhido: filtra tudo, menos os gráficos de evolução mês a mês
+  let tudo=IND_F.mes==='*',sel=tudo?'*':IND_F.mes&&meses.includes(IND_F.mes)?IND_F.mes:meses[meses.length-1],iS=meses.indexOf(sel);
   let noPer=base.filter(m=>meses.includes(m.mes)),per=indAgrupa(noPer);
-  let doMes=base.filter(m=>m.mes===sel);
+  let doMes=tudo?noPer:base.filter(m=>m.mes===sel),cur=tudo?per:porMes[iS],ant=!tudo&&iS>0?porMes[iS-1]:null;
+  let selTxt=tudo?'no período ('+indMesTxt(meses[0])+' a '+indMesTxt(meses[meses.length-1])+')':indMesLongo(sel),selEm=tudo?selTxt:'em '+selTxt;
   // tendência: últimos 3 meses × 3 anteriores
   let tri=(i0,i1)=>indAgrupa(base.filter(m=>meses.slice(Math.max(0,i0),i1).includes(m.mes)));
   let k=meses.length,t3=k>=6?tri(k-3,k):null,t3a=k>=6?tri(k-6,k-3):null;
@@ -1098,10 +1100,10 @@ function renderIndicadores(){
   // heróis
   let hero='<div class="ind-heros">'+
     '<div class="ind-hero"><div class="ind-cod">M03C15</div><div class="ind-tit">Medições fora do prazo (valor)</div><div class="ind-big" style="color:#c2410c">'+fmtR0(cur.vF)+'</div>'+
-      '<div class="ind-sub"><b>'+indN(cur.pct)+'%</b> do valor medido em '+indMesLongo(sel)+' '+seta(cur.pct,ant&&ant.pct,true)+(ant?' p.p.':'')+'</div>'+
+      '<div class="ind-sub"><b>'+indN(cur.pct)+'%</b> do valor medido '+selEm+' '+seta(cur.pct,ant&&ant.pct,true)+(ant?' p.p.':'')+'</div>'+
       '<div class="ind-sub">'+cur.nF+' de '+cur.nV+' medições encerradas com menos de 10 dias do vencimento</div>'+stMeta(cur.pct,mt.pct)+'</div>'+
     '<div class="ind-hero"><div class="ind-cod">M03C20</div><div class="ind-tit">Tempo médio de aprovação da medição</div><div class="ind-big" style="color:#1d4ed8">'+indN(cur.tm)+' <small>dias</small></div>'+
-      '<div class="ind-sub">criação → encerramento em '+indMesLongo(sel)+' '+seta(cur.tm,ant&&ant.tm,true)+(ant?' dias':'')+'</div>'+
+      '<div class="ind-sub">criação → encerramento '+selEm+' '+seta(cur.tm,ant&&ant.tm,true)+(ant?' dias':'')+'</div>'+
       '<div class="ind-sub">mediana <b>'+indN(cur.med,0)+'</b> dia(s) · 90% em até <b>'+indN(cur.p90,0)+'</b> dias · '+cur.nT+' medições</div>'+stMeta(cur.tm,mt.tempo)+'</div>'+
     '<div class="ind-hero ind-hero-per"><div class="ind-cod">No período ('+indMesTxt(meses[0])+' a '+indMesTxt(meses[k-1])+')</div>'+
       '<div class="ind-mini"><span>Fora do prazo</span><b>'+indRmi(per.vF)+'</b><i>'+indN(per.pct)+'% de '+indRmi(per.vT)+'</i></div>'+
@@ -1114,14 +1116,14 @@ function renderIndicadores(){
   let comPct=porMes.map((d,i)=>({m:meses[i],d})).filter(x=>x.d.vT>0);
   let pior=comPct.slice().sort((a,b)=>b.d.pct-a.d.pct)[0],melhor=comPct.slice().sort((a,b)=>a.d.pct-b.d.pct)[0];
   let lento=porMes.map((d,i)=>({m:meses[i],d})).filter(x=>x.d.tm!=null).sort((a,b)=>b.d.tm-a.d.tm)[0];
-  let fornF={};noPer.filter(m=>m.fora).forEach(m=>{let f=fornF[m.forn]=fornF[m.forn]||{v:0,n:0};f.v+=m.vp;f.n++});
+  let fornF={};doMes.filter(m=>m.fora).forEach(m=>{let f=fornF[m.forn]=fornF[m.forn]||{v:0,n:0};f.v+=m.vp;f.n++});
   let topF=Object.entries(fornF).sort((a,b)=>b[1].v-a[1].v)[0];
-  let vencidas=noPer.filter(m=>m.ant!=null&&m.ant<0);
+  let vencidas=doMes.filter(m=>m.ant!=null&&m.ant<0);
   let ins=[];
   if(pior)ins.push('📈 Pior mês: <b>'+indMesLongo(pior.m)+'</b>, com '+indN(pior.d.pct)+'% do valor fora do prazo ('+indRmi(pior.d.vF)+').');
   if(melhor&&melhor!==pior)ins.push('🏆 Melhor mês: <b>'+indMesLongo(melhor.m)+'</b>, com '+indN(melhor.d.pct)+'% fora.');
-  if(topF)ins.push('🎯 Quem mais pesa: <b>'+esc(topF[0])+'</b>, com '+indRmi(topF[1].v)+' fora do prazo ('+topF[1].n+' medições) = '+indN(topF[1].v/(per.vF||1)*100)+'% de tudo que ficou fora.');
-  if(vencidas.length)ins.push('⛔ <b>'+vencidas.length+'</b> medições foram encerradas <b>depois</b> do vencimento do título ('+indRmi(vencidas.reduce((t,m)=>t+m.vp,0))+').');
+  if(topF)ins.push('🎯 Quem mais pesa '+selEm+': <b>'+esc(topF[0])+'</b>, com '+indRmi(topF[1].v)+' fora do prazo ('+topF[1].n+' medições) = '+indN(topF[1].v/(cur.vF||1)*100)+'% de tudo que ficou fora.');
+  if(vencidas.length)ins.push('⛔ '+(tudo?'No período':'Em '+selTxt)+', <b>'+vencidas.length+'</b> medições foram encerradas <b>depois</b> do vencimento do título ('+indRmi(vencidas.reduce((t,m)=>t+m.vp,0))+').');
   if(lento)ins.push('🐢 Mês mais lento para aprovar: <b>'+indMesLongo(lento.m)+'</b>, '+indN(lento.d.tm)+' dias em média.');
   if(per.tm!=null&&per.med!=null&&per.tm>per.med*2)ins.push('💡 A média ('+indN(per.tm)+' dias) é bem maior que a mediana ('+indN(per.med,0)+'): a maioria aprova rápido, e poucas medições muito demoradas puxam a média para cima. Ataque essas (veja a lista abaixo).');
 
@@ -1132,9 +1134,9 @@ function renderIndicadores(){
     '<div class="ind-faixa-leg">'+faixas.map(([n,f,c,ic])=>{let x=comA.filter(f),v=x.reduce((t,m)=>t+m.vp,0);return '<div><span class="ind-sw" style="background:'+c+'"></span>'+ic+' '+n+'<b>'+indN(v/vA*100,0)+'%</b><i>'+x.length+' med. · '+indRmi(v)+'</i></div>'}).join('')+'</div>';
 
   // rankings do período
-  let grupo=(campo)=>{let G={};noPer.forEach(m=>{let g=G[m[campo]]=G[m[campo]]||{nome:m[campo]||'—',v:0,vT:0,n:0,nT:0,t:0};if(m.ant!=null){g.vT+=m.vp;if(m.fora){g.v+=m.vp;g.n++}}if(m.tempo!=null){g.t+=m.tempo;g.nT++}});return Object.values(G)};
+  let grupo=(campo)=>{let G={};doMes.forEach(m=>{let g=G[m[campo]]=G[m[campo]]||{nome:m[campo]||'—',v:0,vT:0,n:0,nT:0,t:0};if(m.ant!=null){g.vT+=m.vp;if(m.fora){g.v+=m.vp;g.n++}}if(m.tempo!=null){g.t+=m.tempo;g.nT++}});return Object.values(G)};
   let gf=grupo('forn').filter(g=>g.v>0).sort((a,b)=>b.v-a.v).slice(0,10).map(g=>({nome:g.nome,v:g.v,sub:indN(indPct(g.v,g.vT),0)+'% do valor dele',tip:g.nome+'|Fora do prazo: '+fmtR0(g.v)+'|'+g.n+' medições fora|'+indN(indPct(g.v,g.vT))+'% do valor medido dele'}));
-  let gt=grupo('forn').filter(g=>g.nT>=2).map(g=>Object.assign(g,{tm:g.t/g.nT})).sort((a,b)=>b.tm-a.tm).slice(0,10).map(g=>({nome:g.nome,v:g.tm,sub:g.nT+' medições',tip:g.nome+'|Tempo médio: '+indN(g.tm)+' dias|'+g.nT+' medições'}));
+  let gt=grupo('forn').filter(g=>g.nT>=(tudo?2:1)).map(g=>Object.assign(g,{tm:g.t/g.nT})).sort((a,b)=>b.tm-a.tm).slice(0,10).map(g=>({nome:g.nome,v:g.tm,sub:g.nT+' medições',tip:g.nome+'|Tempo médio: '+indN(g.tm)+' dias|'+g.nT+' medições'}));
   let gs=grupo('setor').sort((a,b)=>b.v-a.v);
 
   // mapa de calor: filial × mês (% do valor fora)
@@ -1164,14 +1166,14 @@ function renderIndicadores(){
         indSvgLinhas(meses,[{nome:'% fora',cor:IND_COR.fora,v:porMes.map(d=>d.pct),extra:porMes.map(d=>d.nF+' de '+d.nV+' medições')}],v=>indN(v,0)+'%',mt.pct,indN(mt.pct)+'%',10)+'</div>'+
       '<div class="ind-card"><div class="ind-h">M03C20 · Tempo de aprovação (criação → encerramento)</div>'+leg([[IND_COR.tempo,'Média'],[IND_COR.mediana,'Mediana'],...(mt.tempo!=null?[[IND_COR.meta,'Meta',1]]:[])])+
         indSvgLinhas(meses,[{nome:'Média',cor:IND_COR.tempo,v:porMes.map(d=>d.tm),extra:porMes.map(d=>d.nT+' medições')},{nome:'Mediana',cor:IND_COR.mediana,v:porMes.map(d=>d.med)}],v=>indN(v)+' d',mt.tempo,indN(mt.tempo)+' d',2)+'</div>'+
-      '<div class="ind-card ind-w2"><div class="ind-h">Com quantos dias antes do vencimento as medições foram encerradas · '+indMesLongo(sel)+' <span class="herdado">(peso pelo valor)</span></div>'+dist+'</div>'+
-      '<div class="ind-card"><div class="ind-h">🎯 Top 10 fornecedores · valor fora do prazo no período</div>'+indHBarras(gf,indRmi,IND_COR.fora)+'</div>'+
-      '<div class="ind-card"><div class="ind-h">🐢 Top 10 fornecedores · tempo médio de aprovação no período</div>'+indHBarras(gt,v=>indN(v)+' d',IND_COR.tempo)+'</div>'+
+      '<div class="ind-card ind-w2"><div class="ind-h">Com quantos dias antes do vencimento as medições foram encerradas · '+selTxt+' <span class="herdado">(peso pelo valor)</span></div>'+dist+'</div>'+
+      '<div class="ind-card"><div class="ind-h">🎯 Top 10 fornecedores · valor fora do prazo · '+selTxt+'</div>'+indHBarras(gf,indRmi,IND_COR.fora)+'</div>'+
+      '<div class="ind-card"><div class="ind-h">🐢 Top 10 fornecedores · tempo médio de aprovação · '+selTxt+'</div>'+indHBarras(gt,v=>indN(v)+' d',IND_COR.tempo)+'</div>'+
       '<div class="ind-card ind-w2"><div class="ind-h">🗺 Mapa de calor · % do valor fora do prazo por filial e mês</div><div style="overflow-x:auto">'+calor+'</div></div>'+
-      '<div class="ind-card"><div class="ind-h">Por setor · período</div><table class="ind-tab"><thead><tr><th>Setor</th><th class="n">Fora do prazo</th><th class="n">% fora</th><th class="n">Tempo médio</th></tr></thead><tbody>'+
+      '<div class="ind-card"><div class="ind-h">Por setor · '+selTxt+'</div><table class="ind-tab"><thead><tr><th>Setor</th><th class="n">Fora do prazo</th><th class="n">% fora</th><th class="n">Tempo médio</th></tr></thead><tbody>'+
         gs.map(g=>'<tr><td>'+esc(g.nome)+'</td><td class="n">'+fmtR0(g.v)+'</td><td class="n">'+indN(indPct(g.v,g.vT))+'%</td><td class="n">'+(g.nT?indN(g.t/g.nT)+' d':'—')+'</td></tr>').join('')+'</tbody></table></div>'+
-      '<div class="ind-card"><div class="ind-h">🐌 Medições mais demoradas · '+indMesLongo(sel)+'</div>'+lentasHtml+'</div>'+
-      '<div class="ind-card ind-w2"><div class="ind-h">📅 Mês a mês <span class="herdado">(clique num mês para ver o detalhe dele nos cards de cima)</span></div><div style="overflow-x:auto">'+tab+'</div></div>'+
+      '<div class="ind-card"><div class="ind-h">🐌 Medições mais demoradas · '+selTxt+'</div>'+lentasHtml+'</div>'+
+      '<div class="ind-card ind-w2"><div class="ind-h">📅 Mês a mês <span class="herdado">(clique num mês para filtrar os cards, rankings e tabelas por ele)</span></div><div style="overflow-x:auto">'+tab+'</div></div>'+
     '</div>'+
     '<div class="herdado" style="margin:10px 2px">Regras: mês = mês do <b>encerramento</b> da medição. <b>M03C15</b>: medição encerrada com menos de 10 dias antes do vencimento do título no contas a pagar (vencimento real; sem ele, o original; com várias parcelas, a primeira a vencer); valor = valor do pedido da medição; medição sem título/vencimento fica fora da conta. <b>M03C20</b>: dias corridos da criação ao encerramento. Metas ficam salvas neste computador.</div>'+
     '</div><div id="ind-tip" class="ind-tip"></div>';
@@ -1187,7 +1189,7 @@ function indFiltrosHtml(fils,sets,meses,sel,mt){
     '<label>Filial<select onchange="IND_F.fil=this.value;render()">'+o('','Todas',IND_F.fil)+fils.map(f=>o(f,f,IND_F.fil)).join('')+'</select></label>'+
     '<label>Setor'+setorChecks()+'</label>'+
     '<label>Histórico<select onchange="IND_F.meses=+this.value;render()">'+[[6,'Últimos 6 meses'],[12,'Últimos 12 meses'],[24,'Últimos 24 meses'],[0,'Tudo']].map(([v,t])=>o(v,t,IND_F.meses)).join('')+'</select></label>'+
-    (meses.length?'<label>Mês em destaque<select onchange="IND_F.mes=this.value;render()">'+meses.slice().reverse().map(m=>o(m,indMesLongo(m),sel)).join('')+'</select></label>':'')+
+    (meses.length?'<label>Mês<select onchange="IND_F.mes=this.value;render()">'+o('*','Período todo (consolidado)',sel)+meses.slice().reverse().map(m=>o(m,indMesLongo(m),sel)).join('')+'</select></label>':'')+
     '<label>Meta M03C15 (% máx.)<input type="number" step="0.1" min="0" value="'+(mt.pct??'')+'" placeholder="ex.: 10" onchange="indMetaSalvar(\'pct\',this.value)"></label>'+
     '<label>Meta M03C20 (dias)<input type="number" step="0.1" min="0" value="'+(mt.tempo??'')+'" placeholder="ex.: 3" onchange="indMetaSalvar(\'tempo\',this.value)"></label>'+
     '<span style="flex:1"></span><button class="tit-bt az" onclick="excelIndicadores()">⬇ Excel</button><button class="tit-bt" onclick="TIT=null;render()">↻ Recarregar</button></div>';
