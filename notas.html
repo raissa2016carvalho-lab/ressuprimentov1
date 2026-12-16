@@ -180,6 +180,7 @@ th .seta{font-size:10px;color:#cbd5e1;margin-left:4px}th.ord-on .seta{color:#1e4
 
 <div class="filtros-wrap">
   <div class="f-group f-busca"><label>Buscar <label style="font-weight:400;margin-left:8px;cursor:pointer" title="Procurar o texto também nas informações complementares (rodapé) das notas"><input type="checkbox" id="f-rodape" style="vertical-align:middle" onchange="RODAPE_IDS=null;pag=0;buscaRodape();render()"> incluir rodapé</label></label><input id="f-busca" placeholder="🔍 Nº da nota, fornecedor, CNPJ, pedido ou medição" oninput="pag=0;render();buscaRodape()"></div>
+  <div class="f-group"><label>Descrição do produto <span id="prod-st" style="font-weight:400;color:#94a3b8"></span></label><input id="f-prod" list="prod-lista" placeholder="🔍 ex.: escavação" oninput="prodSet(this.value,'f-prod')"><datalist id="prod-lista"></datalist></div>
   <div class="f-group so-notas"><label>Produto ou serviço</label><select id="f-tipo-nota" onchange="pag=0;render()"><option value="">Todos</option><option value="NFE">Produto (NF-e)</option><option value="NFSE">Serviço (NFS-e)</option></select></div>
   <div class="f-group so-notas"><label>Medição</label><select id="f-med" onchange="pag=0;render()"><option value="">Tanto faz</option><option value="com">Com medição</option><option value="sem">Sem medição</option></select></div>
   <div class="f-group so-notas"><label>Filial</label><select id="f-filial" multiple class="ms-src" style="display:none" onchange="pag=0;render()"><option value="">Todas</option></select></div>
@@ -425,11 +426,44 @@ function buscaRodape(){
 }
 // notas que entraram na lista só porque o texto está no rodapé (ganham a etiqueta "achou no rodapé")
 let RODAPE_SO=new Set();
+// ── filtro "Descrição do produto": vale em todas as abas ──
+// Notas: descrição dos itens da nota (NFe Master) OU o produto do Protheus da medição/pedido ligado à nota.
+// Títulos e Indicadores: o produto do Protheus da medição/pedido (código + descrição).
+let PROD_Q='',PROD_NF=null,PROD_ERRO='',PROD_TK={q:null,n:-1,set:null};
+const semAcento=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const prodBate=txt=>{let t=semAcento(txt);return semAcento(PROD_Q).trim().split(/\s+/).filter(Boolean).every(p=>t.includes(p))};
+const titCods=r=>String(r.produtos||'').split(/,\s*/).map(c=>c.trim()).filter(Boolean);
+const titProdTxt=r=>titCods(r).map(c=>c+' '+(TIT_DESC[c]||'')).join(' | ');
+function prodTitChaves(){if(!PROD_Q.trim()||!TIT)return null;if(PROD_TK.q===PROD_Q&&PROD_TK.n===TIT.length)return PROD_TK.set;
+  let s=new Set();TIT.forEach(r=>{if(!prodBate(titProdTxt(r)))return;let f=String(r.filial||'').trim(),c=chaveCnpj(r.cnpj),nn=num6(r.nota);
+    if(r.medicao)s.add('m|'+f+'|'+r.medicao);let p=normPed(r.pedido);if(p)s.add('p|'+f+'|'+p);if(c&&nn)s.add('n|'+f+'|'+c+'|'+nn);if(c)s.add('c|'+c)});
+  PROD_TK={q:PROD_Q,n:TIT.length,set:s};return s}
+function prodOkNota(n){if(!PROD_Q.trim())return true;if(PROD_NF&&PROD_NF.has(n.id))return true;let s=prodTitChaves();if(!s)return false;
+  let f=String(n.filial||'').trim(),m=medicaoDa(n);if(m&&s.has('m|'+f+'|'+m.medicao))return true;
+  for(let p of [(fluxo&&fluxo[n.id]||{}).pedido,n.pedido,n.pedido_cliente])for(let k of pedsDe(p))if(s.has('p|'+f+'|'+k))return true;
+  let c=chaveCnpj(n.fornecedor_cnpj),nn=num6(n.numero);return !!(c&&nn&&s.has('n|'+f+'|'+c+'|'+nn))}
+// notas cuja descrição de item tem o texto (busca no banco; com e sem acento)
+async function prodBuscarNF(q){let ids=new Set(),pats=[...new Set([semAcento(q),q.toLowerCase()])].map(t=>'%'+t.trim().split(/\s+/).join('%')+'%');
+  for(let pat of pats)for(let de=0;de<60000;de+=1000){let data,error;
+    for(let t=0;t<3;t++){({data,error}=await db.from('nfe_master_itens').select('nfe_id').ilike('descricao',pat).range(de,de+999));if(!error)break;await new Promise(r=>setTimeout(r,2000*(t+1)))}
+    if(error)throw error;(data||[]).forEach(r=>ids.add(r.nfe_id));if(!data||data.length<1000)break}
+  return ids}
+function prodFoco(id){let e=$(id);if(e&&document.activeElement!==e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}}
+function prodSet(v,src){PROD_Q=v;['f-prod','tit-prod','ind-prod'].forEach(id=>{let e=$(id);if(e&&id!==src)e.value=v});
+  clearTimeout(window._prodT);window._prodT=setTimeout(async()=>{let q=PROD_Q.trim();pag=0;TIT_PAG=0;
+    if(!q){PROD_NF=null;PROD_ERRO='';$('prod-st').textContent='';render();prodFoco(src);return}
+    if(TIT===null&&!TIT_CARREG)carregarTitulos();
+    $('prod-st').textContent='buscando…';render();prodFoco(src);
+    try{let ids=await prodBuscarNF(q);if(PROD_Q.trim()!==q)return;PROD_NF=ids;PROD_ERRO=''}catch(e){PROD_NF=new Set();PROD_ERRO=e.message||String(e)}
+    $('prod-st').textContent=PROD_ERRO?'(itens das notas não carregaram: banco ocupado)':'';render();prodFoco(src)},450)}
+function prodLista(){let d=$('prod-lista');if(!d)return;let v=[...new Set(Object.values(TIT_DESC).map(x=>String(x||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  d.innerHTML=v.map(x=>'<option value="'+esc(x)+'">').join('')}
 function notasFiltradas(ignorarSetor){
   RODAPE_SO=new Set();
   let b=$('f-busca').value.toLowerCase().trim(),bd=b.replace(/\D/g,''),st=vals('f-setor'),fil=vals('f-filial'),si=vals('f-status');
   return notas.filter(n=>{
     if(!noPeriodo(n))return false;
+    if(!prodOkNota(n))return false;
     if(!passaStatus(n,si)||!passaManif(n,vals('f-manif')))return false;
     if(SO_PARADAS&&!diasParada(n))return false;
     let fs=$('f-sd1').value;if(fs){let tem=lancada(n);if(fs==='sim'&&!tem)return false;if(fs==='nao'&&(tem||n.status_nfe==='C'))return false}
@@ -443,7 +477,8 @@ function notasFiltradas(ignorarSetor){
 }
 function fornFiltrados(){
   let b=$('f-busca').value.toLowerCase().trim(),bd=b.replace(/\D/g,''),st=vals('f-setor');
-  return fornTodos().filter(f=>{let s=(setForn[f.cnpj]||{}).setor||'';
+  let pc=null;if(PROD_Q.trim()){pc=new Set(notas.filter(prodOkNota).map(n=>chaveCnpj(n.fornecedor_cnpj)));(prodTitChaves()||new Set()).forEach(k=>{if(k[0]==='c')pc.add(k.slice(2))})}
+  return fornTodos().filter(f=>{let s=(setForn[f.cnpj]||{}).setor||'';if(pc&&!pc.has(f.cnpj))return false;
     if(st.length&&!st.some(x=>x==='__sem'?!s:s===x))return false;
     if(b&&!f.nome.toLowerCase().includes(b)&&!(bd&&f.cnpj.includes(bd)))return false;return true});
 }
@@ -800,11 +835,11 @@ async function carregarTitulos(){
     out.forEach(r=>{r._nfAuto=r.dt_emissao_nf;let m=man[r.chave]||{};
       if(!r.dt_emissao_nf&&m.dt_emissao_nf)r.dt_emissao_nf=m.dt_emissao_nf;
       r.dt_envio_validacao=m.dt_envio_validacao||null;r.dt_receb_validacao=m.dt_receb_validacao||null});
-    let cods=[...new Set(out.map(titProduto).filter(Boolean))];
+    let cods=[...new Set(out.flatMap(titCods))];
     for(let i=0;i<cods.length;i+=300){let{data}=await db.from('itens').select('codigo,descricao').in('codigo',cods.slice(i,i+300));
       (data||[]).forEach(x=>TIT_DESC[String(x.codigo).trim()]=x.descricao)}
-    TIT=out}catch(e){TIT_ERRO=e.message||String(e);TIT=[]}
-  TIT_CARREG=false;if(aba==='titulos'||aba==='ind')render();else if(aba==='forn')render();else if(aba==='notas')buscaFora()}
+    TIT=out;prodLista()}catch(e){TIT_ERRO=e.message||String(e);TIT=[]}
+  TIT_CARREG=false;if(aba==='titulos'||aba==='ind'||aba==='forn'||PROD_Q.trim())render();else if(aba==='notas')buscaFora()}
 const tD=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'';
 const tDt=v=>v?new Date(String(v).slice(0,10)+'T00:00:00'):null;
 const tDias=(a,b)=>a&&b?Math.round((tDt(b)-tDt(a))/864e5):null;
@@ -860,6 +895,7 @@ function titFiltrados(){
     if(TIT_F.sit&&titSituacao(r)!==TIT_F.sit)return false;
     if(TIT_F.stn&&titStNota(r)!==TIT_F.stn)return false;
     if(!setorOk(titSetor(r)))return false;
+    if(PROD_Q.trim()&&!prodBate(titProdTxt(r)))return false;
     if(TIT_F.st&&titStatus(r)!==TIT_F.st)return false;
     if(TIT_F.org==='com'&&!r.medicao||TIT_F.org==='sem'&&r.medicao)return false;
     if(c){let d=titDataCampo(r,c);
@@ -945,6 +981,7 @@ function renderTitulos(){
   let kpi=(val,lab,sub,cor)=>'<div class="tit-kpi"><b style="color:'+(cor||'#0f172a')+'">'+val+'</b><span>'+lab+(sub?'<i>'+sub+'</i>':'')+'</span></div>';
   let lado='<aside class="tit-side">'+
     '<label>Buscar</label><input id="tit-q" placeholder="Medição, contrato, pedido, nota, fornecedor, CNPJ, produto…" value="'+esc(TIT_F.q)+'" oninput="TIT_F.q=this.value;TIT_PAG=0;clearTimeout(window._titT);window._titT=setTimeout(()=>{render();let e=$(\'tit-q\');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},300)">'+
+    '<label>Descrição do produto</label><input id="tit-prod" list="prod-lista" placeholder="ex.: escavação" value="'+esc(PROD_Q)+'" oninput="prodSet(this.value,\'tit-prod\')">'+
     '<label>Filial</label><select onchange="TIT_F.fil=this.value;TIT_PAG=0;render()">'+opt('','Todas',TIT_F.fil)+fils.map(f=>opt(f,f,TIT_F.fil)).join('')+'</select>'+
     '<label>Medição</label><select onchange="TIT_F.org=this.value;TIT_PAG=0;render()">'+[['','Com e sem medição'],['com','Só com medição'],['sem','Só pedidos sem medição']].map(([v,t])=>opt(v,t,TIT_F.org||'')).join('')+'</select>'+
     '<label>Setor</label>'+setorChecks()+
@@ -1033,7 +1070,7 @@ function indBase(todas){
   let per=false,de='',ate='',q=(IND_F.q||'').toLowerCase().trim(),qd=q.replace(/\D/g,'');
   let busca=m=>{if(!q)return true;let t=[m.filial,m.contrato,String(m.contrato||'').replace(/^0+/,''),m.medicao,m.pedido,m.forn,m.fornNome,m.setor,[...m.notas].join(' '),[...m.tits].join(' ')].join(' ').toLowerCase();
     return t.includes(q)||(qd.length>=4&&String(m.cnpj||'').replace(/\D/g,'').includes(qd))};
-  let base=todas.filter(m=>m.mes&&(!IND_F.fil||m.filial===IND_F.fil)&&setorOk(m.setorRaw)&&(!de||m.ref>=de)&&(!ate||m.ref<=ate)&&busca(m));
+  let base=todas.filter(m=>m.mes&&(!IND_F.fil||m.filial===IND_F.fil)&&setorOk(m.setorRaw)&&(!de||m.ref>=de)&&(!ate||m.ref<=ate)&&busca(m)&&(!PROD_Q.trim()||prodBate(m.prodTxt)));
   let hoje=_iso(new Date()).slice(0,7),ms=[...new Set(base.map(m=>m.mes))].filter(m=>per||m<=hoje).sort();
   if(!ms.length)return {base,meses:[]};
   let meses=[],a=de?de.slice(0,7):ms[0],z=ate?ate.slice(0,7):ms[ms.length-1];for(let m=a;m<=z;m=indMesMais(m))meses.push(m);
@@ -1055,7 +1092,7 @@ function indMedicoes(){
   let M={};(TIT||[]).forEach(r=>{if(!r.medicao)return;let k=r.filial+'|'+r.contrato+'|'+r.medicao;
     let m=M[k]=M[k]||{k,filial:r.filial,contrato:r.contrato,medicao:r.medicao,pedido:r.pedido,cri:r.dt_criacao,enc:r.dt_encerramento,vp:0,venc:null,
       ds:{},forn:r.nome_fantasia||r.nome_fornecedor||r.fornecedor||'',fornNome:r.nome_fornecedor||'',cnpj:r.cnpj||'',notas:new Set(),tits:new Set(),setorRaw:titSetor(r)||'',setor:titSetor(r)||'Sem setor'};
-    if(r.nota)m.notas.add(r.nota);if(r.titulo_numero)m.tits.add(r.titulo_numero);
+    if(r.nota)m.notas.add(r.nota);if(r.titulo_numero)m.tits.add(r.titulo_numero);m.prodTxt=(m.prodTxt||'')+' | '+titProdTxt(r);
     m.vp=Math.max(m.vp,Number(r.valor_pedido)||0);let v=r.dt_vencimento_real||r.dt_vencimento;if(v&&(!m.venc||v<m.venc))m.venc=v;
     IND_DS.forEach(c=>{let x=r[c];if(x&&(!m.ds[c]||String(x)<String(m.ds[c])))m.ds[c]=x})});
   return Object.values(M).map(m=>{m.ant=m.enc&&m.venc?tDias(m.enc,m.venc):null;m.fora=m.ant!=null&&m.ant<10;
@@ -1226,6 +1263,7 @@ function indFiltrosHtml(fils,sets,meses,sel,mt){
   mt=mt||indMeta();let o=(v,t,c)=>'<option value="'+esc(v)+'"'+(String(c)===String(v)?' selected':'')+'>'+esc(t)+'</option>';
   return '<aside class="tit-side ind-side">'+
     '<label>Buscar<input id="ind-q" placeholder="Fornecedor, contrato, medição, pedido, nota, CNPJ…" value="'+esc(IND_F.q||'')+'" oninput="IND_F.q=this.value;clearTimeout(window._indT);window._indT=setTimeout(()=>{render();let e=$(\'ind-q\');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},300)"></label>'+
+    '<label>Descrição do produto<input id="ind-prod" list="prod-lista" placeholder="ex.: escavação" value="'+esc(PROD_Q)+'" oninput="prodSet(this.value,\'ind-prod\')"></label>'+
     '<label>Filial<select onchange="IND_F.fil=this.value;render()">'+o('','Todas',IND_F.fil)+fils.map(f=>o(f,f,IND_F.fil)).join('')+'</select></label>'+
     '<label>Setor</label>'+setorChecks()+
     '<label>Período pela<select onchange="IND_F.campo=this.value;render()">'+IND_CAMPOS.map(([v,t])=>o(v,t,IND_F.campo)).join('')+'</select></label>'+
