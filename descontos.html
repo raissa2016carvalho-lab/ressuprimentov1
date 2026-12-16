@@ -1076,9 +1076,9 @@ function abrirEmail(){
   DADOS.forEach(d=>{let v=Number(d.valor_desconto)||0,r=(DEC[d.chave]||{}).gerente_decisao||decDe(d);T.n++;T.vtot+=v;
     if(r){T.resp++;r==='abonar'?T.ab++:T.de++}else{T.pend++;T.vpend+=v}});
   let pct=g=>g.n?Math.round(g.resp/g.n*100)+'%':'–',pctN=g=>g.n?(100-Math.round(g.resp/g.n*100))+'%':'–';
-  // prazo: o último dia do período (dia 14), quando a folha fecha
-  let fim=String(per.value||'').split('|')[1]||'',prazo=fim?new Date(fim+'T23:59'):null,h0=new Date();h0.setHours(0,0,0,0);
-  let dias=prazo?Math.ceil((new Date(prazo.toDateString())-h0)/864e5):null,prazoTxt=prazo?prazo.toLocaleDateString('pt-BR'):'dia 14';
+  // prazo dos gerentes: 1 dia depois do corte (fim do período, dia 14) → dia 15
+  let fim=String(per.value||'').split('|')[1]||'',prazo=fim?new Date(fim+'T23:59'):null;if(prazo)prazo.setDate(prazo.getDate()+1);let h0=new Date();h0.setHours(0,0,0,0);
+  let dias=prazo?Math.ceil((new Date(prazo.toDateString())-h0)/864e5):null,prazoTxt=prazo?prazo.toLocaleDateString('pt-BR'):'dia 15';
   let quando=dias==null?'':dias<0?'o prazo já passou':dias===0?'<b>o prazo é HOJE</b>':dias===1?'falta <b>1 dia</b>':`faltam <b>${dias} dias</b>`;
   const F='font-family:Arial,Helvetica,sans-serif;';
   let fR=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -1104,7 +1104,7 @@ function abrirEmail(){
   <div style="${F}font-size:13px;color:#cbd5e1;margin-top:4px">Período da folha ${esc(rot)} · atualizado em ${hoje}${quando?' · '+quando+' para o fechamento':''}</div></td></tr>
 </table>
 <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:14px 0"><tr>
-  ${card('Pendentes',T.pend,fR(T.vpend)+' a decidir',LAR,'#fff7ed')}${card('Já tratado',pT+'%',T.resp+' de '+T.n+' linhas',NAVY,'#f1f5f9')}${card('Prazo',dias==null?'dia 14':dias<0?'vencido':dias===0?'HOJE':dias+(dias===1?' dia':' dias'),'fechamento em '+esc(prazoTxt),NAVY,'#f1f5f9')}
+  ${card('Pendentes',T.pend,fR(T.vpend)+' a decidir',LAR,'#fff7ed')}${card('Já tratado',pT+'%',T.resp+' de '+T.n+' linhas',NAVY,'#f1f5f9')}${card('Prazo',dias==null?'dia 15':dias<0?'vencido':dias===0?'HOJE':dias+(dias===1?' dia':' dias'),'fechamento em '+esc(prazoTxt),NAVY,'#f1f5f9')}
 </tr></table>
 <div style="${F}font-size:15px;font-weight:bold;color:${NAVY};margin:4px 0 6px;border-left:4px solid ${LAR};padding-left:8px">📊 Situação por gerente</div>
 <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:1px solid #e5e7eb">
