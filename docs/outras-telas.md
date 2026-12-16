@@ -116,6 +116,14 @@ seções Ressuprimento (formulário, gerente, painel principal), Estoque (risco 
 
 ## compras.html — Painel de compras (sem login)
 
+**Aba "📈 Indicadores de meta" (16/12/2026)** — `compras_indicadores.js`, mesmo modelo da aba Indicadores de contratos (notas.html).
+Lê a tabela `pedidos` (só as colunas usadas, desde o início do Histórico) ao abrir a aba. Mês = emissão do pedido; todos os status.
+- **M02C21 Lead Time Médio de Compras** = média de `leadtime_dias` (aprovação da SC → emissão do pedido, do `upload_compras.py`);
+  pedido sem SC fica fora. Conferido: out/2026 = 20,0 dias (igual ao sistema de indicadores). Meta padrão 18 dias (máximo).
+- **M02C86 Elasticidade do Prazo de Pagamento** = prazo médio de pagamento em dias, ponderado pelo valor (`C7_TOTAL`), com os dias
+  tirados do texto de `COND_PAG` (média das parcelas; à vista/antecipado = 0; % antecipado entra com 0; cartão N× = parcelas de 30 d;
+  "N PARCELAS" fica fora). Sem meta ainda (mínimo). Metas ficam no navegador (localStorage `compras_ind_meta`).
+
 **Compras rápido (06/11, no Preview)**: abertura não baixa mais 106 mil SCs + 27 mil pedidos. Solicitações/Pedidos/Indicadores vêm
 do banco (`compras_resumo` com os filtros; listas `compras_lista_sc/ped` 20 por página; `compras_opcoes`), sobre as tabelas prontas
 `mv_compras_sc`/`mv_compras_ped` (atualizadas no fim do `upload_compras.py` por `atualizar_compras()`). Detalhamento e Comparativo

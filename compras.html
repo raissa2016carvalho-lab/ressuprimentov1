@@ -103,6 +103,33 @@ canvas{max-height:220px}
 .cmp-note{font-size:11px;color:var(--muted);padding:0 24px 0}
 .cmp-barra{position:relative}
 @media(max-width:750px){.cmp-dd{position:static}.cmp-dd-panel{width:auto;left:16px;right:16px;top:auto;margin-top:4px}}
+/* aba Indicadores de meta (compras_indicadores.js) — mesmo visual da aba Indicadores de contratos (notas.html) */
+.tit-lay{display:flex;gap:14px;align-items:flex-start}.tit-main{flex:1;min-width:0}
+.tit-side{width:240px;flex:none;position:sticky;top:8px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:12px;max-height:calc(100vh - 16px);overflow:auto;font-size:12.5px}
+.tit-side label{display:block;font-size:11px;font-weight:700;color:#475569;margin:8px 0 3px;text-transform:uppercase;letter-spacing:.3px}
+.tit-side input,.tit-side select{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:7px;padding:6px 8px;font-family:inherit;font-size:12.5px}
+.tit-bt{flex:1;width:100%;margin-top:6px;background:#fff;color:#1e40af;border:1px solid #1e40af;border-radius:7px;padding:6px 8px;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer}.tit-bt.az{background:#1e40af;color:#fff}
+.ind{font-size:13px;color:#191919}.ind-filtros{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;margin-bottom:12px}
+.ind-filtros label{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.3px}.ind-filtros select,.ind-filtros input{font:13px inherit;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;min-width:120px;text-transform:none;font-weight:500;color:#191919}
+.ind-filtros .tit-bt{width:auto;margin:0}.ind-atalhos{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}.ind-atalhos .tit-bt{flex:1 1 auto;width:auto;margin:0;padding:5px 6px;font-size:11.5px}
+.ind-side .set-ck summary{min-width:0}.ind-side label .set-ck{margin-top:3px}.ind-side>label{display:block}.ind-side>label>select,.ind-side>label>input{margin-top:3px;text-transform:none;font-weight:500;color:#191919;letter-spacing:0}
+.tit-main.ind .ind-heros{grid-template-columns:1fr 1fr}.tit-main.ind .ind-hero-per{grid-column:1/-1;grid-template-columns:repeat(4,1fr)}
+.ind-heros{display:grid;grid-template-columns:1fr 1fr 1.15fr;gap:12px;margin-bottom:12px}.ind-hero{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:14px 16px;position:relative}
+.ind-cod{font:700 11px ui-monospace,monospace;color:#64748b;letter-spacing:.5px}.ind-tit{font-weight:700;margin:2px 0 6px;color:#334155}.ind-big{font-size:32px;font-weight:800;line-height:1.1;margin-bottom:6px}.ind-big small{font-size:15px;font-weight:600;color:#666}
+.ind-sub{color:#475569;margin-top:3px}.ind-delta{font-weight:700;font-size:12px;margin-left:4px}.ind-st{display:inline-block;margin-top:8px;font-size:12px;font-weight:700;padding:3px 8px;border-radius:20px}.ind-st.bom{background:#dcfce7;color:#0a7d1c}.ind-st.ruim{background:#fee2e2;color:#b91c1c}
+.ind-hero-per{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;align-content:start}.ind-hero-per .ind-cod{grid-column:1/-1}.ind-mini span{display:block;font-size:11px;color:#64748b;font-weight:700;text-transform:uppercase}.ind-mini b{font-size:17px}.ind-mini i{display:block;font-style:normal;font-size:11px;color:#94a3b8}
+.ind-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.ind-card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:12px 14px;min-width:0}.ind-w2{grid-column:1/-1}.ind-h{font-weight:800;color:#334155;margin-bottom:8px}
+.ind-ins{margin-bottom:12px;background:linear-gradient(90deg,#eff6ff,#fff);display:grid;gap:5px}.ind-svg{width:100%;height:auto;display:block}
+.ind-leg{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:#475569;margin-bottom:4px}.ind-leg span{display:flex;align-items:center;gap:6px}.ind-leg i{display:inline-block;width:14px;height:10px;border-radius:3px}
+.ind-faixa{display:flex;gap:2px;height:34px;border-radius:8px;overflow:hidden;margin:6px 0 10px}.ind-faixa div{min-width:3px}
+.ind-faixa-leg{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.ind-faixa-leg div{font-size:12px;color:#334155}.ind-faixa-leg b{display:block;font-size:18px}.ind-faixa-leg i{display:block;font-style:normal;font-size:11px;color:#94a3b8}.ind-sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}
+.ind-hb{display:grid;grid-template-columns:minmax(90px,38%) 1fr auto;gap:8px;align-items:center;padding:3px 0}.ind-hb-l{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#334155}.ind-hb-t{background:#f1f5f9;border-radius:4px;height:12px}.ind-hb-t div{height:12px;border-radius:0 4px 4px 0}.ind-hb-v{text-align:right;font-weight:700;min-width:80px}.ind-hb-v i{display:block;font-style:normal;font-weight:400;font-size:10.5px;color:#94a3b8}
+.ind-tab{width:100%;border-collapse:collapse;font-size:12.5px}.ind-tab th{text-align:left;font-size:11px;color:#64748b;text-transform:uppercase;border-bottom:1px solid #e2e8f0;padding:5px 6px}.ind-tab td{padding:5px 6px;border-bottom:1px solid #f1f5f9}.ind-tab .n{text-align:right;white-space:nowrap}.ind-tab tr.sel td{background:#eff6ff}.ind-tab tr.tot td{font-weight:700;border-top:2px solid #e2e8f0}.ind-tab tbody tr:hover td{background:#f8fafc}
+.ind-calor{border-collapse:separate;border-spacing:2px;font-size:11.5px}.ind-calor th{font-weight:600;color:#64748b;padding:2px 4px}.ind-calor td{min-width:38px;text-align:center;padding:5px 2px;border-radius:4px;font-weight:600}.ind-calor td.vz{color:#cbd5e1}
+.ind-rampa{display:flex;align-items:center;gap:2px;font-size:11px;color:#64748b;margin-top:6px}.ind-rampa i{width:22px;height:10px;border-radius:2px}.ind-rampa span{margin:0 6px}
+.ind-tip{position:fixed;display:none;z-index:9999;background:#191919;color:#efefef;font-size:12px;padding:8px 10px;border-radius:8px;pointer-events:none;max-width:300px;box-shadow:0 4px 14px rgba(0,0,0,.25)}.ind-tip b{display:block;margin-bottom:2px;color:#fff}
+@media(max-width:900px){.ind-heros,.ind-grid{grid-template-columns:1fr}.ind-faixa-leg{grid-template-columns:1fr 1fr}}
+#mi-corpo .herdado{color:#64748b;font-size:12px;font-weight:400}#mi-corpo th{position:static;background:none}#mi-corpo td{white-space:normal}#mi-corpo .ind-tab td.n,#mi-corpo .ind-tab th.n{white-space:nowrap}
 </style>
 <link rel="stylesheet" href="/padrao.css"></head>
 <body>
@@ -130,6 +157,7 @@ canvas{max-height:220px}
   <button class="tab active" onclick="showScreen('scs',this,'SOLICITAÇÕES DE COMPRAS')">Solicitações de Compra</button>
   <button class="tab" onclick="showScreen('pedidos',this,'PEDIDOS (COMPRAS)')">Pedidos</button>
   <button class="tab" onclick="showScreen('indicadores',this,'INDICADORES')">Indicadores</button>
+  <button class="tab" onclick="showScreen('metas',this,'INDICADORES DE META · M02C21 · M02C86')">📈 Indicadores de meta</button>
   <button class="tab" onclick="showScreen('detalhamento',this,'DETALHAMENTO SC × PEDIDO')">Detalhamento</button>
   <button class="tab" onclick="showScreen('comparativo',this,'COMPARATIVO MENSAL')">Comparativo Mensal</button>
   <button class="tab" onclick="showScreen('precos',this,'VARIAÇÃO DE PREÇO')">Variação de Preço</button>
@@ -297,6 +325,9 @@ canvas{max-height:220px}
 </div>
 
 <!-- TELA DETALHAMENTO -->
+<!-- TELA INDICADORES DE META (compras_indicadores.js) -->
+<div id="screen-metas" class="screen"><div class="main" id="mi-corpo" style="font-size:13px"></div></div>
+
 <div id="screen-detalhamento" class="screen">
   <div class="kpi-bar" id="kpi-det"></div>
   <div style="padding:16px 24px">
@@ -612,13 +643,15 @@ async function showScreen(n,btn,title){
   document.getElementById("screen-"+n).classList.add("active");
   btn.classList.add("active");
   document.getElementById("tela-title").textContent=title;
-  document.querySelector(".filters").style.display = n==="comparativo" ? "none" : "";
+  // Comparativo e Indicadores de meta têm os filtros deles
+  document.querySelector(".filters").style.display = (n==="comparativo"||n==="metas") ? "none" : "";
   // na aba Detalhamento os filtros dela ficam na mesma barra do topo
   document.getElementById("det-filtros").style.display = n==="detalhamento" ? "contents" : "none";
   document.getElementById("det-count").style.display = n==="detalhamento" ? "" : "none";
   if(n==="comparativo") renderComparativo();
   if(n==="detalhamento") renderDetTable();
   if(n==="precos") renderPrecos();
+  if(n==="metas") renderIndMetas();
 }
 function fmtD(s){
   if(!s) return"–";
@@ -1339,6 +1372,8 @@ function cmpClicaFilial(f){ cmpMarcaDd("fil",f,!CMP_DD.fil.sel.has(f)); }
 function renderAll(){renderSCs();renderPedidos();renderIndicadores();renderDetTable();renderPrecos();}
 document.addEventListener("DOMContentLoaded",carregar);
 </script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" crossorigin="anonymous"></script>
+<script src="/compras_indicadores.js"></script>
 <script src="/bq-acesso.js" data-painel="compras"></script>
 </body>
 </html>

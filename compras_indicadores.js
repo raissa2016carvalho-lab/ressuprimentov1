@@ -1,0 +1,269 @@
+// compras_indicadores.js — aba "Indicadores de meta" do painel de compras (compras.html)
+// M02C21 · Lead Time Médio de Compras: média de dias entre a aprovação da SC e a emissão do pedido (pedidos.leadtime_dias,
+//   calculado pelo upload_compras.py). Mês = mês da emissão do pedido. Pedido sem SC (sem aprovação) fica fora. Menor é melhor.
+// M02C86 · Elasticidade do Prazo de Pagamento: prazo médio de pagamento dos pedidos, em dias, ponderado pelo valor do pedido.
+//   Os dias saem da condição de pagamento (COND_PAG): "30,60,90 DDL" = 60; à vista/antecipado = 0; "50% antecipado + 50% 30 DDL" = 15;
+//   cartão em N vezes = parcelas de 30 dias. Condição sem dias (ex.: "20 PARCELAS") fica fora da conta. Maior é melhor.
+// Mesmo modelo da aba Indicadores de contratos (notas.html): filtros no menu lateral, cards, gráficos mês a mês, rankings, mapa de calor.
+(function(){
+  const MI={dados:null,desde:null,erro:null,carregando:false,
+    f:{fil:'',comp:'',tipo:'',grp:'',meses:12,sde:'',sate:''}};
+  window.MI=MI;
+  const $=id=>document.getElementById(id);
+  const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const iso=d=>{let x=new Date(d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
+  const dt=s=>new Date(String(s).slice(0,10)+'T12:00');
+  const dias=(a,b)=>Math.round((dt(b)-dt(a))/864e5);
+  const tD=s=>s?String(s).slice(8,10)+'/'+String(s).slice(5,7)+'/'+String(s).slice(0,4):'—';
+  const N=(v,c)=>v==null||isNaN(v)?'—':Number(v).toLocaleString('pt-BR',{maximumFractionDigits:c==null?1:c});
+  const R0=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{maximumFractionDigits:0});
+  const Rmi=v=>{v=Number(v)||0;let a=Math.abs(v);return a>=1e6?'R$ '+N(v/1e6,2)+' mi':a>=1e3?'R$ '+N(v/1e3,0)+' mil':R0(v)};
+  const MESN=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  const mesTxt=m=>m?MESN[+m.slice(5,7)-1]+'/'+m.slice(2,4):'';
+  const mesLongo=m=>m?['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'][+m.slice(5,7)-1]+' de '+m.slice(0,4):'';
+  const fimMes=m=>iso(new Date(+m.slice(0,4),+m.slice(5,7),0));
+  const mesMais=m=>{let y=+m.slice(0,4),mm=+m.slice(5,7)+1;if(mm>12){y++;mm=1}return y+'-'+String(mm).padStart(2,'0')};
+  const COR={lead:'#257de0',mediana:'#00b894',prazo:'#7c3aed',simples:'#a78bfa',meta:'#666666',txt:'#191919',txt2:'#666666',grade:'#e5e7eb'};
+
+  // ── condição de pagamento → dias (média das parcelas; com % antecipado, média ponderada pelos %) ──
+  const _media=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+  function _segDias(t){
+    if(/ANTEC|VISTA|ENTRADA|ENTREGA|EMBARQ|FUNDO FIXO/.test(t)&&!/\d+\s*(DD|DDL|DIA)/.test(t))return 0;
+    let nums=(t.match(/\d+/g)||[]).map(Number).filter(n=>n>0&&n<=400);
+    return nums.length?_media(nums):null;
+  }
+  function condDias(txt){
+    let t=String(txt||'').toUpperCase().replace(/\s+/g,' ').trim();if(!t)return null;
+    if(/PARCELAS/.test(t))return null;
+    t=t.replace(/\b100\s*%/,'').trim();   // "PAGAMENTO ANTECIPADO 100%" = antecipado
+    if(t.includes('%')){
+      let partes=[...t.matchAll(/(\d+)\s*%([^%]*?)(?=\d+\s*%|$)/g)],tot=0,soma=0;
+      for(const p of partes){let pc=+p[1],d=_segDias(p[2]);if(d==null)return null;tot+=pc;soma+=pc*d}
+      return tot?soma/tot:null;
+    }
+    if(/CART/.test(t)){
+      let nums=(t.replace(/\d+\s*X/,'').match(/\d+/g)||[]).map(Number).filter(n=>n>0);
+      if(nums.length)return _media(nums);
+      let n=+((t.match(/(\d+)\s*X/)||[])[1]||1);return 30*(n+1)/2;
+    }
+    if(/VISTA|ANTEC|NA ENTREGA|FUNDO FIXO/.test(t))return 0;
+    let nums=(t.match(/\d+/g)||[]).map(Number);
+    return nums.length?_media(nums):null;
+  }
+  window.miCondDias=condDias;
+
+  // ── dados: pedidos (uma linha por pedido × filial) desde o início do histórico ──
+  function inicioHist(){let h=new Date(),n=MI.f.meses||36;return iso(new Date(h.getFullYear(),h.getMonth()-n,1))}
+  async function carregar(forcar){
+    let desde=inicioHist();
+    if(!forcar&&MI.dados&&MI.desde&&MI.desde<=desde)return;
+    MI.carregando=true;MI.erro=null;
+    try{
+      let cols='C7_NUM,C7_FILIAL,DESC_FILIAL,EMISSAO_PEDIDO,APROVACAO_SC,COND_PAG,C7_TOTAL,leadtime_dias,Comp,TIPO_PEDIDO,FORNECEDOR,STATUS_PEDIDO,DESC_GRPPROD';
+      let rows=await sbGet('pedidos',cols,n=>{let el=$('mi-prog');if(el)el.textContent=n.toLocaleString('pt-BR')+' pedidos…'},'EMISSAO_PEDIDO=gte.'+desde,'C7_NUM,C7_FILIAL');
+      MI.dados=rows.map(r=>{let cp=String(r.COND_PAG||'').trim();return {num:String(r.C7_NUM||'').trim(),fil:String(r.C7_FILIAL||'').trim(),
+        filNome:String(r.DESC_FILIAL||'').replace(/^FILIAL\s+/i,'').trim(),emi:String(r.EMISSAO_PEDIDO||'').slice(0,10),aprSC:r.APROVACAO_SC?String(r.APROVACAO_SC).slice(0,10):'',
+        cond:cp,prazo:condDias(cp),valor:Number(r.C7_TOTAL)||0,lead:r.leadtime_dias==null?null:Number(r.leadtime_dias),comp:String(r.Comp||'').trim()||'NAO IDENTIFICADO',
+        tipo:String(r.TIPO_PEDIDO||'').trim()||'—',forn:String(r.FORNECEDOR||'').trim(),status:String(r.STATUS_PEDIDO||'').trim(),grp:String(r.DESC_GRPPROD||'').trim()||'Sem grupo'}})
+        .filter(p=>p.emi);
+      MI.desde=desde;
+    }catch(e){MI.erro=e.message||String(e)}
+    MI.carregando=false;
+  }
+
+  function agrupa(ps){
+    let L=ps.map(p=>p.lead).filter(v=>v!=null).sort((a,b)=>a-b);
+    let comP=ps.filter(p=>p.prazo!=null),vP=comP.reduce((t,p)=>t+p.valor,0);
+    let pmp=vP>0?comP.reduce((t,p)=>t+p.prazo*p.valor,0)/vP:null,pms=comP.length?_media(comP.map(p=>p.prazo)):null;
+    let v30=comP.filter(p=>p.prazo>30).reduce((t,p)=>t+p.valor,0);
+    return {n:ps.length,nL:L.length,lm:L.length?_media(L):null,med:L.length?L[Math.floor(L.length/2)]:null,p90:L.length?L[Math.floor(L.length*0.9)]:null,
+      nP:comP.length,vP,pmp,pms,p30:vP?v30/vP*100:null,v:ps.reduce((t,p)=>t+p.valor,0),semP:ps.length-comP.length};
+  }
+  function meta(){let m={};try{m=JSON.parse(localStorage.getItem('compras_ind_meta')||'{}')}catch(e){}if(m.lead===undefined)m.lead=18;return m}
+  window.miMeta=(k,v)=>{let m=meta();m[k]=v===''?null:Number(String(v).replace(',','.'));localStorage.setItem('compras_ind_meta',JSON.stringify(m));render()};
+  window.miSet=(k,v)=>{MI.f[k]=v;render()};
+  window.miAtalho=t=>{let h=new Date(),y=h.getFullYear(),mo=h.getMonth();
+    if(t==='mes'){MI.f.sde=iso(new Date(y,mo,1));MI.f.sate=iso(h)}
+    else if(t==='ant'){MI.f.sde=iso(new Date(y,mo-1,1));MI.f.sate=iso(new Date(y,mo,0))}
+    else if(t==='30'){MI.f.sde=iso(new Date(+h-29*864e5));MI.f.sate=iso(h)}
+    else if(t==='ano'){MI.f.sde=y+'-01-01';MI.f.sate=iso(h)}
+    else if(t==='hist'){MI.f.sde='hist';MI.f.sate=''}
+    render()};
+  window.miMesClick=m=>{MI.f.sde=m+'-01';MI.f.sate=fimMes(m);render()};
+  window.miRecarregar=async()=>{MI.dados=null;await render(true)};
+
+  // ── gráficos SVG (mesmo desenho da aba de contratos) ──
+  function eixoY(max){let p=Math.pow(10,Math.floor(Math.log10(max||1))),n=Math.ceil((max||1)/p);let st=n<=2?p/2:n<=5?p:p*2;let top=Math.ceil((max||1)/st)*st;let t=[];for(let v=0;v<=top+1e-9;v+=st)t.push(v);return {top,t}}
+  function eixoX(meses,X,H,larg,y0){let ap=larg<38,fs=larg<30?9.5:10.5;
+    return meses.map((m,i)=>ap?'<text transform="translate('+(X(i)+4)+','+(y0+12)+') rotate(-40)" text-anchor="end" font-size="'+fs+'" fill="'+COR.txt2+'">'+mesTxt(m)+'</text>'
+      :'<text x="'+X(i)+'" y="'+(H-10)+'" text-anchor="middle" font-size="'+fs+'" fill="'+COR.txt2+'">'+mesTxt(m)+'</text>').join('')}
+  function svgLinhas(meses,series,fmtY,metaV,metaTxt,minTop){
+    let n=meses.length||1,W=1040,L=50,R=70,T=30,pw=W-L-R,B=(pw/Math.max(1,n-1)<38?44:30)+(series.some(x=>x.baixo)?16:0),H=250+B-30,ph=H-T-B;
+    let vals=series.flatMap(s=>s.v.filter(v=>v!=null));if(metaV!=null)vals.push(metaV);let y=eixoY(Math.max(minTop||1,...vals)*1.08);
+    let Y=v=>T+ph-(v/y.top)*ph,X=i=>n===1?L+pw/2:L+pw*i/(n-1);
+    let g=y.t.map(v=>'<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="'+COR.grade+'"/><text x="'+(L-6)+'" y="'+(Y(v)+4)+'" text-anchor="end" font-size="10.5" fill="'+COR.txt2+'">'+fmtY(v)+'</text>').join('');
+    let mt=metaV!=null?'<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(metaV)+'" y2="'+Y(metaV)+'" stroke="'+COR.meta+'" stroke-width="1.5" stroke-dasharray="5 4"/><text x="'+(W-R+6)+'" y="'+(Y(metaV)+4)+'" font-size="10.5" fill="'+COR.txt2+'">meta '+metaTxt+'</text>':'';
+    let ls=series.map(s=>{let pts=s.v.map((v,i)=>v==null?null:[X(i),Y(v)]),d='',seg=false;pts.forEach(p=>{if(!p){seg=false;return}d+=(seg?'L':'M')+p[0].toFixed(1)+','+p[1].toFixed(1);seg=true});
+      let last=-1;s.v.forEach((v,i)=>{if(v!=null)last=i});
+      let dots=pts.map((p,i)=>p?'<circle cx="'+p[0]+'" cy="'+p[1]+'" r="'+(i===last?4.5:3)+'" fill="'+s.cor+'" stroke="#fff" stroke-width="2"/>':'').join('');
+      let fs=pw/Math.max(1,n-1)<34?9:10.5;
+      let lab=pts.map((p,i)=>{if(!p)return '';let y1=s.baixo?p[1]+15:p[1]-8;
+        return '<text x="'+p[0]+'" y="'+y1+'" text-anchor="middle" font-size="'+fs+'" font-weight="700" fill="'+(s.corTxt||COR.txt)+'" paint-order="stroke" stroke="#fff" stroke-width="3">'+fmtY(s.v[i])+'</text>'}).join('');
+      return '<path d="'+d+'" fill="none" stroke="'+s.cor+'" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>'+dots+lab}).join('');
+    let hit=meses.map((m,i)=>{let tip=esc(mesLongo(m))+series.map(s=>'|'+s.nome+': '+(s.v[i]==null?'—':fmtY(s.v[i]))).join('')+(series[0].extra?'|'+series[0].extra[i]:'');
+      let w=pw/Math.max(1,n-1);return '<rect x="'+(X(i)-w/2)+'" y="'+T+'" width="'+w+'" height="'+ph+'" fill="transparent" data-tip="'+tip+'"/>'}).join('');
+    return '<svg viewBox="0 0 '+W+' '+H+'" class="ind-svg" role="img">'+g+mt+ls+hit+eixoX(meses,X,H,pw/Math.max(1,n-1),T+ph+(series.some(x=>x.baixo)?16:0))+'</svg>';
+  }
+  function hBarras(itens,fmt,cor){let max=Math.max(1,...itens.map(i=>i.v));
+    return itens.map(i=>'<div class="ind-hb" data-tip="'+esc(i.tip)+'"><div class="ind-hb-l" title="'+esc(i.nome)+'">'+esc(i.nome)+'</div><div class="ind-hb-t"><div style="width:'+(i.v/max*100).toFixed(1)+'%;background:'+cor+'"></div></div><div class="ind-hb-v">'+fmt(i.v)+'<i>'+esc(i.sub||'')+'</i></div></div>').join('')||'<div class="herdado">Nada no período.</div>'}
+  function faixas(lista,defs,peso,unid){
+    let tot=lista.reduce((t,p)=>t+peso(p),0)||1;
+    return '<div class="ind-faixa">'+defs.map(([n,f,c])=>{let x=lista.filter(f),v=x.reduce((t,p)=>t+peso(p),0);return v?'<div style="flex:'+v+';background:'+c+'" data-tip="'+esc(n)+'|'+N(v/tot*100)+'%|'+x.length+' pedidos · '+Rmi(x.reduce((t,p)=>t+p.valor,0))+'"></div>':''}).join('')+'</div>'+
+      '<div class="ind-faixa-leg">'+defs.map(([n,f,c])=>{let x=lista.filter(f),v=x.reduce((t,p)=>t+peso(p),0);return '<div><span class="ind-sw" style="background:'+c+'"></span>'+n+'<b>'+N(v/tot*100,0)+'%</b><i>'+x.length+' ped. · '+Rmi(x.reduce((t,p)=>t+p.valor,0))+'</i></div>'}).join('')+'</div>';
+  }
+
+  async function render(forcar){
+    let box=$('mi-corpo');if(!box)return;
+    if(!MI.dados||forcar||(MI.desde&&MI.desde>inicioHist())){
+      if(MI.carregando)return;
+      box.innerHTML='<div class="msg-vazio" style="padding:40px;text-align:center;color:#64748b">Carregando os pedidos… <span id="mi-prog"></span></div>';
+      await carregar(forcar);
+    }
+    if(MI.erro){box.innerHTML='<div style="padding:40px;text-align:center;color:#b91c1c">Não consegui carregar os pedidos: '+esc(MI.erro)+' <button class="tit-bt" style="width:auto" onclick="miRecarregar()">Tentar de novo</button></div>';return}
+    let F=MI.f,mt=meta(),todos=MI.dados;
+    let fils=[...new Map(todos.map(p=>[p.fil,p.filNome])).entries()].sort((a,b)=>a[0]<b[0]?-1:1);
+    let comps=[...new Set(todos.map(p=>p.comp))].sort(),tipos=[...new Set(todos.map(p=>p.tipo))].sort(),grps=[...new Set(todos.map(p=>p.grp))].sort();
+    let base=todos.filter(p=>(!F.fil||p.fil===F.fil)&&(!F.comp||p.comp===F.comp)&&(!F.tipo||p.tipo===F.tipo)&&(!F.grp||p.grp===F.grp));
+    base.forEach(p=>p.mes=p.emi.slice(0,7));
+    let hoje=iso(new Date()).slice(0,7),ms=[...new Set(base.map(p=>p.mes))].filter(m=>m<=hoje).sort();
+    if(!ms.length){box.innerHTML='<div class="tit-lay">'+filtrosHtml(fils,comps,tipos,grps,mt)+'<div class="tit-main ind"><div class="msg-vazio">Nenhum pedido com esses filtros.</div></div></div>';return}
+    let meses=[];for(let m=ms[0];m<=ms[ms.length-1];m=mesMais(m))meses.push(m);
+    if(F.meses)meses=meses.slice(-F.meses);
+    let porMes=meses.map(m=>agrupa(base.filter(p=>p.mes===m))),k=meses.length;
+    if(F.sde==='hist'){F.sde=meses[0]+'-01';F.sate=fimMes(meses[k-1])}
+    if(!F.sde&&!F.sate){let u=meses[k-1];F.sde=u+'-01';F.sate=fimMes(u)}
+    let sde=F.sde||'0000-01-01',sate=F.sate||'9999-12-31';if(sde>sate)[sde,sate]=[sate,sde];
+    let noPer=base.filter(p=>meses.includes(p.mes)),per=agrupa(noPer);
+    let doPer=base.filter(p=>p.emi>=sde&&p.emi<=sate),cur=agrupa(doPer);
+    let nd=F.sde&&F.sate?dias(sde,sate)+1:0,ant=null;
+    if(nd>0){let a1=iso(new Date(+dt(sde)-nd*864e5)),a2=iso(new Date(+dt(sde)-864e5));ant=agrupa(base.filter(p=>p.emi>=a1&&p.emi<=a2));if(!ant.n)ant=null}
+    let side=filtrosHtml(fils,comps,tipos,grps,mt);   // depois do De/Até padrão, para as datas aparecerem no menu
+    let selTxt=(F.sde?'de '+tD(sde):'')+(F.sate?' até '+tD(sate):'');
+    let tri=(i0,i1)=>agrupa(base.filter(p=>meses.slice(Math.max(0,i0),i1).includes(p.mes)));
+    let t3=k>=6?tri(k-3,k):null,t3a=k>=6?tri(k-6,k-3):null;
+    let seta=(v,a,menorMelhor,un)=>{if(v==null||a==null)return '';let d=v-a;if(Math.abs(d)<0.05)return '<span class="ind-delta">= igual ao período anterior</span>';let bom=menorMelhor?d<0:d>0;
+      return '<span class="ind-delta" style="color:'+(bom?'#0a7d1c':'#c0392b')+'">'+(d>0?'▲':'▼')+' '+N(Math.abs(d))+'</span>'+(un||'')+' <span class="herdado">vs. os '+nd+' dias anteriores</span>'};
+    let stMax=(v,m,un)=>m==null||v==null?'':v<=m?'<span class="ind-st bom">✓ dentro da meta ('+N(m)+un+')</span>':'<span class="ind-st ruim">✕ acima da meta ('+N(m)+un+')</span>';
+    let stMin=(v,m,un)=>m==null||v==null?'':v>=m?'<span class="ind-st bom">✓ dentro da meta ('+N(m)+un+')</span>':'<span class="ind-st ruim">✕ abaixo da meta ('+N(m)+un+')</span>';
+
+    let hero='<div class="ind-heros">'+
+      '<div class="ind-hero"><div class="ind-cod">M02C21</div><div class="ind-tit">Lead Time Médio de Compras</div><div class="ind-big" style="color:#1d4ed8">'+N(cur.lm)+' <small>dias</small></div>'+
+        '<div class="ind-sub">aprovação da SC → emissão do pedido '+selTxt+' '+seta(cur.lm,ant&&ant.lm,true,' dias')+'</div>'+
+        '<div class="ind-sub">mediana <b>'+N(cur.med,0)+'</b> dia(s) · 90% em até <b>'+N(cur.p90,0)+'</b> dias · '+cur.nL+' pedidos com SC</div>'+stMax(cur.lm,mt.lead,' dias')+'</div>'+
+      '<div class="ind-hero"><div class="ind-cod">M02C86</div><div class="ind-tit">Elasticidade do Prazo de Pagamento</div><div class="ind-big" style="color:'+COR.prazo+'">'+N(cur.pmp)+' <small>dias</small></div>'+
+        '<div class="ind-sub">prazo médio de pagamento, ponderado pelo valor '+selTxt+' '+seta(cur.pmp,ant&&ant.pmp,false,' dias')+'</div>'+
+        '<div class="ind-sub">média simples <b>'+N(cur.pms)+'</b> dias · <b>'+N(cur.p30,0)+'%</b> do valor com prazo acima de 30 dias · '+cur.nP+' pedidos ('+Rmi(cur.vP)+')</div>'+stMin(cur.pmp,mt.prazo,' dias')+'</div>'+
+      '<div class="ind-hero ind-hero-per"><div class="ind-cod">No período ('+mesTxt(meses[0])+' a '+mesTxt(meses[k-1])+')</div>'+
+        '<div class="ind-mini"><span>Lead time médio</span><b>'+N(per.lm)+' dias</b><i>mediana '+N(per.med,0)+' · '+per.nL.toLocaleString('pt-BR')+' pedidos com SC</i></div>'+
+        '<div class="ind-mini"><span>Prazo médio de pagamento</span><b>'+N(per.pmp)+' dias</b><i>média simples '+N(per.pms)+' dias</i></div>'+
+        '<div class="ind-mini"><span>Pedidos</span><b>'+per.n.toLocaleString('pt-BR')+'</b><i>'+Rmi(per.v)+' · '+per.semP+' com condição sem dias (fora do M02C86)</i></div>'+
+        (t3?'<div class="ind-mini"><span>Tendência (3m × 3m antes)</span><b style="color:'+(t3.lm<=t3a.lm?'#0a7d1c':'#c0392b')+'">'+(t3.lm<=t3a.lm?'▼ lead time caindo':'▲ lead time subindo')+'</b><i>'+N(t3a.lm)+' → '+N(t3.lm)+' dias · prazo '+N(t3a.pmp)+' → '+N(t3.pmp)+' dias</i></div>':'')+
+      '</div></div>';
+
+    // faixas
+    let fxL=[['Até 7 dias',p=>p.lead<=7,'#0a7d1c'],['8 a 15 dias',p=>p.lead>7&&p.lead<=15,'#0aac23'],['16 a 30 dias',p=>p.lead>15&&p.lead<=30,'#fbb315'],['31 a 60 dias',p=>p.lead>30&&p.lead<=60,'#f18a59'],['Mais de 60 dias',p=>p.lead>60,'#dc3c3d']];
+    let fxP=[['À vista / antecipado',p=>p.prazo<=0,'#dc3c3d'],['1 a 15 dias',p=>p.prazo>0&&p.prazo<=15,'#f18a59'],['16 a 30 dias',p=>p.prazo>15&&p.prazo<=30,'#fbb315'],['31 a 60 dias',p=>p.prazo>30&&p.prazo<=60,'#0aac23'],['Mais de 60 dias',p=>p.prazo>60,'#0a7d1c']];
+    let distL=faixas(doPer.filter(p=>p.lead!=null),fxL,()=>1),distP=faixas(doPer.filter(p=>p.prazo!=null),fxP,p=>p.valor);
+
+    // rankings
+    let grupo=campo=>{let G={};doPer.forEach(p=>{let g=G[p[campo]]=G[p[campo]]||{nome:p[campo]||'—',n:0,nL:0,sL:0,vP:0,sP:0,v:0};g.n++;g.v+=p.valor;if(p.lead!=null){g.nL++;g.sL+=p.lead}if(p.prazo!=null){g.vP+=p.valor;g.sP+=p.prazo*p.valor}});
+      return Object.values(G).map(g=>Object.assign(g,{lm:g.nL?g.sL/g.nL:null,pmp:g.vP?g.sP/g.vP:null}))};
+    let gc=grupo('comp'),gg=grupo('grp');
+    let rkL=gc.filter(g=>g.lm!=null).sort((a,b)=>b.lm-a.lm).slice(0,12).map(g=>({nome:g.nome,v:g.lm,sub:g.nL+' pedidos',tip:g.nome+'|Lead time médio: '+N(g.lm)+' dias|'+g.nL+' pedidos com SC'}));
+    let rkP=gc.filter(g=>g.pmp!=null).sort((a,b)=>b.pmp-a.pmp).slice(0,12).map(g=>({nome:g.nome,v:g.pmp,sub:Rmi(g.vP),tip:g.nome+'|Prazo médio: '+N(g.pmp)+' dias|'+Rmi(g.vP)+' em pedidos'}));
+
+    // mapa de calor: filial × mês (lead time médio)
+    let filsP=[...new Set(noPer.map(p=>p.fil))].sort(),nomeF={};noPer.forEach(p=>nomeF[p.fil]=p.filNome);
+    let rampa=['#eef5fd','#cce3fd','#9dc8f7','#6aabf1','#338ced','#2370cd','#1757ac','#0e3d7e'];
+    let calor='<table class="ind-calor"><thead><tr><th>Filial</th>'+meses.map(m=>'<th>'+mesTxt(m)+'</th>').join('')+'</tr></thead><tbody>'+filsP.map(f=>'<tr><th title="'+esc(nomeF[f])+'">'+esc(f)+' '+esc((nomeF[f]||'').slice(0,14))+'</th>'+meses.map(m=>{let d=agrupa(noPer.filter(x=>x.fil===f&&x.mes===m));
+        if(d.lm==null)return '<td class="vz">·</td>';let ix=Math.min(rampa.length-1,Math.floor(d.lm/60*rampa.length));
+        return '<td style="background:'+rampa[ix]+';color:'+(ix>=4?'#fff':'#191919')+'" data-tip="Filial '+esc(f+' '+(nomeF[f]||''))+' · '+esc(mesLongo(m))+'|Lead time médio: '+N(d.lm)+' dias|'+d.nL+' pedidos com SC|Prazo médio de pagamento: '+N(d.pmp)+' dias">'+N(d.lm,0)+'</td>'}).join('')+'</tr>').join('')+'</tbody></table>'+
+      '<div class="ind-rampa"><span>0</span>'+rampa.map(c=>'<i style="background:'+c+'"></i>').join('')+'<span>60 dias ou mais</span></div>';
+
+    // pedidos mais demorados
+    let lentos=doPer.filter(p=>p.lead!=null).sort((a,b)=>b.lead-a.lead).slice(0,10);
+    let lentosHtml=lentos.length?'<table class="ind-tab"><thead><tr><th>Pedido</th><th>Comprador</th><th class="n">Aprov. SC</th><th class="n">Emissão</th><th class="n">Dias</th><th class="n">Valor</th></tr></thead><tbody>'+
+      lentos.map(p=>'<tr><td>'+esc(p.fil+'/'+p.num)+'</td><td>'+esc(p.comp)+'</td><td class="n">'+tD(p.aprSC)+'</td><td class="n">'+tD(p.emi)+'</td><td class="n"><b>'+p.lead+'</b></td><td class="n">'+R0(p.valor)+'</td></tr>').join('')+'</tbody></table>':'<div class="herdado">Nada no período.</div>';
+
+    // condições de pagamento do período → dias usados
+    let CD={};doPer.forEach(p=>{let c=CD[p.cond||'(vazia)']=CD[p.cond||'(vazia)']||{c:p.cond||'(vazia)',d:p.prazo,n:0,v:0};c.n++;c.v+=p.valor});
+    let conds=Object.values(CD).sort((a,b)=>b.v-a.v);
+    let condHtml='<div style="max-height:320px;overflow:auto"><table class="ind-tab"><thead><tr><th>Condição de pagamento</th><th class="n">Dias usados</th><th class="n">Pedidos</th><th class="n">Valor</th></tr></thead><tbody>'+
+      conds.map(c=>'<tr><td>'+esc(c.c)+'</td><td class="n">'+(c.d==null?'<span style="color:#b45309">sem dias (fora)</span>':'<b>'+N(c.d)+'</b>')+'</td><td class="n">'+c.n+'</td><td class="n">'+R0(c.v)+'</td></tr>').join('')+'</tbody></table></div>';
+
+    let tab='<table class="ind-tab"><thead><tr><th>Mês</th><th class="n">Pedidos</th><th class="n">Valor</th><th class="n">Lead time médio</th><th class="n">Mediana</th><th class="n">Pedidos c/ SC</th><th class="n">Prazo médio (ponderado)</th><th class="n">Prazo médio (simples)</th><th class="n">% valor &gt; 30 dias</th></tr></thead><tbody>'+
+      meses.map((m,i)=>{let d=porMes[i],dentro=m+'-01'<=sate&&fimMes(m)>=sde;return '<tr'+(dentro?' class="sel"':'')+' style="cursor:pointer" title="Filtrar por este mês" onclick="miMesClick(\''+m+'\')"><td>'+mesLongo(m)+'</td><td class="n">'+d.n+'</td><td class="n">'+R0(d.v)+'</td><td class="n"><b>'+N(d.lm)+'</b></td><td class="n">'+N(d.med,0)+'</td><td class="n">'+d.nL+'</td><td class="n"><b>'+N(d.pmp)+'</b></td><td class="n">'+N(d.pms)+'</td><td class="n">'+N(d.p30,0)+'%</td></tr>'}).join('')+
+      '<tr class="tot"><td>Período</td><td class="n">'+per.n+'</td><td class="n">'+R0(per.v)+'</td><td class="n">'+N(per.lm)+'</td><td class="n">'+N(per.med,0)+'</td><td class="n">'+per.nL+'</td><td class="n">'+N(per.pmp)+'</td><td class="n">'+N(per.pms)+'</td><td class="n">'+N(per.p30,0)+'%</td></tr></tbody></table>';
+
+    let leg=itens=>'<div class="ind-leg">'+itens.map(([c,t,tr])=>'<span><i style="background:'+c+(tr?';height:2px;border-top:2px dashed '+c+';background:none':'')+'"></i>'+t+'</span>').join('')+'</div>';
+    box.innerHTML='<div class="tit-lay">'+side+'<div class="tit-main ind" id="mi-ind">'+hero+
+      '<div class="ind-grid">'+
+        '<div class="ind-card ind-w2"><div class="ind-h">M02C21 · Lead time médio de compras por mês (aprovação da SC → emissão do pedido)</div>'+
+          leg([[COR.lead,'Média · no período: <b>'+N(per.lm)+' d</b>'],[COR.mediana,'Mediana · no período: <b>'+N(per.med,0)+' d</b>'],...(mt.lead!=null?[[COR.meta,'Meta '+N(mt.lead)+' d (máximo)',1]]:[])])+
+          svgLinhas(meses,[{nome:'Média',cor:COR.lead,v:porMes.map(d=>d.lm),extra:porMes.map(d=>d.nL+' pedidos com SC')},{nome:'Mediana',cor:COR.mediana,corTxt:'#0a7d5a',baixo:true,v:porMes.map(d=>d.med)}],v=>N(v)+' d',mt.lead,N(mt.lead)+' d',5)+'</div>'+
+        '<div class="ind-card ind-w2"><div class="ind-h">M02C86 · Prazo médio de pagamento por mês</div>'+
+          leg([[COR.prazo,'Ponderado pelo valor · no período: <b>'+N(per.pmp)+' d</b>'],[COR.simples,'Média simples · no período: <b>'+N(per.pms)+' d</b>'],...(mt.prazo!=null?[[COR.meta,'Meta '+N(mt.prazo)+' d (mínimo)',1]]:[])])+
+          svgLinhas(meses,[{nome:'Ponderado pelo valor',cor:COR.prazo,v:porMes.map(d=>d.pmp),extra:porMes.map(d=>d.nP+' pedidos · '+Rmi(d.vP)+' · '+N(d.p30,0)+'% do valor acima de 30 dias')},{nome:'Média simples',cor:COR.simples,corTxt:'#6d28d9',baixo:true,v:porMes.map(d=>d.pms)}],v=>N(v)+' d',mt.prazo,N(mt.prazo)+' d',10)+'</div>'+
+        '<div class="ind-card"><div class="ind-h">Lead time em faixas · '+selTxt+' <span class="herdado">(nº de pedidos)</span></div>'+distL+'</div>'+
+        '<div class="ind-card"><div class="ind-h">Prazo de pagamento em faixas · '+selTxt+' <span class="herdado">(peso pelo valor)</span></div>'+distP+'</div>'+
+        '<div class="ind-card"><div class="ind-h">🐢 Lead time médio por comprador · '+selTxt+'</div>'+hBarras(rkL,v=>N(v)+' d',COR.lead)+'</div>'+
+        '<div class="ind-card"><div class="ind-h">💳 Prazo médio de pagamento por comprador · '+selTxt+'</div>'+hBarras(rkP,v=>N(v)+' d',COR.prazo)+'</div>'+
+        '<div class="ind-card ind-w2"><div class="ind-h">🗺 Mapa de calor · lead time médio (dias) por filial e mês</div><div style="overflow-x:auto">'+calor+'</div></div>'+
+        '<div class="ind-card"><div class="ind-h">Por grupo de produto · '+selTxt+'</div><div style="max-height:320px;overflow:auto"><table class="ind-tab"><thead><tr><th>Grupo</th><th class="n">Pedidos</th><th class="n">Lead time</th><th class="n">Prazo médio</th></tr></thead><tbody>'+
+          gg.sort((a,b)=>b.v-a.v).map(g=>'<tr><td>'+esc(g.nome)+'</td><td class="n">'+g.n+'</td><td class="n">'+(g.lm==null?'—':N(g.lm)+' d')+'</td><td class="n">'+(g.pmp==null?'—':N(g.pmp)+' d')+'</td></tr>').join('')+'</tbody></table></div></div>'+
+        '<div class="ind-card"><div class="ind-h">🐌 Pedidos com maior lead time · '+selTxt+'</div>'+lentosHtml+'</div>'+
+        '<div class="ind-card ind-w2"><div class="ind-h">📅 Mês a mês <span class="herdado">(clique num mês para usar ele no De / Até; em azul os meses dentro do De / Até)</span></div><div style="overflow-x:auto">'+tab+'</div></div>'+
+        '<div class="ind-card ind-w2"><div class="ind-h">Condições de pagamento · '+selTxt+' <span class="herdado">(quantos dias cada condição vale no M02C86)</span></div>'+condHtml+'</div>'+
+      '</div>'+
+      '<div class="herdado" style="margin:10px 2px">Regras: mês = mês da <b>emissão do pedido</b>; todos os pedidos, qualquer status. <b>M02C21</b>: média de dias corridos entre a aprovação da SC e a emissão do pedido (pedido sem SC fica fora); meta é o máximo. '+
+        '<b>M02C86</b>: prazo médio de pagamento em dias, ponderado pelo valor do pedido; dias da condição = média das parcelas ("30,60,90 DDL" = 60), à vista/antecipado = 0, parte antecipada entra com 0 pelo % ("50% antecipado + 50% 30 DDL" = 15), cartão em N vezes = parcelas de 30 dias; condição sem dias (ex.: "20 PARCELAS") fica fora; meta é o mínimo. Metas ficam salvas neste computador.</div>'+
+      '</div></div><div id="mi-tip" class="ind-tip"></div>';
+    let el=$('mi-ind'),tip=$('mi-tip');
+    el.onmousemove=e=>{let t=e.target.closest('[data-tip]');if(!t){tip.style.display='none';return}let p=t.dataset.tip.split('|');
+      tip.innerHTML='<b>'+p[0]+'</b>'+p.slice(1).map(x=>'<div>'+x+'</div>').join('');tip.style.display='block';
+      let x=e.clientX+14,y=e.clientY+14;if(x+tip.offsetWidth>innerWidth-8)x=e.clientX-tip.offsetWidth-14;if(y+tip.offsetHeight>innerHeight-8)y=e.clientY-tip.offsetHeight-14;tip.style.left=x+'px';tip.style.top=y+'px'};
+    el.onmouseleave=()=>tip.style.display='none';
+  }
+  function filtrosHtml(fils,comps,tipos,grps,mt){
+    let F=MI.f,o=(v,t,c)=>'<option value="'+esc(v)+'"'+(String(c)===String(v)?' selected':'')+'>'+esc(t)+'</option>';
+    let sel=(k,lista,todos)=>'<select onchange="miSet(\''+k+'\',this.value)">'+o('',todos,F[k])+lista.map(x=>Array.isArray(x)?o(x[0],x[0]+' — '+x[1],F[k]):o(x,x,F[k])).join('')+'</select>';
+    return '<aside class="tit-side ind-side">'+
+      '<label>Filial'+sel('fil',fils,'Todas')+'</label>'+
+      '<label>Comprador'+sel('comp',comps,'Todos')+'</label>'+
+      '<label>Tipo SC'+sel('tipo',tipos,'Todos')+'</label>'+
+      '<label>Grupo'+sel('grp',grps,'Todos')+'</label>'+
+      '<label title="Quantos meses aparecem nos gráficos de evolução mês a mês">Histórico (gráficos)<select onchange="miSet(\'meses\',+this.value)">'+[[6,'Últimos 6 meses'],[12,'Últimos 12 meses'],[24,'Últimos 24 meses'],[0,'Tudo (desde 3 anos)']].map(([v,t])=>o(v,t,F.meses)).join('')+'</select></label>'+
+      '<label title="Filtra os cards, rankings e listas (os gráficos mês a mês seguem o Histórico)">De<input type="date" value="'+esc(F.sde==='hist'?'':F.sde)+'" onchange="miSet(\'sde\',this.value)"></label>'+
+      '<label>Até<input type="date" value="'+esc(F.sate)+'" onchange="miSet(\'sate\',this.value)"></label>'+
+      '<div class="ind-atalhos">'+[['mes','Este mês'],['ant','Mês passado'],['30','30 dias'],['ano','Este ano'],['hist','Todo o histórico']].map(([v,t])=>'<button class="tit-bt" onclick="miAtalho(\''+v+'\')">'+t+'</button>').join('')+'</div>'+
+      '<label>Meta M02C21 (dias, máx.)<input type="number" step="0.1" min="0" value="'+(mt.lead??'')+'" placeholder="ex.: 18" onchange="miMeta(\'lead\',this.value)"></label>'+
+      '<label>Meta M02C86 (dias, mín.)<input type="number" step="0.1" min="0" value="'+(mt.prazo??'')+'" placeholder="sem meta" onchange="miMeta(\'prazo\',this.value)"></label>'+
+      '<button class="tit-bt az" style="margin-top:12px" onclick="miExcel()">⬇ Excel</button><button class="tit-bt" onclick="miRecarregar()">↻ Recarregar</button></aside>';
+  }
+  window.miExcel=function(){
+    if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
+    let F=MI.f,base=(MI.dados||[]).filter(p=>(!F.fil||p.fil===F.fil)&&(!F.comp||p.comp===F.comp)&&(!F.tipo||p.tipo===F.tipo)&&(!F.grp||p.grp===F.grp));
+    let ms=[...new Set(base.map(p=>p.emi.slice(0,7)))].sort();if(F.meses)ms=ms.slice(-F.meses);
+    let aoa=[['Mês (emissão do pedido)','Pedidos','Valor','M02C21 Lead time médio (dias)','Mediana (dias)','Pedidos com SC','M02C86 Prazo médio ponderado (dias)','Prazo médio simples (dias)','% do valor > 30 dias']];
+    ms.forEach(m=>{let d=agrupa(base.filter(p=>p.emi.slice(0,7)===m));aoa.push([mesLongo(m),d.n,d.v,d.lm,d.med,d.nL,d.pmp,d.pms,d.p30==null?null:d.p30/100])});
+    let ws=XLSX.utils.aoa_to_sheet(aoa);for(let r=1;r<aoa.length;r++){let c=(cc,z)=>{let x=ws[XLSX.utils.encode_cell({r,c:cc})];if(x)x.z=z};c(2,'#,##0.00');c(3,'0.0');c(6,'0.0');c(7,'0.0');c(8,'0.0%')}
+    ws['!cols']=aoa[0].map(c=>({wch:Math.max(12,c.length+2)}));
+    let det=[['Filial','Nome filial','Pedido','Emissão','Aprovação SC','Lead time (dias)','Condição de pagamento','Prazo (dias)','Valor','Comprador','Tipo SC','Grupo','Fornecedor','Status']];
+    base.filter(p=>ms.includes(p.emi.slice(0,7))).sort((a,b)=>a.emi<b.emi?-1:1).forEach(p=>det.push([p.fil,p.filNome,p.num,dt(p.emi),p.aprSC?dt(p.aprSC):null,p.lead,p.cond,p.prazo,p.valor,p.comp,p.tipo,p.grp,p.forn,p.status]));
+    let wd=XLSX.utils.aoa_to_sheet(det,{cellDates:true});for(let r=1;r<det.length;r++){[3,4].forEach(c=>{let x=wd[XLSX.utils.encode_cell({r,c})];if(x)x.z='dd/mm/yyyy'});let v=wd[XLSX.utils.encode_cell({r,c:8})];if(v)v.z='#,##0.00'}
+    wd['!autofilter']={ref:wd['!ref']};wd['!cols']=det[0].map(c=>({wch:Math.max(11,c.length+2)}));
+    let wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Mês a mês');XLSX.utils.book_append_sheet(wb,wd,'Pedidos');
+    XLSX.writeFile(wb,'indicadores_compras_'+iso(new Date())+'.xlsx');
+  };
+  window.renderIndMetas=()=>render();
+})();
