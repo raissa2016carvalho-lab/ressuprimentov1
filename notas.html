@@ -1126,7 +1126,7 @@ function indSvgBarras(meses,dados,fmtY,meta){
   // barras empilhadas pelo valor do mês (azul = no prazo, laranja = fora) com o total em cima e, no mesmo
   // quadro, a linha roxa do % fora do prazo no eixo da direita (0 a 100%: altura do ponto proporcional ao %).
   // O rótulo do % ganha fundo branco e muda de lado (em cima / embaixo do ponto) para não cobrir os valores das barras.
-  let n=meses.length||1,W=1040,L=62,R=48,T=50,pw=W-L-R,B=pw/n<38?44:30,H=340+B-30,ph=H-T-B,slot=pw/n,bw=Math.min(66,slot*0.74),max=Math.max(1,...dados.map(d=>d.vT));
+  let n=meses.length||1,W=1040,L=62,R=48,T=50,pw=W-L-R,B=pw/n<38?44:30,H=340+B-30,ph=H-T-B,slot=pw/n,bw=Math.min(68,slot*0.8),max=Math.max(1,...dados.map(d=>d.vT));
   let y=indEixoY(max*1.12),Y=v=>T+ph-(v/y.top)*ph,P=p=>T+ph-(p/100)*ph,X=i=>L+slot*(i+0.5),RX=W-R;
   const COK='#2f7fe0',CFO='#f07a2e',CL='#8b3fd9',grade='#e9edf3';
   let g=y.t.map((v,k)=>'<line x1="'+L+'" x2="'+RX+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="'+(k?grade:'#cbd5e1')+'"'+(k?' stroke-dasharray="4 4"':'')+'/><text x="'+(L-8)+'" y="'+(Y(v)+4)+'" text-anchor="end" font-size="10.5" fill="#64748b">'+(v?'R$ '+fmtY(v):'R$ 0')+'</text>').join('')+
@@ -1135,12 +1135,14 @@ function indSvgBarras(meses,dados,fmtY,meta){
   let fs=slot<40?8.5:slot<60?10:11;
   let bars='',tops='',pts=[],halo=' paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round"';
   dados.forEach((d,i)=>{if(!d.vT)return;let cx=X(i),x=cx-bw/2,vo=d.vT-d.vF,yo=Y(vo),yf=Y(d.vT),ho=T+ph-yo,hf=yo-yf,ocup=[];
+    // parte laranja com altura mínima para o valor fora caber dentro (em branco); o total da barra não muda
+    let hmin=fs+5;if(d.vF>0&&hf<hmin&&ho+hf>hmin*2){yo=yf+hmin;hf=hmin;ho=T+ph-yo}
     // texto dentro da parte (guarda a faixa ocupada, para o rótulo do % fugir dela)
-    let dentro=(y0,h,t)=>{for(let f of [fs,fs-1.5,fs-2.5]){if(h>=f+6&&t.length*f*0.58<=bw-6){let yc=y0+h/2;ocup.push([yc-f*0.7,yc+f*0.7]);return '<text x="'+cx+'" y="'+(yc+f*0.36)+'" text-anchor="middle" font-size="'+f+'" font-weight="600" fill="#fff">'+t+'</text>'}}return ''};
+    let dentro=(y0,h,t)=>{for(let f of [fs,fs-1.5,fs-2.5,fs-3.5]){if(h>=f+4&&t.length*f*0.58<=bw-5){let yc=y0+h/2;ocup.push([yc-f*0.7,yc+f*0.7]);return '<text x="'+cx+'" y="'+(yc+f*0.36)+'" text-anchor="middle" font-size="'+f+'" font-weight="600" fill="#fff">'+t+'</text>'}}return ''};
     let ok=ho>0?'<path d="'+indBarra(x,yo,bw,ho,hf>0.5?0:3)+'" fill="'+COK+'"/>':'';
     let fo=hf>0?'<path d="'+indBarra(x,yf,bw,hf,3)+'" fill="'+CFO+'"/>':'';
     let inF=dentro(yf,hf,indRbar(d.vF)),inO=dentro(yo,ho,indRbar(vo)),ty=yf-7,ex='';
-    if(!inF&&d.vF>0){ex='<text x="'+cx+'" y="'+ty+'" text-anchor="middle" font-size="'+(fs-1)+'" font-weight="700" fill="#c2410c"'+halo+' pointer-events="none">'+indRbar(d.vF)+' fora</text>';ocup.push([ty-fs,ty+2]);ty-=fs+3}
+    if(!inF&&d.vF>0){ex='<text x="'+cx+'" y="'+ty+'" text-anchor="middle" font-size="'+(fs-1)+'" font-weight="700" fill="#c2410c"'+halo+' pointer-events="none">'+indRbar(d.vF)+' fora</text>';ocup.push([ty-fs,ty+2]);ty-=fs+3} // só se a barra for baixa demais
     ocup.push([ty-fs-1,ty+3]);
     let tip=esc(indMesLongo(meses[i]))+'|Fora do prazo: '+fmtR(d.vF)+' ('+indN(d.pct)+'%)|No prazo: '+fmtR(vo)+' ('+indN(100-d.pct)+'%)|Valor medido: '+fmtR(d.vT)+'|'+d.nF+' de '+d.nV+' medições fora';
     // total e "fora" acima da barra vão numa camada por cima da linha, com contorno branco (a linha não os apaga)
