@@ -164,7 +164,7 @@
 
     let hero='<div class="ind-heros">'+
       '<div class="ind-hero"><div class="ind-cod">M02C21</div><div class="ind-tit">Lead Time Médio de Compras</div><div class="ind-big" style="color:#1d4ed8">'+N(cur.lm)+' <small>dias úteis</small></div>'+
-        '<div class="ind-sub">SC aprovada na alçada → pedido aprovado '+selTxt+' '+seta(cur.lm,ant&&ant.lm,true,' dias')+'</div>'+
+        '<div class="ind-sub">SC aprovada na alçada → pedido aprovado · só pedidos de compra '+selTxt+' '+seta(cur.lm,ant&&ant.lm,true,' dias')+'</div>'+
         '<div class="ind-sub">mediana <b>'+N(cur.med,0)+'</b> dia(s) · 90% em até <b>'+N(cur.p90,0)+'</b> dias · '+cur.nL+' pedidos com SC</div>'+stMax(cur.lm,mt.lead,' dias')+'</div>'+
       '<div class="ind-hero"><div class="ind-cod">M02C86</div><div class="ind-tit">Elasticidade do Prazo de Pagamento</div><div class="ind-big" style="color:'+COR.prazo+'">'+N(cur.pmp)+' <small>dias</small></div>'+
         '<div class="ind-sub">prazo médio de pagamento, ponderado pelo valor '+selTxt+' '+seta(cur.pmp,ant&&ant.pmp,false,' dias')+'</div>'+
@@ -198,7 +198,7 @@
 
     // pedidos mais demorados
     let lentos=doPer.filter(p=>p.lead!=null).sort((a,b)=>b.lead-a.lead).slice(0,10);
-    let lentosHtml=lentos.length?'<table class="ind-tab"><thead><tr><th>Pedido</th><th>Comprador</th><th class="n">SC aprovada</th><th class="n">PC aprovado</th><th class="n">Dias úteis</th><th class="n">Valor</th></tr></thead><tbody>'+
+    let lentosHtml=lentos.length?'<table class="ind-tab"><thead><tr><th>Pedido</th><th>Comprador</th><th class="n">SC aprovada</th><th class="n">Pedido aprovado</th><th class="n">Dias úteis</th><th class="n">Valor</th></tr></thead><tbody>'+
       lentos.map(p=>'<tr><td>'+esc(p.fil+'/'+p.num)+'</td><td>'+esc(p.comp)+'</td><td class="n">'+tD(p.aprSC)+'</td><td class="n">'+tD(p.fimL)+'</td><td class="n"><b>'+p.lead+'</b></td><td class="n">'+R0(p.valor)+'</td></tr>').join('')+'</tbody></table>':'<div class="herdado">Nada no período.</div>';
 
     // condições de pagamento do período → dias usados
@@ -265,7 +265,7 @@
     ms.forEach(m=>{let d=agrupa(base.filter(p=>p.emi.slice(0,7)===m));aoa.push([mesLongo(m),d.n,d.v,d.lm,d.med,d.nL,d.pmp,d.pms,d.p30==null?null:d.p30/100])});
     let ws=XLSX.utils.aoa_to_sheet(aoa);for(let r=1;r<aoa.length;r++){let c=(cc,z)=>{let x=ws[XLSX.utils.encode_cell({r,c:cc})];if(x)x.z=z};c(2,'#,##0.00');c(3,'0.0');c(6,'0.0');c(7,'0.0');c(8,'0.0%')}
     ws['!cols']=aoa[0].map(c=>({wch:Math.max(12,c.length+2)}));
-    let det=[['Filial','Nome filial','Pedido','Emissão','SC aprovada (alçada)','PC aprovado','Lead time (dias úteis)','Condição de pagamento','Prazo (dias)','Valor','Comprador','Tipo SC','Grupo','Fornecedor','Status']];
+    let det=[['Filial','Nome filial','Pedido','Pedido emitido em','SC aprovada (alçada)','Pedido aprovado em','Lead time (dias úteis)','Condição de pagamento','Prazo (dias)','Valor','Comprador','Tipo SC','Grupo','Fornecedor','Status']];
     base.filter(p=>ms.includes(p.emi.slice(0,7))).sort((a,b)=>a.emi<b.emi?-1:1).forEach(p=>det.push([p.fil,p.filNome,p.num,dt(p.emi),p.aprSC?dt(p.aprSC):null,p.fimL?dt(p.fimL):null,p.lead,p.cond,p.prazo,p.valor,p.comp,p.tipo,p.grp,p.forn,p.status]));
     let wd=XLSX.utils.aoa_to_sheet(det,{cellDates:true});for(let r=1;r<det.length;r++){[3,4].forEach(c=>{let x=wd[XLSX.utils.encode_cell({r,c})];if(x)x.z='dd/mm/yyyy'});let v=wd[XLSX.utils.encode_cell({r,c:8})];if(v)v.z='#,##0.00'}
     wd['!autofilter']={ref:wd['!ref']};wd['!cols']=det[0].map(c=>({wch:Math.max(11,c.length+2)}));

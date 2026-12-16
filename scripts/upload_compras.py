@@ -297,7 +297,7 @@ def sync_pedidos(conn):
     # lead time = regra do SLA (tabela 6.2): da aprovação da SC na alçada (último nível liberado, LWHSOLCOMPRAS)
     # até a aprovação do pedido (sem aprovação: a emissão), em DIAS ÚTEIS (seg a sex, sem os feriados da tabela
     # feriados do Supabase). Conta os dias úteis depois do início até o fim, inclusive (igual à aba SLA).
-    # Pedido sem SC, SC sem aprovação na alçada ou SC aprovada depois do pedido fica sem lead time.
+    # Pedido de contrato, sem SC, SC sem aprovação na alçada ou SC aprovada depois do pedido fica sem lead time.
     SQL_ALC = """
         SELECT LTRIM(RTRIM(C1_FILIAL)) AS fil, LTRIM(RTRIM(C1_NUM)) AS num,
                CASE WHEN SUM(CASE WHEN ISNULL(LTRIM(RTRIM(CR_DATALIB)),'') = '' THEN 1 ELSE 0 END) = 0
@@ -312,6 +312,20 @@ def sync_pedidos(conn):
     except Exception as e:
         print("   (não consegui ler a aprovação das SCs na alçada: " + str(e) + ")")
         alc = {}
+    # pedido gerado por medição de contrato (GCT): C7_CONTRA preenchido. Fica fora do SLA / lead time de compras.
+    try:
+        ct = pd.read_sql("""
+            SELECT LTRIM(RTRIM(C7_NUM)) AS num, LTRIM(RTRIM(C7_FILIAL)) AS fil, MAX(LTRIM(RTRIM(ISNULL(C7_CONTRA,'')))) AS contra
+            FROM BEQ_LWH.dbo.LWHSC7010
+            WHERE ISNULL(LTRIM(RTRIM(C7_CONTRA)),'') <> ''
+            GROUP BY LTRIM(RTRIM(C7_NUM)), LTRIM(RTRIM(C7_FILIAL))
+        """, conn)
+        contratos = {(str(r.num).strip(), str(r.fil).strip()): str(r.contra).strip() for r in ct.itertuples()}
+    except Exception as e:
+        print("   (não consegui ler os contratos dos pedidos: " + str(e) + ")")
+        contratos = {}
+    df["C7_CONTRA"] = df.apply(lambda r: contratos.get((str(r.get("C7_NUM") or "").strip(), str(r.get("C7_FILIAL") or "").strip())), axis=1)
+    print("   " + str(int(df["C7_CONTRA"].notna().sum())) + " pedidos de contrato (medição)")
     df["APROV_ALCADA_SC"] = df.apply(lambda r: alc.get((str(r.get("C7_FILIAL") or "").strip(), str(r.get("C7_NUMSC") or "").strip())), axis=1)
     try:
         feriados = [str(x["dia"])[:10] for x in sb.table("feriados").select("dia").execute().data]
@@ -320,6 +334,7 @@ def sync_pedidos(conn):
         feriados = []
     def lead(r):
         try:
+            if r.get("C7_CONTRA"): return None      # pedido de contrato: fora do lead time de compras
             ini = r.get("APROV_ALCADA_SC")
             fim = r.get("APROVACAO_PEDIDO") or r.get("EMISSAO_PEDIDO")
             if ini and fim:
@@ -351,7 +366,7 @@ def sync_pedidos(conn):
         "EMISSAO_NOTA","ENTRADA_NOTA","STATUS_PEDIDO",
         "C7_NUMSC","EMISSAO_SC","APROVACAO_SC","TIPO_SC","TIPO_PEDIDO",
         "STATUS_SC","C7_CC","C7_TOTAL","QTD_ITENS","SEM_SC",
-        "cond_pag_30","Comp","leadtime_dias","tempo_pagamento","APROV_ALCADA_SC"
+        "cond_pag_30","Comp","leadtime_dias","tempo_pagamento","APROV_ALCADA_SC","C7_CONTRA"
     ]]
     df = df[cols].where(pd.notnull(df[cols]), None)
     df = df.drop_duplicates(subset=["C7_NUM","C7_FILIAL"], keep="last")

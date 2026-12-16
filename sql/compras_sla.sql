@@ -192,3 +192,33 @@ alter table public.pedidos add column if not exists "APROV_ALCADA_SC" text;
 
 -- 8) "não medido" com motivo (sem SC / SC sem aprovação na alçada / SC aprovada depois do pedido): ver a versão
 --    aplicada da vw_compras_sla e da compras_sla_dados na migration compras_sla_nao_medido (dias negativos = não medido)
+
+-- 9) só pedidos de compra: fora os de medição de contrato (C7_CONTRA, medicoes_nota ou status "Pedido de Contrato").
+--    Versão final aplicada da vw_compras_sla: migration compras_sla_sem_contratos. Coluna nova:
+alter table public.pedidos add column if not exists "C7_CONTRA" text;
+
+-- 10) SLA pronto (materializado) para a tela abrir rápido; atualizado junto com as outras tabelas de Compras
+create materialized view if not exists public.mv_compras_sla as select * from public.vw_compras_sla;
+create unique index if not exists mv_compras_sla_pk on public.mv_compras_sla (fil, num);
+create index if not exists mv_compras_sla_emissao on public.mv_compras_sla (emissao);
+
+create or replace function public.compras_sla_dados(p_ini date default null)
+returns json language sql stable security definer set search_path to 'public' as $$
+  select coalesce(json_agg(json_build_array(num, fil, filial_nome, comprador, grp, valor, tipo, urgente, num_sc, fornecedor,
+           inicio, fim, fim_pela_emissao, tabela, faixa, prazo, dias_uteis, no_prazo, emissao, nao_medido) order by emissao), '[]'::json)
+  from mv_compras_sla where p_ini is null or emissao >= p_ini
+$$;
+grant execute on function public.compras_sla_dados(date) to anon, authenticated;
+
+create or replace function public.atualizar_compras()
+ returns void language sql security definer set search_path to 'public' as $function$
+  refresh materialized view concurrently public.mv_compras_sc;
+  refresh materialized view concurrently public.mv_compras_ped;
+  refresh materialized view concurrently public.mv_compras_cmp;
+  refresh materialized view concurrently public.mv_compras_det;
+  refresh materialized view concurrently public.mv_compras_precos;
+  refresh materialized view concurrently public.mv_farda_compra;
+  refresh materialized view concurrently public.mv_farda_cons;
+  refresh materialized view concurrently public.mv_farda_cons_cc;
+  refresh materialized view concurrently public.mv_compras_sla;
+$function$;

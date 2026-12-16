@@ -49,7 +49,7 @@
     let med=ps.filter(p=>p.dias!=null),ok=med.filter(p=>p.ok).length;
     let semSC=ps.filter(p=>p.nm==='SEM SC').length,semIni=ps.filter(p=>p.nm==='SC SEM APROVAÇÃO NA ALÇADA').length,depois=ps.filter(p=>p.nm==='SC APROVADA DEPOIS DO PEDIDO').length;
     let ds=med.map(p=>Math.max(0,p.dias)).sort((a,b)=>a-b);
-    return {n:ps.length,med:med.length,ok,fora:med.length-ok,pct:med.length?ok/med.length*100:null,
+    return {n:ps.length,aprov:ps.filter(p=>!p.fimEmi).length,med:med.length,ok,fora:med.length-ok,pct:med.length?ok/med.length*100:null,
       media:ds.length?ds.reduce((a,b)=>a+b,0)/ds.length:null,mediana:ds.length?ds[Math.floor(ds.length/2)]:null,semSC,semIni,depois,nm:semSC+semIni+depois,
       valor:ps.reduce((t,p)=>t+p.valor,0)};
   }
@@ -83,9 +83,10 @@
     let card=(tit,r,sel,tab)=>'<div class="ind-hero" style="cursor:'+(tab?'pointer':'default')+';'+(sel?'outline:2px solid #1e40af':'')+'"'+(tab?' onclick="slaSet(\'tab\',\''+(S.f.tab===tab?'':tab)+'\')"':'')+'>'+
       '<div class="ind-cod">'+esc(tit)+'</div>'+
       '<div class="ind-big" style="color:'+corPct(r.pct)+'">'+P(r.pct)+' <small>no prazo</small></div>'+
-      '<div class="ind-sub"><b>'+N(r.ok,0)+'</b> de <b>'+N(r.med,0)+'</b> pedidos medidos · <b style="color:#b91c1c">'+N(r.fora,0)+'</b> fora do prazo</div>'+
-      '<div class="ind-sub">Média <b>'+N(r.media)+'</b> dias úteis · mediana <b>'+N(r.mediana,0)+'</b></div>'+
-      '<div class="ind-sub herdado">Não medidos: '+N(r.semSC,0)+' sem SC · '+N(r.semIni,0)+' SC sem aprovação na alçada · '+N(r.depois,0)+' SC aprovada depois do pedido</div></div>';
+      '<div class="ind-sub">Pedidos emitidos <b>'+N(r.n,0)+'</b> · pedidos aprovados <b>'+N(r.aprov,0)+'</b></div>'+
+      '<div class="ind-sub">Pedidos avaliados no SLA <b>'+N(r.med,0)+'</b>: <b style="color:#0a7d1c">'+N(r.ok,0)+'</b> no prazo · <b style="color:#b91c1c">'+N(r.fora,0)+'</b> fora do prazo</div>'+
+      '<div class="ind-sub">Tempo médio SC aprovada → pedido aprovado: <b>'+N(r.media)+'</b> dias úteis · mediana <b>'+N(r.mediana,0)+'</b></div>'+
+      '<div class="ind-sub herdado">Fora da avaliação: '+N(r.semSC,0)+' pedidos sem SC · '+N(r.semIni,0)+' com SC sem aprovação na alçada · '+N(r.depois,0)+' com SC aprovada depois do pedido</div></div>';
     let heros='<div class="ind-heros" style="grid-template-columns:repeat(4,1fr)">'+card(F.tab?'TOTAL · '+F.tab:'TOTAL',tot,false,'')+
       TABS.map(t=>card(t,resumo(baseT.filter(p=>p.tab===t)),F.tab===t,t)).join('')+'</div>';
 
@@ -98,37 +99,37 @@
         linhas+='<tr'+(String(F.faixa)===String(f)&&F.tab===t?' class="sel"':'')+' style="cursor:pointer" onclick="slaFaixa(\''+t+'\','+f+')">'+
           '<td>'+(f===1?'<b>'+esc(t)+'</b><br>':'')+esc(faixaTxt(t,f))+'</td>'+
           '<td class="n">D+'+(rg.prazo??'—')+' / D+'+(rg.prazo_urgente??'—')+'</td><td class="n">'+(rg.cotacoes??'—')+'</td>'+
-          '<td class="n">'+N(r.med,0)+'</td><td class="n"><b style="color:'+corPct(r.pct)+'">'+P(r.pct)+'</b></td>'+
+          '<td class="n">'+N(r.n,0)+'</td><td class="n">'+N(r.aprov,0)+'</td><td class="n">'+N(r.med,0)+'</td><td class="n">'+N(r.ok,0)+'</td><td class="n"><b style="color:'+corPct(r.pct)+'">'+P(r.pct)+'</b></td>'+
           '<td class="n">'+P(rn.pct)+' <span class="herdado">('+N(rn.med,0)+')</span></td><td class="n">'+P(ru.pct)+' <span class="herdado">('+N(ru.med,0)+')</span></td>'+
           '<td class="n">'+N(r.media)+'</td><td class="n">'+N(r.nm,0)+'</td></tr>';
       }
     });
-    let matriz='<table class="ind-tab"><thead><tr><th>Tabela · faixa</th><th class="n">Prazo / urgente</th><th class="n">Cotações</th><th class="n">Medidos</th><th class="n">No prazo</th><th class="n">Normais</th><th class="n">Urgentes</th><th class="n">Média (d.u.)</th><th class="n">Não medidos</th></tr></thead><tbody>'+linhas+
-      '<tr class="tot"><td>Total</td><td></td><td></td><td class="n">'+N(tot.med,0)+'</td><td class="n">'+P(tot.pct)+'</td><td></td><td></td><td class="n">'+N(tot.media)+'</td><td class="n">'+N(tot.nm,0)+'</td></tr></tbody></table>';
+    let matriz='<div style="overflow-x:auto"><table class="ind-tab"><thead><tr><th>Tabela · faixa</th><th class="n">Prazo / urgente</th><th class="n">Cotações</th><th class="n">Pedidos emitidos</th><th class="n">Pedidos aprovados</th><th class="n">Avaliados no SLA</th><th class="n">No prazo</th><th class="n">% no prazo</th><th class="n">Normais</th><th class="n">Urgentes</th><th class="n">Tempo médio (d.u.)</th><th class="n">Fora da avaliação</th></tr></thead><tbody>'+linhas+
+      '<tr class="tot"><td>Total</td><td></td><td></td><td class="n">'+N(tot.n,0)+'</td><td class="n">'+N(tot.aprov,0)+'</td><td class="n">'+N(tot.med,0)+'</td><td class="n">'+N(tot.ok,0)+'</td><td class="n">'+P(tot.pct)+'</td><td></td><td></td><td class="n">'+N(tot.media)+'</td><td class="n">'+N(tot.nm,0)+'</td></tr></tbody></table></div>';
 
     // mês a mês (mês da emissão do pedido): % no prazo por tabela
     let meses=[...new Set(base.map(p=>p.emi.slice(0,7)))].sort();
-    let celula=r=>r.med?'<td style="background:'+corPct(r.pct)+'22;color:'+corPct(r.pct)+'" title="'+N(r.ok,0)+' de '+N(r.med,0)+' no prazo">'+N(r.pct,0)+'%</td>':'<td class="vz">—</td>';
+    let celula=r=>r.med?'<td style="background:'+corPct(r.pct)+'22;color:'+corPct(r.pct)+'" title="'+N(r.ok,0)+' de '+N(r.med,0)+' pedidos avaliados no prazo">'+N(r.pct,0)+'%</td>':'<td class="vz">—</td>';
     let mensal='<div style="overflow:auto"><table class="ind-calor"><thead><tr><th></th>'+meses.map(m=>'<th>'+mesTxt(m)+'</th>').join('')+'</tr></thead><tbody>'+
       ['TOTAL',...(F.tab?[]:TABS)].map(t=>'<tr><th style="text-align:left;white-space:nowrap">'+esc(t)+'</th>'+meses.map(m=>celula(resumo(base.filter(p=>p.emi.slice(0,7)===m&&(t==='TOTAL'||p.tab===t))))).join('')+'</tr>').join('')+
       '</tbody></table></div>';
 
     // por comprador
     let porComp=[...new Set(base.map(p=>p.comp))].map(c=>({c,r:resumo(base.filter(p=>p.comp===c))})).filter(x=>x.r.med).sort((a,b)=>b.r.med-a.r.med);
-    let compHtml='<table class="ind-tab"><thead><tr><th>Comprador</th><th>Setor</th><th class="n">Medidos</th><th class="n">No prazo</th><th class="n">Fora</th><th class="n">Média (d.u.)</th></tr></thead><tbody>'+
-      porComp.map(x=>'<tr style="cursor:pointer" onclick="slaSet(\'comp\',\''+esc(x.c).replace(/'/g,"\\'")+'\')"><td>'+esc(x.c)+'</td><td>'+esc(setor(x.c))+'</td><td class="n">'+N(x.r.med,0)+'</td><td class="n"><b style="color:'+corPct(x.r.pct)+'">'+P(x.r.pct)+'</b></td><td class="n">'+N(x.r.fora,0)+'</td><td class="n">'+N(x.r.media)+'</td></tr>').join('')+'</tbody></table>';
+    let compHtml='<table class="ind-tab"><thead><tr><th>Comprador</th><th>Setor</th><th class="n">Pedidos emitidos</th><th class="n">Avaliados no SLA</th><th class="n">% no prazo</th><th class="n">Fora do prazo</th><th class="n">Tempo médio (d.u.)</th></tr></thead><tbody>'+
+      porComp.map(x=>'<tr style="cursor:pointer" onclick="slaSet(\'comp\',\''+esc(x.c).replace(/'/g,"\\'")+'\')"><td>'+esc(x.c)+'</td><td>'+esc(setor(x.c))+'</td><td class="n">'+N(x.r.n,0)+'</td><td class="n">'+N(x.r.med,0)+'</td><td class="n"><b style="color:'+corPct(x.r.pct)+'">'+P(x.r.pct)+'</b></td><td class="n">'+N(x.r.fora,0)+'</td><td class="n">'+N(x.r.media)+'</td></tr>').join('')+'</tbody></table>';
 
     // maiores atrasos
     let fora=base.filter(p=>p.dias!=null&&!p.ok).sort((a,b)=>(b.dias-b.prazo)-(a.dias-a.prazo)).slice(0,40);
-    let foraHtml=fora.length?'<table class="ind-tab"><thead><tr><th>Pedido</th><th>Comprador</th><th>Tabela · faixa</th><th class="n">Valor</th><th class="n">SC aprovada</th><th class="n">PC aprovado</th><th class="n">Dias úteis</th><th class="n">Prazo</th><th class="n">Atraso</th></tr></thead><tbody>'+
+    let foraHtml=fora.length?'<table class="ind-tab"><thead><tr><th>Pedido</th><th>Comprador</th><th>Tabela · faixa</th><th class="n">Valor</th><th class="n">SC aprovada</th><th class="n">Pedido aprovado</th><th class="n">Dias úteis</th><th class="n">Prazo</th><th class="n">Atraso</th></tr></thead><tbody>'+
       fora.map(p=>'<tr><td>'+esc(p.fil+'/'+p.num)+(p.urg?' <span class="ind-st ruim" style="margin:0;padding:1px 6px;font-size:10px">URG</span>':'')+'</td><td>'+esc(p.comp)+'</td><td>'+esc(p.tab)+'<br><span class="herdado">'+esc(faixaTxt(p.tab,p.faixa))+'</span></td>'+
         '<td class="n">'+R0(p.valor)+'</td><td class="n">'+tD(p.ini)+'</td><td class="n">'+tD(p.fim)+(p.fimEmi?' <span class="herdado" title="Pedido sem aprovação: usei a emissão">(emissão)</span>':'')+'</td>'+
         '<td class="n"><b>'+p.dias+'</b></td><td class="n">D+'+p.prazo+'</td><td class="n" style="color:#b91c1c;font-weight:700">+'+(p.dias-p.prazo)+'</td></tr>').join('')+'</tbody></table>':'<div class="herdado">Nenhum pedido fora do prazo.</div>';
 
     let nota='<div class="ind-card ind-ins herdado" style="margin-bottom:12px">'+
-      '<div><b>Como é medido:</b> da aprovação da SC na alçada (último nível liberado) até a aprovação do pedido (sem aprovação: a emissão), em <b>dias úteis</b> (seg a sex, sem feriados nacionais). '+
+      '<div><b>Só pedidos de compra</b> (pedidos de medição de contrato ficam fora). <b>Como é medido:</b> da aprovação da SC na alçada (último nível liberado) até a aprovação do pedido (sem aprovação: a emissão), em <b>dias úteis</b> (seg a sex, sem feriados nacionais). '+
       'Tabela pelo grupo de maior valor do pedido; faixa pelo valor do pedido; prazo de urgente quando a SC é do tipo URGÊNCIA. Período pela emissão do pedido.</div>'+
-      '<div>Fica como <b>não medido</b>: pedido sem SC, SC sem aprovação na alçada e SC aprovada depois do pedido (SC aprovada de novo, ex.: itens incluídos depois). Cotações mínimas: ainda não medidas (falta a tabela de cotações do Protheus).</div></div>';
+      '<div>Fica <b>fora da avaliação</b>: pedido sem SC, SC sem aprovação na alçada e SC aprovada depois do pedido (SC aprovada de novo, ex.: itens incluídos depois). Cotações mínimas: ainda não medidas (falta a tabela de cotações do Protheus).</div></div>';
 
     box.innerHTML='<div class="tit-lay">'+side+'<div class="tit-main ind">'+heros+nota+
       '<div class="ind-grid">'+
@@ -170,9 +171,9 @@
   window.slaExcel=function(){
     if(!window.XLSX||!XLSX.utils)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
     let base=(S.dados||[]).filter(p=>passa(p,S.f));
-    let aoa=[['Filial','Nome filial','Pedido','Emissão pedido','SC','SC aprovada (alçada)','PC aprovado','Fim pela emissão','Dias úteis','Tabela','Faixa','Urgente','Prazo (d.u.)','No prazo','Valor','Comprador','Setor','Grupo','Fornecedor']];
+    let aoa=[['Filial','Nome filial','Pedido','Pedido emitido em','SC','SC aprovada (alçada)','Pedido aprovado em','Pedido sem aprovação (usei a emissão)','Dias úteis','Tabela','Faixa','Urgente','Prazo (d.u.)','Situação no SLA','Valor','Comprador','Setor','Grupo','Fornecedor']];
     base.forEach(p=>aoa.push([p.fil,p.filNome,p.num,p.emi,p.sc,p.ini||null,p.fim,p.fimEmi?'sim':'',p.dias,p.tab,faixaTxt(p.tab,p.faixa),p.urg?'sim':'',p.prazo,
-      p.nm?'não medido ('+p.nm.toLowerCase()+')':(p.ok?'sim':'não'),p.valor,p.comp,setor(p.comp),p.grp,p.forn]));
+      p.nm?'fora da avaliação ('+p.nm.toLowerCase()+')':(p.ok?'no prazo':'fora do prazo'),p.valor,p.comp,setor(p.comp),p.grp,p.forn]));
     let ws=XLSX.utils.aoa_to_sheet(aoa),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'SLA');
     XLSX.writeFile(wb,'sla_compras_'+iso(new Date())+'.xlsx');
   };
