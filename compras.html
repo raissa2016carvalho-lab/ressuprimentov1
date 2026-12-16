@@ -168,7 +168,9 @@ canvas{max-height:220px}
   <input type="date" id="f-ini">
   <span style="color:var(--muted)">→</span>
   <input type="date" id="f-fim">
-  <span class="fl" style="margin-left:8px">Comprador</span>
+  <span class="fl" style="margin-left:8px" title="Setor de quem emitiu o pedido (tabela compras_setor_usuario no Supabase; quem não está lá = OUTROS)">Setor</span>
+  <select id="f-setor" onchange="setorMudou()"><option value="">Todos</option></select>
+  <span class="fl">Comprador</span>
   <select id="f-comp"><option value="">Todos</option></select>
   <span class="fl">Grupo</span>
   <select id="f-grp"><option value="">Todos</option></select>
@@ -569,6 +571,28 @@ async function rpc(fn, args, N=5){
   throw new Error("banco ocupado em "+fn);
 }
 let RES=null, OPC=null;
+// ── Setor do comprador: usuário → setor (tabela compras_setor_usuario); quem não está lá = OUTROS ──
+window.COMP_SETOR={};
+const setorDe=c=>window.COMP_SETOR[String(c||"").trim()]||"OUTROS";
+window.setorDe=setorDe;
+async function carregarSetores(){
+  try{ (await sbGet("compras_setor_usuario","usuario,setor")).forEach(r=>{ window.COMP_SETOR[String(r.usuario).trim()]=String(r.setor||"OUTROS").trim().toUpperCase(); }); }
+  catch(e){ console.warn("setores:",e); }
+}
+function compsDoSetor(){ const st=document.getElementById("f-setor").value; return (OPC&&OPC.comps||[]).filter(c=>!st||setorDe(c)===st); }
+function preencherSetores(){
+  const s=document.getElementById("f-setor"),v=s.value;
+  const lista=[...new Set([...Object.values(window.COMP_SETOR),"OUTROS"])].sort((a,b)=>a==="OUTROS"?1:b==="OUTROS"?-1:a<b?-1:1);
+  s.innerHTML='<option value="">Todos</option>'+lista.map(x=>'<option value="'+x+'">'+x+'</option>').join("");
+  if([...s.options].some(o=>o.value===v)) s.value=v;
+}
+function preencherComps(){
+  const s=document.getElementById("f-comp"),v=s.value;
+  s.innerHTML='<option value="">Todos</option>';
+  compsDoSetor().forEach(c=>{const o=document.createElement("option");o.value=c;o.textContent=c;s.appendChild(o);});
+  if([...s.options].some(o=>o.value===v)) s.value=v;
+}
+function setorMudou(){ preencherComps(); }
 async function carregar(){
   setProgresso(10,"Carregando filiais...");
   try{
@@ -577,6 +601,7 @@ async function carregar(){
     setProgresso(40,"Carregando filtros...");
     // as opções dos filtros (compradores, grupos, tipos, filiais) não travam a tela: se o banco estiver ocupado,
     // a tela abre com "Todos" e as opções entram depois, sozinhas
+    await carregarSetores();
     try{ OPC = await rpc("compras_opcoes",{},2); }
     catch(e){ OPC={comps:[],grps:[],tipos:[],filiais:[]}; setTimeout(opcoesDepois,15000); }
     popularFiltros();
@@ -608,7 +633,7 @@ function preencherOpcoes(){
     (arr||[]).forEach(v=>{const o=document.createElement("option");o.value=Array.isArray(v)?v[0]:v;o.textContent=lblFn?lblFn(v):v;s.appendChild(o);});
     if([...s.options].some(o=>o.value===v)) s.value=v;
   };
-  fill("f-comp",OPC.comps); fill("f-grp",OPC.grps); fill("f-tipo",OPC.tipos);
+  preencherSetores(); preencherComps(); fill("f-grp",OPC.grps); fill("f-tipo",OPC.tipos);
   preGrupos().then(()=>{ [...document.getElementById("f-grp").options].forEach(o=>{ if(o.value) o.textContent=grpRot(o.value); }); });
   fill("f-filial",OPC.filiais,v=>nomeFilial(v[0],v[1])+" ("+String(v[0]).trim()+")");
 }
@@ -618,7 +643,7 @@ function popularFiltros(){
     s.innerHTML='<option value="">Todos</option>';
     (arr||[]).forEach(v=>{const o=document.createElement("option");o.value=Array.isArray(v)?v[0]:v;o.textContent=lblFn?lblFn(v):v;s.appendChild(o);});
   };
-  fill("f-comp",OPC.comps); fill("f-grp",OPC.grps); fill("f-tipo",OPC.tipos);
+  preencherSetores(); preencherComps(); fill("f-grp",OPC.grps); fill("f-tipo",OPC.tipos);
   // filtro de grupo com a descrição (vem depois, sem atrasar a abertura)
   preGrupos().then(()=>{ [...document.getElementById("f-grp").options].forEach(o=>{ if(o.value) o.textContent=grpRot(o.value); }); });
   fill("f-filial",OPC.filiais,v=>nomeFilial(v[0],v[1])+" ("+String(v[0]).trim()+")");
@@ -637,7 +662,10 @@ function normDate(s){
 
 function filtrosAtuais(){
   const v=id=>document.getElementById(id).value||null;
-  return {p_ini:v("f-ini"),p_fim:v("f-fim"),p_comp:v("f-comp"),p_grp:v("f-grp"),p_tipo:v("f-tipo"),p_fil:v("f-filial")};
+  // comprador escolhido; senão, com setor escolhido, todos os compradores do setor ("Nome1|Nome2|...")
+  let comp=v("f-comp");
+  if(!comp&&v("f-setor")) comp=compsDoSetor().join("|")||"(nenhum)";
+  return {p_ini:v("f-ini"),p_fim:v("f-fim"),p_comp:comp,p_grp:v("f-grp"),p_tipo:v("f-tipo"),p_fil:v("f-filial")};
 }
 async function applyFilters(){
   const fc=document.getElementById("fcount");fc.textContent="Calculando...";
@@ -653,7 +681,8 @@ function clearFilters(){
   const now=new Date(), past=new Date(); past.setFullYear(past.getFullYear()-1);
   document.getElementById("f-ini").value=past.toISOString().slice(0,10);
   document.getElementById("f-fim").value=now.toISOString().slice(0,10);
-  ["f-comp","f-grp","f-tipo","f-filial","s-det-sc","s-det-ped","s-det","f-det-status-sc","f-det-status-ped","s-pre"].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=""; });
+  ["f-setor","f-comp","f-grp","f-tipo","f-filial","s-det-sc","s-det-ped","s-det","f-det-status-sc","f-det-status-ped","s-pre"].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=""; });
+  preencherComps();
   applyFilters();
 }
 
