@@ -238,6 +238,7 @@ async function carregar(){
     :TODOS?'<div class="aviso" style="background:#eff6ff;color:#1e40af">📚 Todos os períodos: os fechados ficam só para consulta (o que foi para a folha), os em aberto seguem a decisão atual. Para o arquivo do Protheus e as ações em massa, escolha um período.</div>'
     :FECHADO?'<div class="aviso" style="background:#f1f5f9;color:#475569">🔒 Período fechado: já foi integrado na folha. <b>Descontado</b> = S no Protheus · <b>Abonado</b> = N. Só consulta.</div>':'';
   HIST=[];gerOpcoes();desenhar();carregarExportacao();
+  carregarFarda().then(()=>{if(Object.keys(FARDA).length)desenhar()});
 }
 // fechado por linha: no "Todos os períodos" cada desconto segue o seu período
 const fechD=d=>FECHADO||(TODOS&&abFech(d));
@@ -257,6 +258,40 @@ const doGerente=(d,g)=>!g||abGer(d.cc).includes(g);
 let GRUPO={};
 const grupoDe=d=>GRUPO[String(d.produto||'').trim()]||'(sem grupo)';
 const nomeGrupo=g=>{let s=String(g||'').toLowerCase().replace(/(^|[\s/])\S/g,x=>x.toUpperCase());return s.replace(/\b(E|De|Do|Da)\b/g,x=>x.toLowerCase()).replace(/\bEpi\b/,'EPI').replace(/\bEpc\b/,'EPC').replace(/\bAdm\b/,'ADM')};
+// ── Fardamento na lista: mesma conta do pop-up (entregue de 2 em 2; a 3ª peça é a troca do 1º, a 4ª a do 2º...; o uso conta
+//    da entrega da peça trocada). 👕 ao lado do nome quando a peça desta SA é do kit inicial (1º/2º fardamento) ou já tinha
+//    mais de 80% de uso da vida útil. FARDA[chave] = {kit, pecas:[{rot,uso,pct}]}
+const ehFarda=d=>/FARDAMENTO|UNIFORME/i.test(GRUPO[String(d.produto||'').trim()]||'')||/\b(CAMISA|CAMISETA|CALCA|CALÇA|FARDA|FARDAMENTO|JAQUETA|MACAC[AÃ]O|BLUSA|JALECO|BERMUDA|CONJUNTO)\b/i.test(d.descricao||'');
+const FARDA_USO=0.8;
+let FARDA={},FARDA_PER='';
+const _isoN=v=>{let s=String(v||'').replace(/\D/g,'');return s.length>=8?s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8):''};
+function fardaRot(n){let s=(n-1)%2+1,r=Math.floor((n-1)/2);return r?`troca do ${s}º${r>1?' ('+r+'ª troca)':''}`:`${s}º fardamento`}
+async function carregarFarda(){
+  let per=$('f-per').value,fs=DADOS.filter(ehFarda);FARDA={};FARDA_PER=per;if(!fs.length)return;
+  let mats=[...new Set(fs.map(d=>String(d.matricula)))],prods=[...new Set(fs.map(d=>String(d.produto)))],ent=[];
+  try{for(let i=0;i<mats.length;i+=100){let ms=mats.slice(i,i+100);
+    ent=ent.concat(await todas(()=>db.from('entregas_almoxarife').select('emissao,filial,num_req,quantidade,matricula,produto').in('matricula',ms).in('produto',prods).order('emissao').order('num_req')))}}
+  catch(e){console.warn('fardamento: não consegui ler as entregas',e);return}
+  if(FARDA_PER!==per)return;   // trocou de período enquanto carregava
+  let G={};ent.forEach(r=>{(G[String(r.matricula)+'|'+String(r.produto)]=G[String(r.matricula)+'|'+String(r.produto)]||[]).push(r)});
+  fs.forEach(d=>{let rs=(G[String(d.matricula)+'|'+String(d.produto)]||[]).slice();
+    if(!rs.some(r=>String(r.num_req)===String(d.sa)&&String(r.filial)===String(d.filial))){
+      rs.push({emissao:String(d.emissao||d.datinc||''),filial:d.filial,num_req:d.sa,quantidade:d.quantidade});
+      rs.sort((a,b)=>_isoN(a.emissao).localeCompare(_isoN(b.emissao)))}
+    let vu=Number(d.vida_util)||0,pecas=[],minhas=[];
+    for(const r of rs){let dt=_isoN(r.emissao),q=Math.min(50,Math.max(1,Math.round(Number(r.quantidade)||1))),esta=String(r.num_req)===String(d.sa)&&String(r.filial)===String(d.filial);
+      for(let k=0;k<q;k++){let n=pecas.length+1,sub=n>2?pecas[n-3]:null,uso=sub&&sub.dt&&dt?Math.round((new Date(dt)-new Date(sub.dt))/864e5):null;
+        let pc={n,dt,rot:fardaRot(n),uso,pct:uso!=null&&vu?uso/vu:null};pecas.push(pc);if(esta)minhas.push(pc)}
+      if(esta)break}
+    if(!minhas.length)return;
+    let kit=minhas.some(pc=>pc.n<=2),alto=minhas.some(pc=>pc.pct!=null&&pc.pct>FARDA_USO);
+    FARDA[d.chave]={kit,alto,pecas:minhas,vu};
+  });
+}
+function fardaIcone(d){let f=FARDA[d.chave];if(!f||(!f.kit&&!f.alto))return '';
+  let det=f.pecas.map(pc=>pc.rot+(pc.uso!=null?` · ${pc.uso} d de uso`+(pc.pct!=null?` (${Math.round(pc.pct*100)}% de ${f.vu} d)`:''):'')).join(' | ');
+  let por=f.kit?'Peça do kit inicial (1º/2º fardamento)':'Fardamento com mais de '+Math.round(FARDA_USO*100)+'% de uso na troca';
+  return ` <span class="farda-ic" title="${esc(por+' — conta do kit: '+det)}"${isAdmin?` onclick="histItem('${esc(d.chave)}')" style="cursor:pointer"`:''}>👕</span>`}
 async function carregarGrupos(){
   let falta=[...new Set(DADOS.map(d=>String(d.produto||'').trim()).filter(p=>p&&GRUPO[p]===undefined))];
   for(let i=0;i<falta.length;i+=200){try{let{data,error}=await db.from('itens').select('codigo,grupo').in('codigo',falta.slice(i,i+200));
@@ -487,7 +522,7 @@ function desenharLista(L){
     return `<tr class="${de}${dc.conferido_em?' conf':''}" id="l-${esc(d.chave)}">
       <td style="white-space:nowrap">${fmtD(d.emissao)}<div class="cz">SA ${esc(d.sa)} · fil. ${esc(d.filial)}</div></td>
       <td style="max-width:150px"><span style="font-family:ui-monospace,monospace">${esc(d.cc||'')}</span><div class="cz">${esc(NOME_CC[d.cc]||d.desc_cc||'')}</div>${d.solicitante?`<div style="font-size:11.5px;color:#475569;margin-top:2px">👤 ${esc(d.solicitante)}</div>`:''}</td>
-      <td><div style="font-weight:600">${esc(d.nome||'(sem nome)')}</div><div class="cz">${esc(d.matricula)}${d.funcao?' · '+esc(d.funcao):''}</div></td>
+      <td><div style="font-weight:600">${esc(d.nome||'(sem nome)')}${fardaIcone(d)}</div><div class="cz">${esc(d.matricula)}${d.funcao?' · '+esc(d.funcao):''}</div></td>
       <td><div>${isAdmin?`<a class="lk-hist" onclick="histItem('${esc(d.chave)}')" title="Ver todas as retiradas deste item por esta pessoa">${esc(d.descricao||'')} 🕘</a>`:esc(d.descricao||'')}</div><div class="cz">${esc(d.produto)}${Number(d.quantidade)>1?' · qtd '+Number(d.quantidade).toLocaleString('pt-BR'):''}</div></td>
       <td class="n" style="white-space:nowrap">${(()=>{let u=usoPct(d),vu=Number(d.vida_util);
         if(u==null)return (d.vida_util!=null?vu.toLocaleString('pt-BR')+' d':'–')+`<div class="cz">${falta!=null?'faltava '+falta+' d':''}</div>`;
@@ -1196,8 +1231,8 @@ async function histItem(chave){
   let ant=null,vu=Number(d.vida_util)||0;
   // fardamento é entregue de 2 em 2: 1ª peça = 1º fardamento, 2ª = 2º fardamento, 3ª = troca do 1º, 4ª = troca do 2º, 5ª = 2ª troca do 1º...
   // a troca é comparada com a data da peça que ela substitui (a de 2 peças antes), não com a retirada anterior
-  let farda=/FARDAMENTO|UNIFORME/i.test(GRUPO[String(d.produto||'').trim()]||'')||/\b(CAMISA|CAMISETA|CALCA|CALÇA|FARDA|FARDAMENTO|JAQUETA|MACAC[AÃ]O|BLUSA|JALECO|BERMUDA|CONJUNTO)\b/i.test(d.descricao||''),pecas=[];
-  let rotPeca=n=>{let s=(n-1)%2+1,r=Math.floor((n-1)/2);return r?`troca do ${s}º${r>1?' ('+r+'ª troca)':''}`:`${s}º fardamento`};
+  let farda=ehFarda(d),pecas=[];
+  let rotPeca=fardaRot;
   let linhas=(data||[]).map(r=>{let dt=iso(r.emissao),dias=ant&&dt?Math.round((new Date(dt)-new Date(ant))/864e5):null;ant=dt||ant;
     let ds=desc[String(r.filial)+'|'+String(r.num_req)]||[],atual=String(r.num_req)===String(d.sa)&&String(r.filial)===String(d.filial);
     // decisão final (ou folha fechada) → abonado/descontado; só o gerente respondeu → mostra a resposta dele + "sem decisão"; nada → "gerado · sem decisão"
