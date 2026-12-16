@@ -52,25 +52,17 @@ COND_30_SET = {
     "PAGAMENTO A VISTA","PAGAMENTO ANTECIPADO 100%"
 }
 
-def resolve_comprador(filial_str, grp_str):
-    # mantém zeros à esquerda igual Power BI (ex: "01", "04", "07")
-    filial = str(filial_str or "").strip().zfill(2) if str(filial_str or "").strip().isdigit() else str(filial_str or "").strip()
-    grp    = str(grp_str   or "").strip()
-    if filial == "37":                              return "JANAINA"
-    if grp == "4010":                               return "JANAINA"
-    if grp in ("2010","2011","2040","2041"):        return "JANAINA / ANDREY"
-    if grp in ("1010","1020","2020","2021","2080","2092","3020","3040") and filial in ("01","04","07","1","4","7"):
-                                                    return "JOAO PEDRO"
-    if grp in ("1040","2060","2091","3060"):        return "ANDREY"
-    if grp == "1030":                               return "AUCILANDIA"
-    if grp in ("1050","2070","3080"):               return "KHAYKE"
-    if grp in ("2030","2090","3070"):               return "AUCILANDIA / KHAYKE"
-    if grp in ("1010","1020","2020","2021","2080","2092","3020","3040"):
-                                                    return "JULIANA"
-    if grp == "3010":                               return "FINANCEIRO"
-    if grp in ("2050","3090"):                      return "FROTA"
-    if grp == "3030":                               return "KHAYKE / JOAO PEDRO / JULIANA"
-    return "NAO IDENTIFICADO"
+# Comprador = usuário do Protheus que emitiu o pedido (C7_USER; o nome vem no C7_COMPRADOR da PEDIDOS_SCS).
+# Antes era pela associação ao grupo de produto; agora vale o usuário, para todo o histórico.
+# Compradores atuais (código do usuário):
+#   001080 Aucilandia Vieira · 001122 Silva Janaina · 001300 ANDREY SOUSA · 001301 Khayke Barbosa
+#   001312 Joao Lima · 001436 Julliana Santana · 001622 Sandyhelly Pereira · 001660 Andrey Nepomuceno
+# Quem emite pedido e não está nessa lista aparece com o próprio nome.
+def comprador_do_usuario(nome):
+    n = " ".join(str(nome or "").split())
+    if n in ("", "None", "nan"):
+        return "NAO IDENTIFICADO"
+    return n
 
 def conectar():
     conn_str = (
@@ -137,12 +129,23 @@ def sync_scs(conn):
             sc.C1_XTIPOSC, sc.STATUS_DESC, sc.CX_CC,
             p.C7_NUM   AS pedido_num,
             TRY_CAST(REPLACE(ISNULL(p.C7_PRECO,'0'),',','.') AS FLOAT) AS pedido_preco,
-            TRY_CAST(REPLACE(ISNULL(p.C7_TOTAL,'0'),',','.') AS FLOAT) AS pedido_total
+            TRY_CAST(REPLACE(ISNULL(p.C7_TOTAL,'0'),',','.') AS FLOAT) AS pedido_total,
+            u.NOME_COMPRADOR
         FROM BEQ_LWH.dbo.LWHSC1010 sc
         LEFT JOIN BEQ_LWH.dbo.LWHSC7010 p
             ON LTRIM(RTRIM(p.C7_NUMSC))  = LTRIM(RTRIM(sc.C1_NUM))
             AND LTRIM(RTRIM(p.C7_ITEMSC)) = LTRIM(RTRIM(sc.C1_ITEM))
             AND LTRIM(RTRIM(p.C7_FILIAL)) = LTRIM(RTRIM(sc.C1_FILIAL))
+        -- comprador da SC = usuário que emitiu o pedido ligado (nome pela PEDIDOS_SCS)
+        LEFT JOIN (
+            SELECT LTRIM(RTRIM(NUM_PEDIDO)) AS num, LTRIM(RTRIM(C7_FILIAL)) AS fil,
+                   MAX(LTRIM(RTRIM(C7_COMPRADOR))) AS NOME_COMPRADOR
+            FROM BEQ_LWH.dbo.PEDIDOS_SCS
+            WHERE NUM_PEDIDO IS NOT NULL AND NUM_PEDIDO <> ''
+            GROUP BY LTRIM(RTRIM(NUM_PEDIDO)), LTRIM(RTRIM(C7_FILIAL))
+        ) u
+            ON u.num = LTRIM(RTRIM(p.C7_NUM))
+            AND u.fil = LTRIM(RTRIM(p.C7_FILIAL))
         WHERE 1=1
     """
     df = pd.read_sql(SQL_SC, conn)
@@ -151,7 +154,12 @@ def sync_scs(conn):
     df["C1_EMISSAO"] = df["C1_EMISSAO"].apply(fmt_date)
     df["C1_YDTAPRO"] = df["C1_YDTAPRO"].apply(fmt_date)
     df["tipo_sc"]    = df["C1_XTIPOSC"].map(TIPO_SC_MAP).fillna("")
-    df["comprador"]  = df.apply(lambda r: resolve_comprador(r.get("C1_FILIAL"), r.get("C1_GRPRD")), axis=1)
+    # comprador = usuário que emitiu o pedido ligado à SC; SC que ainda não virou pedido = "SEM PEDIDO"
+    def comp_sc(r):
+        if str(r.get("pedido_num") or "").strip() in ("", "None", "nan"):
+            return "SEM PEDIDO"
+        return comprador_do_usuario(r.get("NOME_COMPRADOR"))
+    df["comprador"]  = df.apply(comp_sc, axis=1)
 
     def calc_temp(r):
         try:
@@ -265,8 +273,8 @@ def sync_pedidos(conn):
         else ("<= 30 Dias" if str(v).strip().upper() in COND_30_SET else "> 30 Dias")
     )
 
-    # comprador calculado (igual Power BI)
-    df["Comp"] = df.apply(lambda r: resolve_comprador(r.get("C7_FILIAL"), r.get("C7_GRPPROD")), axis=1)
+    # comprador = usuário que emitiu o pedido (antes era pela associação ao grupo)
+    df["Comp"] = df["C7_COMPRADOR"].apply(comprador_do_usuario)
 
     # fornecedor
     df["FORNECEDOR"] = df["NOME_FORNECEDOR"] if "NOME_FORNECEDOR" in df.columns else df.get("C7_FORNECE","")
