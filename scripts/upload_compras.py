@@ -341,6 +341,8 @@ def sync_pedidos(conn):
             ini = r.get("APROV_ALCADA_SC")
             fim = r.get("EMISSAO_PEDIDO")                    # fim = emissão do pedido
             if not _tem(ini) or not _tem(fim): return None
+            # SC aprovada depois do pedido (reaprovada, ex.: itens incluídos depois): não dá para medir
+            if pd.to_datetime(fim) < pd.to_datetime(ini): return None
             if ini and fim:
                 d1 = (pd.to_datetime(ini) + timedelta(days=1)).strftime("%Y-%m-%d")
                 d2 = (pd.to_datetime(fim) + timedelta(days=1)).strftime("%Y-%m-%d")
