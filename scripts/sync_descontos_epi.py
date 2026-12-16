@@ -12,6 +12,10 @@ Correção 13/11/2026 (linhas repetidas da mesma SA): rodar 1 vez  py sync_desco
 Correção 14/12/2026: a ZZA tem descontos antigos com ZZA_DATINC em branco, que nunca entravam (o filtro é pela data).
   Agora, a cada rodada, eles vão para a tabela descontos_epi_hist (só para o histórico do item no pop-up; não entram
   nos períodos da tela principal). A data usada é a da SA (CP_EMISSAO).
+Correção 16/12/2026 (CC errado quando a SA não tem o produto do desconto): o funcionário pode ter 2 cadastros (ex.: filial 04
+  DEMITIDO com CC antigo "0038" e filial 19 NORMAL). O SIT_FOLHA vem por extenso ("DEMITIDO"), então o teste <> 'D' não
+  funcionava e o script pegava o cadastro demitido. Agora a ordem é: filial da matrícula na SA (CP_YFILMAT) → cadastro ativo
+  → filial do desconto. E o CC do funcionário volta a ser gravado em cc_func.
 """
 TABELA_ZZA = "LWHZZA010"
 TABELA_SCP = "LWHSCP001"
@@ -165,8 +169,9 @@ OUTER APPLY (SELECT COALESCE(C1.CP_EMISSAO, C0.CP_EMISSAO) CP_EMISSAO, C1.CP_ITE
 OUTER APPLY (SELECT TOP 1 R.NOME, R.CCUSTO, R.DESC_CC, R.DESFUNCAO
              FROM BEQ_LWH.dbo.{TABELA_SRA} R
              WHERE RTRIM(R.MATRICULA) = RTRIM(Z.ZZA_MATR)
-             ORDER BY CASE WHEN RTRIM(R.FILIAL) = ISNULL(NULLIF(RTRIM(C.CP_YFILMAT), ''), RTRIM(Z.ZZA_FILIAL)) THEN 0 ELSE 1 END,
-                      CASE WHEN R.SIT_FOLHA <> 'D' THEN 0 ELSE 1 END) R
+             ORDER BY CASE WHEN RTRIM(R.FILIAL) = NULLIF(RTRIM(C.CP_YFILMAT), '') THEN 0 ELSE 1 END,
+                      CASE WHEN LEFT(UPPER(LTRIM(ISNULL(R.SIT_FOLHA, ''))), 1) <> 'D' THEN 0 ELSE 1 END,
+                      CASE WHEN RTRIM(R.FILIAL) = RTRIM(Z.ZZA_FILIAL) THEN 0 ELSE 1 END) R
 """
     print("  Lendo os descontos no Protheus...")
     df = pd.read_sql(sql, conn, params=[desde])
@@ -216,7 +221,8 @@ OUTER APPLY (SELECT TOP 1 R.NOME, R.CCUSTO, R.DESC_CC, R.DESFUNCAO
             "chave": chave, "filial": txt(r["filial"]), "sa": txt(r["sa"]),
             "emissao": data_iso(r["emissao"]) or datinc, "datinc": datinc,
             "matricula": txt(r["matricula"]), "nome": txt(r["nome"]) or txt(r["nomfun"]) or None,
-            "funcao": txt(r["funcao"]) or None, "cc": txt(r["cc"]) or txt(r["cc_func"]) or None,   # SA sem CC (ou sem o produto): usa o CC do funcionário "cc_func": txt(r["cc_func"]) or None,
+            "funcao": txt(r["funcao"]) or None, "cc": txt(r["cc"]) or txt(r["cc_func"]) or None,   # SA sem CC (ou sem o produto): usa o CC do funcionário
+            "cc_func": txt(r["cc_func"]) or None,
             "desc_cc": txt(r["desc_cc"]) or None, "produto": txt(r["produto"]),
             "descricao": txt(r["descri"]) or txt(r["desc_zza"]) or None, "quantidade": num(r["quant"]),
             "motivo": txt(r["motivo"]) or None, "observacao": juntar_obs(r["obs"], r.get("obs2")), "solicitante": txt(r["solic"]) or None,
