@@ -88,7 +88,7 @@ input.cb{width:16px;height:16px;cursor:pointer;accent-color:#1e40af}
 .ind-sub{color:#475569;margin-top:3px}.ind-delta{font-weight:700;font-size:12px;margin-left:4px}.ind-st{display:inline-block;margin-top:8px;font-size:12px;font-weight:700;padding:3px 8px;border-radius:20px}.ind-st.bom{background:#dcfce7;color:#0a7d1c}.ind-st.ruim{background:#fee2e2;color:#b91c1c}
 .ind-hero-per{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;align-content:start}.ind-hero-per .ind-cod{grid-column:1/-1}.ind-mini span{display:block;font-size:11px;color:#64748b;font-weight:700;text-transform:uppercase}.ind-mini b{font-size:17px}.ind-mini i{display:block;font-style:normal;font-size:11px;color:#94a3b8}
 .ind-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.ind-card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:12px 14px;min-width:0}.ind-w2{grid-column:1/-1}.ind-h{font-weight:800;color:#334155;margin-bottom:8px}
-.ind-ins{margin-bottom:12px;background:linear-gradient(90deg,#eff6ff,#fff);display:grid;gap:5px}.ind-svg{width:100%;height:auto;display:block}.ind-barras .ind-col{fill:transparent;transition:fill .15s}.ind-barras .ind-bar:hover .ind-col{fill:#f1f5f9}
+.ind-ins{margin-bottom:12px;background:linear-gradient(90deg,#eff6ff,#fff);display:grid;gap:5px}.ind-svg{width:100%;height:auto;display:block}.prod-pan{position:fixed;z-index:9999;display:none;max-height:340px;overflow:auto;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 12px 30px #0f172a26;font-size:12.5px}.prod-cab{position:sticky;top:0;background:#f8fafc;border-bottom:1px solid #e2e8f0;padding:6px 10px;color:#64748b;font-size:11.5px}.prod-cab a{margin-left:8px;color:#2563eb}.prod-it{padding:6px 10px;cursor:pointer;border-bottom:1px solid #f1f5f9;color:#0f172a}.prod-it:hover,.prod-it.on{background:#eff6ff}.ind-barras .ind-col{fill:transparent;transition:fill .15s}.ind-barras .ind-bar:hover .ind-col{fill:#f1f5f9}
 .ind-leg{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:#475569;margin-bottom:4px}.ind-leg span{display:flex;align-items:center;gap:6px}.ind-leg i{display:inline-block;width:14px;height:10px;border-radius:3px}
 .ind-faixa{display:flex;gap:2px;height:34px;border-radius:8px;overflow:hidden;margin:6px 0 10px}.ind-faixa div{min-width:3px}
 .ind-faixa-leg{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.ind-faixa-leg div{font-size:12px;color:#334155}.ind-faixa-leg b{display:block;font-size:18px}.ind-faixa-leg i{display:block;font-style:normal;font-size:11px;color:#94a3b8}.ind-sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}
@@ -180,7 +180,7 @@ th .seta{font-size:10px;color:#cbd5e1;margin-left:4px}th.ord-on .seta{color:#1e4
 
 <div class="filtros-wrap">
   <div class="f-group f-busca"><label>Buscar <label style="font-weight:400;margin-left:8px;cursor:pointer" title="Procurar o texto também nas informações complementares (rodapé) das notas"><input type="checkbox" id="f-rodape" style="vertical-align:middle" onchange="RODAPE_IDS=null;pag=0;buscaRodape();render()"> incluir rodapé</label></label><input id="f-busca" placeholder="🔍 Nº da nota, fornecedor, CNPJ, pedido ou medição" oninput="pag=0;render();buscaRodape()"></div>
-  <div class="f-group"><label>Descrição do produto <span id="prod-st" style="font-weight:400;color:#94a3b8"></span></label><input id="f-prod" list="prod-lista" placeholder="🔍 ex.: escavação" oninput="prodSet(this.value,'f-prod')"><datalist id="prod-lista"></datalist></div>
+  <div class="f-group"><label>Descrição do produto <span id="prod-st" style="font-weight:400;color:#94a3b8"></span></label><input id="f-prod" placeholder="🔍 ex.: escavação" oninput="prodSet(this.value,'f-prod');prodPainel('f-prod')" onfocus="prodPainel('f-prod',1)" onkeydown="prodTecla(event,'f-prod')" autocomplete="off"></div>
   <div class="f-group so-notas"><label>Produto ou serviço</label><select id="f-tipo-nota" onchange="pag=0;render()"><option value="">Todos</option><option value="NFE">Produto (NF-e)</option><option value="NFSE">Serviço (NFS-e)</option></select></div>
   <div class="f-group so-notas"><label>Medição</label><select id="f-med" onchange="pag=0;render()"><option value="">Tanto faz</option><option value="com">Com medição</option><option value="sem">Sem medição</option></select></div>
   <div class="f-group so-notas"><label>Filial</label><select id="f-filial" multiple class="ms-src" style="display:none" onchange="pag=0;render()"><option value="">Todas</option></select></div>
@@ -455,13 +455,38 @@ function prodSet(v,src){PROD_Q=v;['f-prod','tit-prod','ind-prod'].forEach(id=>{l
     if(TIT===null&&!TIT_CARREG)carregarTitulos();
     $('prod-st').textContent='buscando…';render();prodFoco(src);
     try{let ids=await prodBuscarNF(q);if(PROD_Q.trim()!==q)return;PROD_NF=ids;PROD_ERRO=''}catch(e){PROD_NF=new Set();PROD_ERRO=e.message||String(e)}
-    render();prodAviso();if(PROD_ERRO)$('prod-st').textContent+=' (itens das notas não carregaram: banco ocupado)';prodFoco(src)},450)}
+    render();prodAviso();if(PROD_ERRO)$('prod-st').textContent+=' (itens das notas não carregaram: banco ocupado)';prodFoco(src);
+    let pp=$('prod-pan');if(pp&&pp.style.display==='block'&&PROD_PAN.id===src)prodPainel(src)},450)}
 function prodAviso(){let el=$('prod-st');if(!el)return;if(!PROD_Q.trim()){el.textContent='';return}
   if(!TIT){el.textContent='buscando…';return}
   let l=TIT.filter(r=>prodBate(titProdTxt(r))),meds=new Set(l.map(r=>r.filial+'|'+(r.medicao||'p'+r.pedido)));
   el.innerHTML='· '+meds.size.toLocaleString('pt-BR')+' medições/pedidos no Protheus <a href="#" onclick="setAba(\'titulos\');return false" title="Nas abas de notas só aparecem as que têm nota no NFe Master (contas de internet, telefone, energia etc. muitas vezes não chegam como NF-e/NFS-e). Em Títulos e Indicadores aparecem todas.">(ver em Títulos)</a>'+(TIT_DESC_FALTA?' · ⚠ '+TIT_DESC_FALTA+' produtos sem descrição carregada':'')}
-function prodLista(){let d=$('prod-lista');if(!d)return;let v=[...new Set(Object.values(TIT_DESC).map(x=>String(x||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
-  d.innerHTML=v.map(x=>'<option value="'+esc(x)+'">').join('')}
+// lista de produtos do filtro: todas as descrições, filtrando enquanto digita e carregando mais ao rolar
+// (a lista nativa do navegador corta depois de algumas centenas de itens)
+let PROD_OPTS=[],PROD_PAN={id:null,l:[],n:0,sel:-1};
+function prodLista(){PROD_OPTS=[...new Set(Object.values(TIT_DESC).map(x=>String(x||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'))}
+// foco=1: abriu porque o campo ganhou o foco (não reabre logo depois de escolher um produto)
+let PROD_SUP=0;
+function prodPainel(id,foco){if(foco&&Date.now()<PROD_SUP)return;let inp=$(id);if(!inp)return;let pan=$('prod-pan');
+  if(!pan){pan=document.createElement('div');pan.id='prod-pan';pan.className='prod-pan';document.body.appendChild(pan);
+    pan.addEventListener('scroll',()=>{if(pan.scrollTop+pan.clientHeight>pan.scrollHeight-60)prodMais()});
+    pan.addEventListener('mousedown',e=>e.preventDefault())}
+  let r=inp.getBoundingClientRect();pan.style.left=r.left+'px';pan.style.top=(r.bottom+3)+'px';pan.style.width=Math.max(r.width,380)+'px';
+  let t=semAcento(inp.value).trim().split(/\s+/).filter(Boolean);
+  PROD_PAN={id,l:t.length?PROD_OPTS.filter(o=>{let x=semAcento(o);return t.every(p=>x.includes(p))}):PROD_OPTS,n:0,sel:-1};
+  pan.innerHTML='<div class="prod-cab">'+(PROD_OPTS.length?PROD_PAN.l.length.toLocaleString('pt-BR')+' de '+PROD_OPTS.length.toLocaleString('pt-BR')+' produtos'+(inp.value?' <a href="#" onclick="prodEscolhe(\'\');return false">limpar</a>':''):'Carregando os produtos…')+'</div><div id="prod-itens"></div>';
+  pan.style.display='block';prodMais()}
+function prodMais(){let box=$('prod-itens');if(!box||PROD_PAN.n>=PROD_PAN.l.length)return;let a=PROD_PAN.n,b=Math.min(a+150,PROD_PAN.l.length);
+  box.insertAdjacentHTML('beforeend',PROD_PAN.l.slice(a,b).map((o,k)=>'<div class="prod-it" data-i="'+(a+k)+'" onclick="prodEscolhe(PROD_PAN.l['+(a+k)+'])">'+esc(o)+'</div>').join(''));PROD_PAN.n=b}
+function prodEscolhe(v){let id=PROD_PAN.id;prodFechar();PROD_SUP=Date.now()+1500;let e=$(id);if(e)e.value=v;prodSet(v,id)}
+function prodFechar(){let p=$('prod-pan');if(p)p.style.display='none'}
+function prodTecla(e,id){let p=$('prod-pan');if(!p||p.style.display!=='block'){if(e.key==='ArrowDown')prodPainel(id);return}
+  if(e.key==='Escape'){prodFechar();return}
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();let s=Math.max(0,Math.min(PROD_PAN.l.length-1,PROD_PAN.sel+(e.key==='ArrowDown'?1:-1)));while(s>=PROD_PAN.n&&PROD_PAN.n<PROD_PAN.l.length)prodMais();
+    PROD_PAN.sel=s;p.querySelectorAll('.prod-it.on').forEach(x=>x.classList.remove('on'));let it=p.querySelector('.prod-it[data-i="'+s+'"]');if(it){it.classList.add('on');it.scrollIntoView({block:'nearest'})}}
+  if(e.key==='Enter'&&PROD_PAN.sel>=0){e.preventDefault();prodEscolhe(PROD_PAN.l[PROD_PAN.sel])}}
+document.addEventListener('mousedown',e=>{if(!e.target.closest('#prod-pan,#f-prod,#tit-prod,#ind-prod'))prodFechar()});
+addEventListener('resize',prodFechar);
 function notasFiltradas(ignorarSetor){
   RODAPE_SO=new Set();
   let b=$('f-busca').value.toLowerCase().trim(),bd=b.replace(/\D/g,''),st=vals('f-setor'),fil=vals('f-filial'),si=vals('f-status');
@@ -988,7 +1013,7 @@ function renderTitulos(){
   let kpi=(val,lab,sub,cor)=>'<div class="tit-kpi"><b style="color:'+(cor||'#0f172a')+'">'+val+'</b><span>'+lab+(sub?'<i>'+sub+'</i>':'')+'</span></div>';
   let lado='<aside class="tit-side">'+
     '<label>Buscar</label><input id="tit-q" placeholder="Medição, contrato, pedido, nota, fornecedor, CNPJ, produto…" value="'+esc(TIT_F.q)+'" oninput="TIT_F.q=this.value;TIT_PAG=0;clearTimeout(window._titT);window._titT=setTimeout(()=>{render();let e=$(\'tit-q\');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},300)">'+
-    '<label>Descrição do produto</label><input id="tit-prod" list="prod-lista" placeholder="ex.: escavação" value="'+esc(PROD_Q)+'" oninput="prodSet(this.value,\'tit-prod\')">'+
+    '<label>Descrição do produto</label><input id="tit-prod" placeholder="ex.: escavação" value="'+esc(PROD_Q)+'" oninput="prodSet(this.value,\'tit-prod\');prodPainel(\'tit-prod\')" onfocus="prodPainel(\'tit-prod\',1)" onkeydown="prodTecla(event,\'tit-prod\')" autocomplete="off">'+
     '<label>Filial</label><select onchange="TIT_F.fil=this.value;TIT_PAG=0;render()">'+opt('','Todas',TIT_F.fil)+fils.map(f=>opt(f,f,TIT_F.fil)).join('')+'</select>'+
     '<label>Medição</label><select onchange="TIT_F.org=this.value;TIT_PAG=0;render()">'+[['','Com e sem medição'],['com','Só com medição'],['sem','Só pedidos sem medição']].map(([v,t])=>opt(v,t,TIT_F.org||'')).join('')+'</select>'+
     '<label>Setor</label>'+setorChecks()+
@@ -1293,7 +1318,7 @@ function indFiltrosHtml(fils,sets,meses,sel,mt){
   mt=mt||indMeta();let o=(v,t,c)=>'<option value="'+esc(v)+'"'+(String(c)===String(v)?' selected':'')+'>'+esc(t)+'</option>';
   return '<aside class="tit-side ind-side">'+
     '<label>Buscar<input id="ind-q" placeholder="Fornecedor, contrato, medição, pedido, nota, CNPJ…" value="'+esc(IND_F.q||'')+'" oninput="IND_F.q=this.value;clearTimeout(window._indT);window._indT=setTimeout(()=>{render();let e=$(\'ind-q\');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},300)"></label>'+
-    '<label>Descrição do produto<input id="ind-prod" list="prod-lista" placeholder="ex.: escavação" value="'+esc(PROD_Q)+'" oninput="prodSet(this.value,\'ind-prod\')"></label>'+
+    '<label>Descrição do produto<input id="ind-prod" placeholder="ex.: escavação" value="'+esc(PROD_Q)+'" oninput="prodSet(this.value,\'ind-prod\');prodPainel(\'ind-prod\')" onfocus="prodPainel(\'ind-prod\',1)" onkeydown="prodTecla(event,\'ind-prod\')" autocomplete="off"></label>'+
     '<label>Filial<select onchange="IND_F.fil=this.value;render()">'+o('','Todas',IND_F.fil)+fils.map(f=>o(f,f,IND_F.fil)).join('')+'</select></label>'+
     '<label>Setor</label>'+setorChecks()+
     '<label>Período pela<select onchange="IND_F.campo=this.value;render()">'+IND_CAMPOS.map(([v,t])=>o(v,t,IND_F.campo)).join('')+'</select></label>'+
