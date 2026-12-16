@@ -555,14 +555,16 @@ async function sbGet(tabela, select, onProgress, filtro="", ordem=""){
 
 // Carga rápida: o banco faz as contas (compras_resumo) e devolve só o resultado; as listas vêm 20 por página.
 // As abas Detalhamento e Comparativo ainda precisam da base inteira: ela só é baixada quando a aba é aberta.
-async function rpc(fn, args){
-  for(let t=0;t<3;t++){
+// Enquanto a rodada de syncs roda, o banco fica lento e a consulta pode passar do limite de 3 s do acesso público (erro 500):
+// tenta até 5 vezes, esperando 2, 4, 6 e 8 s entre as tentativas.
+async function rpc(fn, args, N=5){
+  for(let t=0;t<N;t++){
     try{
       const r=await fetch(SUPA_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{...H,"Content-Type":"application/json"},body:JSON.stringify(args||{})});
       if(r.ok) return await r.json();
-      if(r.status!==500&&r.status!==503) throw new Error(r.status+" em "+fn+": "+(await r.text()).slice(0,200));
-    }catch(e){ if(t===2) throw e; }
-    await new Promise(res=>setTimeout(res,1500*(t+1)));
+      if(r.status!==500&&r.status!==503&&r.status!==504) throw new Error(r.status+" em "+fn+": "+(await r.text()).slice(0,200));
+    }catch(e){ if(t===N-1||/^\d{3} em /.test(e.message||"")) throw e; }
+    if(t<N-1) await new Promise(res=>setTimeout(res,2000*(t+1)));
   }
   throw new Error("banco ocupado em "+fn);
 }
@@ -573,7 +575,10 @@ async function carregar(){
     const fils = await sbGet("filiais","filial,nome_filial",null,"","filial");
     fils.forEach(f=>{ FILIAIS[String(f.filial).trim().replace(/^0+/,"")] = f.nome_filial; });
     setProgresso(40,"Carregando filtros...");
-    OPC = await rpc("compras_opcoes");
+    // as opções dos filtros (compradores, grupos, tipos, filiais) não travam a tela: se o banco estiver ocupado,
+    // a tela abre com "Todos" e as opções entram depois, sozinhas
+    try{ OPC = await rpc("compras_opcoes",{},2); }
+    catch(e){ OPC={comps:[],grps:[],tipos:[],filiais:[]}; setTimeout(opcoesDepois,15000); }
     popularFiltros();
     setProgresso(70,"Calculando indicadores...");
     await applyFilters();
@@ -592,6 +597,21 @@ function nomeFilial(cod, desc){
   return FILIAIS[k]||FILIAIS[String(cod).trim()]||cod;
 }
 
+async function opcoesDepois(){
+  try{ OPC = await rpc("compras_opcoes"); }catch(e){ setTimeout(opcoesDepois,30000); return; }
+  preencherOpcoes();
+}
+function preencherOpcoes(){
+  const fill=(id,arr,lblFn)=>{
+    const s=document.getElementById(id),v=s.value;
+    s.innerHTML='<option value="">Todos</option>';
+    (arr||[]).forEach(v=>{const o=document.createElement("option");o.value=Array.isArray(v)?v[0]:v;o.textContent=lblFn?lblFn(v):v;s.appendChild(o);});
+    if([...s.options].some(o=>o.value===v)) s.value=v;
+  };
+  fill("f-comp",OPC.comps); fill("f-grp",OPC.grps); fill("f-tipo",OPC.tipos);
+  preGrupos().then(()=>{ [...document.getElementById("f-grp").options].forEach(o=>{ if(o.value) o.textContent=grpRot(o.value); }); });
+  fill("f-filial",OPC.filiais,v=>nomeFilial(v[0],v[1])+" ("+String(v[0]).trim()+")");
+}
 function popularFiltros(){
   const fill=(id,arr,lblFn)=>{
     const s=document.getElementById(id);
