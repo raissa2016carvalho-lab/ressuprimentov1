@@ -1,6 +1,6 @@
 // compras_sla.js — aba "SLA" do painel de compras (compras.html)
 // SLA de atendimento (tabela 6.2): da aprovação da SC (liberação do último nível da alçada, LWHSOLCOMPRAS)
-// até a aprovação do pedido (sem aprovação: a emissão), em dias úteis (seg a sex, sem feriados nacionais).
+// até a emissão do pedido, em dias úteis (seg a sex, sem feriados nacionais).
 // Tabela pelo grupo de maior valor do pedido (compras_sla_grupo; grupo fora dela = MATERIAL OPERACIONAL),
 // faixa pelo valor do pedido, prazo "Urgentes" quando a SC é do tipo URGÊNCIA. Cálculo no banco: vw_compras_sla.
 // Não medido: pedido sem SC, SC sem aprovação na alçada, ou SC aprovada depois do pedido (reaprovada).
@@ -85,7 +85,7 @@
       '<div class="ind-big" style="color:'+corPct(r.pct)+'">'+P(r.pct)+' <small>no prazo</small></div>'+
       '<div class="ind-sub">Pedidos emitidos <b>'+N(r.n,0)+'</b> · pedidos aprovados <b>'+N(r.aprov,0)+'</b></div>'+
       '<div class="ind-sub">Pedidos avaliados no SLA <b>'+N(r.med,0)+'</b>: <b style="color:#0a7d1c">'+N(r.ok,0)+'</b> no prazo · <b style="color:#b91c1c">'+N(r.fora,0)+'</b> fora do prazo</div>'+
-      '<div class="ind-sub">Tempo médio SC aprovada → pedido aprovado: <b>'+N(r.media)+'</b> dias úteis · mediana <b>'+N(r.mediana,0)+'</b></div>'+
+      '<div class="ind-sub">Tempo médio SC aprovada → pedido emitido: <b>'+N(r.media)+'</b> dias úteis · mediana <b>'+N(r.mediana,0)+'</b></div>'+
       '<div class="ind-sub herdado">Fora da avaliação: '+N(r.semSC,0)+' pedidos sem SC · '+N(r.semIni,0)+' com SC sem aprovação na alçada · '+N(r.depois,0)+' com SC aprovada depois do pedido</div></div>';
     let heros='<div class="ind-heros" style="grid-template-columns:repeat(4,1fr)">'+card(F.tab?'TOTAL · '+F.tab:'TOTAL',tot,false,'')+
       TABS.map(t=>card(t,resumo(baseT.filter(p=>p.tab===t)),F.tab===t,t)).join('')+'</div>';
@@ -121,13 +121,13 @@
 
     // maiores atrasos
     let fora=base.filter(p=>p.dias!=null&&!p.ok).sort((a,b)=>(b.dias-b.prazo)-(a.dias-a.prazo)).slice(0,40);
-    let foraHtml=fora.length?'<table class="ind-tab"><thead><tr><th>Pedido</th><th>Comprador</th><th>Tabela · faixa</th><th class="n">Valor</th><th class="n">SC aprovada</th><th class="n">Pedido aprovado</th><th class="n">Dias úteis</th><th class="n">Prazo</th><th class="n">Atraso</th></tr></thead><tbody>'+
+    let foraHtml=fora.length?'<table class="ind-tab"><thead><tr><th>Pedido</th><th>Comprador</th><th>Tabela · faixa</th><th class="n">Valor</th><th class="n">SC aprovada</th><th class="n">Pedido emitido</th><th class="n">Dias úteis</th><th class="n">Prazo</th><th class="n">Atraso</th></tr></thead><tbody>'+
       fora.map(p=>'<tr><td>'+esc(p.fil+'/'+p.num)+(p.urg?' <span class="ind-st ruim" style="margin:0;padding:1px 6px;font-size:10px">URG</span>':'')+'</td><td>'+esc(p.comp)+'</td><td>'+esc(p.tab)+'<br><span class="herdado">'+esc(faixaTxt(p.tab,p.faixa))+'</span></td>'+
-        '<td class="n">'+R0(p.valor)+'</td><td class="n">'+tD(p.ini)+'</td><td class="n">'+tD(p.fim)+(p.fimEmi?' <span class="herdado" title="Pedido sem aprovação: usei a emissão">(emissão)</span>':'')+'</td>'+
+        '<td class="n">'+R0(p.valor)+'</td><td class="n">'+tD(p.ini)+'</td><td class="n">'+tD(p.fim)+'</td>'+
         '<td class="n"><b>'+p.dias+'</b></td><td class="n">D+'+p.prazo+'</td><td class="n" style="color:#b91c1c;font-weight:700">+'+(p.dias-p.prazo)+'</td></tr>').join('')+'</tbody></table>':'<div class="herdado">Nenhum pedido fora do prazo.</div>';
 
     let nota='<div class="ind-card ind-ins herdado" style="margin-bottom:12px">'+
-      '<div><b>Só pedidos de compra</b> (pedidos de medição de contrato ficam fora). <b>Como é medido:</b> da aprovação da SC na alçada (último nível liberado) até a aprovação do pedido (sem aprovação: a emissão), em <b>dias úteis</b> (seg a sex, sem feriados nacionais). '+
+      '<div><b>Só pedidos de compra</b> (pedidos de medição de contrato ficam fora). <b>Como é medido:</b> da aprovação da SC na alçada (último nível liberado) até a emissão do pedido, em <b>dias úteis</b> (seg a sex, sem feriados nacionais). '+
       'Tabela pelo grupo de maior valor do pedido; faixa pelo valor do pedido; prazo de urgente quando a SC é do tipo URGÊNCIA. Período pela emissão do pedido.</div>'+
       '<div>Fica <b>fora da avaliação</b>: pedido sem SC, SC sem aprovação na alçada e SC aprovada depois do pedido (SC aprovada de novo, ex.: itens incluídos depois). Cotações mínimas: ainda não medidas (falta a tabela de cotações do Protheus).</div></div>';
 
@@ -171,8 +171,8 @@
   window.slaExcel=function(){
     if(!window.XLSX||!XLSX.utils)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
     let base=(S.dados||[]).filter(p=>passa(p,S.f));
-    let aoa=[['Filial','Nome filial','Pedido','Pedido emitido em','SC','SC aprovada (alçada)','Pedido aprovado em','Pedido sem aprovação (usei a emissão)','Dias úteis','Tabela','Faixa','Urgente','Prazo (d.u.)','Situação no SLA','Valor','Comprador','Setor','Grupo','Fornecedor']];
-    base.forEach(p=>aoa.push([p.fil,p.filNome,p.num,p.emi,p.sc,p.ini||null,p.fim,p.fimEmi?'sim':'',p.dias,p.tab,faixaTxt(p.tab,p.faixa),p.urg?'sim':'',p.prazo,
+    let aoa=[['Filial','Nome filial','Pedido','Pedido emitido em','SC','SC aprovada (alçada)','Pedido aprovado?','Dias úteis','Tabela','Faixa','Urgente','Prazo (d.u.)','Situação no SLA','Valor','Comprador','Setor','Grupo','Fornecedor']];
+    base.forEach(p=>aoa.push([p.fil,p.filNome,p.num,p.emi,p.sc,p.ini||null,p.fimEmi?'não':'sim',p.dias,p.tab,faixaTxt(p.tab,p.faixa),p.urg?'sim':'',p.prazo,
       p.nm?'fora da avaliação ('+p.nm.toLowerCase()+')':(p.ok?'no prazo':'fora do prazo'),p.valor,p.comp,setor(p.comp),p.grp,p.forn]));
     let ws=XLSX.utils.aoa_to_sheet(aoa),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'SLA');
     XLSX.writeFile(wb,'sla_compras_'+iso(new Date())+'.xlsx');

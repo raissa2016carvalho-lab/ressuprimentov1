@@ -237,3 +237,6 @@ begin
 end $$;
 revoke execute on function public.atualizar_compras_mv(text) from public, anon, authenticated;
 grant execute on function public.atualizar_compras_mv(text) to service_role;
+
+-- 12) fim do SLA = EMISSÃO do pedido (não a aprovação). Versão aplicada da vw_compras_sla: migration
+--     compras_sla_fim_emissao (fim = EMISSAO_PEDIDO; fim_pela_emissao passa a indicar só "pedido sem aprovação").

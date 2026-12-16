@@ -1,6 +1,6 @@
 // compras_indicadores.js — aba "Indicadores de meta" do painel de compras (compras.html)
 // M02C21 · Lead Time Médio de Compras (regra do SLA, tabela 6.2): média de DIAS ÚTEIS entre a aprovação da SC na alçada
-//   (último nível liberado) e a aprovação do pedido (sem aprovação: a emissão) — pedidos.leadtime_dias, calculado pelo
+//   (último nível liberado) e a emissão do pedido — pedidos.leadtime_dias, calculado pelo
 //   upload_compras.py. Mês = mês da emissão do pedido. Pedido sem SC ou sem aprovação na alçada fica fora. Menor é melhor.
 // M02C86 · Elasticidade do Prazo de Pagamento: prazo médio de pagamento dos pedidos, em dias, ponderado pelo valor do pedido.
 //   Os dias saem da condição de pagamento (COND_PAG): "30,60,90 DDL" = 60; à vista/antecipado = 0; "50% antecipado + 50% 30 DDL" = 15;
@@ -66,7 +66,7 @@
       let cols='C7_NUM,C7_FILIAL,DESC_FILIAL,EMISSAO_PEDIDO,APROVACAO_PEDIDO,APROV_ALCADA_SC,COND_PAG,C7_TOTAL,leadtime_dias,Comp,TIPO_PEDIDO,FORNECEDOR,STATUS_PEDIDO,DESC_GRPPROD';
       let rows=await sbGet('pedidos',cols,n=>{let el=$('mi-prog');if(el)el.textContent=n.toLocaleString('pt-BR')+' pedidos…'},'EMISSAO_PEDIDO=gte.'+desde,'C7_NUM,C7_FILIAL');
       MI.dados=rows.map(r=>{let cp=String(r.COND_PAG||'').trim();return {num:String(r.C7_NUM||'').trim(),fil:String(r.C7_FILIAL||'').trim(),
-        filNome:String(r.DESC_FILIAL||'').replace(/^FILIAL\s+/i,'').trim(),emi:String(r.EMISSAO_PEDIDO||'').slice(0,10),aprSC:r.APROV_ALCADA_SC?String(r.APROV_ALCADA_SC).slice(0,10):'',fimL:String(r.APROVACAO_PEDIDO||r.EMISSAO_PEDIDO||'').slice(0,10),
+        filNome:String(r.DESC_FILIAL||'').replace(/^FILIAL\s+/i,'').trim(),emi:String(r.EMISSAO_PEDIDO||'').slice(0,10),aprSC:r.APROV_ALCADA_SC?String(r.APROV_ALCADA_SC).slice(0,10):'',fimL:String(r.EMISSAO_PEDIDO||'').slice(0,10),
         cond:cp,prazo:condDias(cp),valor:Number(r.C7_TOTAL)||0,lead:r.leadtime_dias==null?null:Number(r.leadtime_dias),comp:String(r.Comp||'').trim()||'NAO IDENTIFICADO',
         tipo:String(r.TIPO_PEDIDO||'').trim()||'—',forn:String(r.FORNECEDOR||'').trim(),status:String(r.STATUS_PEDIDO||'').trim(),grp:String(r.DESC_GRPPROD||'').trim()||'Sem grupo'}})
         .filter(p=>p.emi);
@@ -164,7 +164,7 @@
 
     let hero='<div class="ind-heros">'+
       '<div class="ind-hero"><div class="ind-cod">M02C21</div><div class="ind-tit">Lead Time Médio de Compras</div><div class="ind-big" style="color:#1d4ed8">'+N(cur.lm)+' <small>dias úteis</small></div>'+
-        '<div class="ind-sub">SC aprovada na alçada → pedido aprovado · só pedidos de compra '+selTxt+' '+seta(cur.lm,ant&&ant.lm,true,' dias')+'</div>'+
+        '<div class="ind-sub">SC aprovada na alçada → pedido emitido · só pedidos de compra '+selTxt+' '+seta(cur.lm,ant&&ant.lm,true,' dias')+'</div>'+
         '<div class="ind-sub">mediana <b>'+N(cur.med,0)+'</b> dia(s) · 90% em até <b>'+N(cur.p90,0)+'</b> dias · '+cur.nL+' pedidos com SC</div>'+stMax(cur.lm,mt.lead,' dias')+'</div>'+
       '<div class="ind-hero"><div class="ind-cod">M02C86</div><div class="ind-tit">Elasticidade do Prazo de Pagamento</div><div class="ind-big" style="color:'+COR.prazo+'">'+N(cur.pmp)+' <small>dias</small></div>'+
         '<div class="ind-sub">prazo médio de pagamento, ponderado pelo valor '+selTxt+' '+seta(cur.pmp,ant&&ant.pmp,false,' dias')+'</div>'+
@@ -198,7 +198,7 @@
 
     // pedidos mais demorados
     let lentos=doPer.filter(p=>p.lead!=null).sort((a,b)=>b.lead-a.lead).slice(0,10);
-    let lentosHtml=lentos.length?'<table class="ind-tab"><thead><tr><th>Pedido</th><th>Comprador</th><th class="n">SC aprovada</th><th class="n">Pedido aprovado</th><th class="n">Dias úteis</th><th class="n">Valor</th></tr></thead><tbody>'+
+    let lentosHtml=lentos.length?'<table class="ind-tab"><thead><tr><th>Pedido</th><th>Comprador</th><th class="n">SC aprovada</th><th class="n">Pedido emitido</th><th class="n">Dias úteis</th><th class="n">Valor</th></tr></thead><tbody>'+
       lentos.map(p=>'<tr><td>'+esc(p.fil+'/'+p.num)+'</td><td>'+esc(p.comp)+'</td><td class="n">'+tD(p.aprSC)+'</td><td class="n">'+tD(p.fimL)+'</td><td class="n"><b>'+p.lead+'</b></td><td class="n">'+R0(p.valor)+'</td></tr>').join('')+'</tbody></table>':'<div class="herdado">Nada no período.</div>';
 
     // condições de pagamento do período → dias usados
@@ -214,7 +214,7 @@
     let leg=itens=>'<div class="ind-leg">'+itens.map(([c,t,tr])=>'<span><i style="background:'+c+(tr?';height:2px;border-top:2px dashed '+c+';background:none':'')+'"></i>'+t+'</span>').join('')+'</div>';
     box.innerHTML='<div class="tit-lay">'+side+'<div class="tit-main ind" id="mi-ind">'+hero+
       '<div class="ind-grid">'+
-        '<div class="ind-card ind-w2"><div class="ind-h">M02C21 · Lead time médio de compras por mês (dias úteis · SC aprovada na alçada → pedido aprovado)</div>'+
+        '<div class="ind-card ind-w2"><div class="ind-h">M02C21 · Lead time médio de compras por mês (dias úteis · SC aprovada na alçada → pedido emitido)</div>'+
           leg([[COR.lead,'Média · no período: <b>'+N(per.lm)+' d</b>'],[COR.mediana,'Mediana · no período: <b>'+N(per.med,0)+' d</b>'],...(mt.lead!=null?[[COR.meta,'Meta '+N(mt.lead)+' d (máximo)',1]]:[])])+
           svgLinhas(meses,[{nome:'Média',cor:COR.lead,v:porMes.map(d=>d.lm),extra:porMes.map(d=>d.nL+' pedidos com SC')},{nome:'Mediana',cor:COR.mediana,corTxt:'#0a7d5a',baixo:true,v:porMes.map(d=>d.med)}],v=>N(v)+' d',mt.lead,N(mt.lead)+' d',5)+'</div>'+
         '<div class="ind-card ind-w2"><div class="ind-h">M02C86 · Prazo médio de pagamento por mês</div>'+
@@ -231,7 +231,7 @@
         '<div class="ind-card ind-w2"><div class="ind-h">📅 Mês a mês <span class="herdado">(clique num mês para usar ele no De / Até; em azul os meses dentro do De / Até)</span></div><div style="overflow-x:auto">'+tab+'</div></div>'+
         '<div class="ind-card ind-w2"><div class="ind-h">Condições de pagamento · '+selTxt+' <span class="herdado">(quantos dias cada condição vale no M02C86)</span></div>'+condHtml+'</div>'+
       '</div>'+
-      '<div class="herdado" style="margin:10px 2px">Regras: mês = mês da <b>emissão do pedido</b>; todos os pedidos, qualquer status. <b>M02C21</b>: média de dias úteis (seg a sex, sem feriados nacionais) entre a aprovação da SC na alçada e a aprovação do pedido — sem aprovação, a emissão (regra do SLA; pedido sem SC ou sem aprovação na alçada fica fora); meta é o máximo. '+
+      '<div class="herdado" style="margin:10px 2px">Regras: mês = mês da <b>emissão do pedido</b>; todos os pedidos, qualquer status. <b>M02C21</b>: média de dias úteis (seg a sex, sem feriados nacionais) entre a aprovação da SC na alçada e a emissão do pedido (regra do SLA; pedido sem SC ou sem aprovação na alçada fica fora); meta é o máximo. '+
         '<b>M02C86</b>: prazo médio de pagamento em dias, ponderado pelo valor do pedido; dias da condição = média das parcelas ("30,60,90 DDL" = 60), à vista/antecipado = 0, parte antecipada entra com 0 pelo % ("50% antecipado + 50% 30 DDL" = 15), cartão em N vezes = parcelas de 30 dias; condição sem dias (ex.: "20 PARCELAS") fica fora; meta é o mínimo. Metas ficam salvas neste computador.</div>'+
       '</div></div><div id="mi-tip" class="ind-tip"></div>';
     let el=$('mi-ind'),tip=$('mi-tip');
@@ -265,8 +265,8 @@
     ms.forEach(m=>{let d=agrupa(base.filter(p=>p.emi.slice(0,7)===m));aoa.push([mesLongo(m),d.n,d.v,d.lm,d.med,d.nL,d.pmp,d.pms,d.p30==null?null:d.p30/100])});
     let ws=XLSX.utils.aoa_to_sheet(aoa);for(let r=1;r<aoa.length;r++){let c=(cc,z)=>{let x=ws[XLSX.utils.encode_cell({r,c:cc})];if(x)x.z=z};c(2,'#,##0.00');c(3,'0.0');c(6,'0.0');c(7,'0.0');c(8,'0.0%')}
     ws['!cols']=aoa[0].map(c=>({wch:Math.max(12,c.length+2)}));
-    let det=[['Filial','Nome filial','Pedido','Pedido emitido em','SC aprovada (alçada)','Pedido aprovado em','Lead time (dias úteis)','Condição de pagamento','Prazo (dias)','Valor','Comprador','Tipo SC','Grupo','Fornecedor','Status']];
-    base.filter(p=>ms.includes(p.emi.slice(0,7))).sort((a,b)=>a.emi<b.emi?-1:1).forEach(p=>det.push([p.fil,p.filNome,p.num,dt(p.emi),p.aprSC?dt(p.aprSC):null,p.fimL?dt(p.fimL):null,p.lead,p.cond,p.prazo,p.valor,p.comp,p.tipo,p.grp,p.forn,p.status]));
+    let det=[['Filial','Nome filial','Pedido','Pedido emitido em','SC aprovada (alçada)','Lead time (dias úteis)','Condição de pagamento','Prazo (dias)','Valor','Comprador','Tipo SC','Grupo','Fornecedor','Status']];
+    base.filter(p=>ms.includes(p.emi.slice(0,7))).sort((a,b)=>a.emi<b.emi?-1:1).forEach(p=>det.push([p.fil,p.filNome,p.num,dt(p.emi),p.aprSC?dt(p.aprSC):null,p.lead,p.cond,p.prazo,p.valor,p.comp,p.tipo,p.grp,p.forn,p.status]));
     let wd=XLSX.utils.aoa_to_sheet(det,{cellDates:true});for(let r=1;r<det.length;r++){[3,4].forEach(c=>{let x=wd[XLSX.utils.encode_cell({r,c})];if(x)x.z='dd/mm/yyyy'});let v=wd[XLSX.utils.encode_cell({r,c:8})];if(v)v.z='#,##0.00'}
     wd['!autofilter']={ref:wd['!ref']};wd['!cols']=det[0].map(c=>({wch:Math.max(11,c.length+2)}));
     let wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Mês a mês');XLSX.utils.book_append_sheet(wb,wd,'Pedidos');

@@ -295,7 +295,7 @@ def sync_pedidos(conn):
     df["FORNECEDOR"] = df["NOME_FORNECEDOR"] if "NOME_FORNECEDOR" in df.columns else df.get("C7_FORNECE","")
 
     # lead time = regra do SLA (tabela 6.2): da aprovação da SC na alçada (último nível liberado, LWHSOLCOMPRAS)
-    # até a aprovação do pedido (sem aprovação: a emissão), em DIAS ÚTEIS (seg a sex, sem os feriados da tabela
+    # até a EMISSÃO do pedido, em DIAS ÚTEIS (seg a sex, sem os feriados da tabela
     # feriados do Supabase). Conta os dias úteis depois do início até o fim, inclusive (igual à aba SLA).
     # Pedido de contrato, sem SC, SC sem aprovação na alçada ou SC aprovada depois do pedido fica sem lead time.
     SQL_ALC = """
@@ -339,7 +339,7 @@ def sync_pedidos(conn):
         try:
             if _tem(r.get("C7_CONTRA")): return None      # pedido de contrato: fora do lead time de compras
             ini = r.get("APROV_ALCADA_SC")
-            fim = r.get("APROVACAO_PEDIDO") if _tem(r.get("APROVACAO_PEDIDO")) else r.get("EMISSAO_PEDIDO")
+            fim = r.get("EMISSAO_PEDIDO")                    # fim = emissão do pedido
             if not _tem(ini) or not _tem(fim): return None
             if ini and fim:
                 d1 = (pd.to_datetime(ini) + timedelta(days=1)).strftime("%Y-%m-%d")
