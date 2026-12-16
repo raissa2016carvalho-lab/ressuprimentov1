@@ -93,6 +93,7 @@
     else if(t==='ano'){MI.f.sde=y+'-01-01';MI.f.sate=iso(h)}
     else if(t==='hist'){MI.f.sde='hist';MI.f.sate=''}
     render()};
+  window.miCondMet=m=>{MI.condMet=m;render()};
   window.miMesClick=m=>{MI.f.sde=m+'-01';MI.f.sate=fimMes(m);render()};
   window.miRecarregar=async()=>{MI.dados=null;await render(true)};
 
@@ -208,6 +209,19 @@
     let condHtml='<div style="max-height:320px;overflow:auto"><table class="ind-tab"><thead><tr><th>Condição de pagamento</th><th class="n">Dias usados</th><th class="n">Pedidos</th><th class="n">Valor</th></tr></thead><tbody>'+
       conds.map(c=>'<tr><td>'+esc(c.c)+'</td><td class="n">'+(c.d==null?'<span style="color:#b45309">sem dias (fora)</span>':'<b>'+N(c.d)+'</b>')+'</td><td class="n">'+c.n+'</td><td class="n">'+R0(c.v)+'</td></tr>').join('')+'</tbody></table></div>';
 
+    // matriz condição de pagamento × mês (meses do gráfico); métrica escolhida nos botões
+    let CM=[['v','Valor (R$)'],['n','Pedidos'],['pv','% do valor do mês']],cmet=CM.some(x=>x[0]===MI.condMet)?MI.condMet:'v';
+    let CX={},totM={};noPer.forEach(p=>{let k=p.cond||'(vazia)',c=CX[k]=CX[k]||{c:k,d:p.prazo,m:{},n:0,v:0};let x=c.m[p.mes]=c.m[p.mes]||{n:0,v:0};x.n++;x.v+=p.valor;c.n++;c.v+=p.valor;
+      let t=totM[p.mes]=totM[p.mes]||{n:0,v:0};t.n++;t.v+=p.valor});
+    let condsM=Object.values(CX).sort((a,b)=>b.v-a.v),totV=noPer.reduce((t,p)=>t+p.valor,0);
+    let fmtC=(x,tm)=>!x||!x.n?'<td class="vz">·</td>':cmet==='n'?'<td>'+x.n.toLocaleString('pt-BR')+'</td>':cmet==='pv'?'<td>'+(tm&&tm.v?N(x.v/tm.v*100,1)+'%':'—')+'</td>':'<td>'+(x.v>=1e6?N(x.v/1e6,1)+' mi':x.v>=1e3?N(x.v/1e3,0)+' mil':N(x.v,0))+'</td>';
+    let tipC=(c,m,x)=>esc(c.c)+' · '+esc(mesLongo(m))+'|'+(x?x.n:0)+' pedidos|'+R0(x?x.v:0);
+    let condMat='<div class="sla-mes-met">'+CM.map(x=>'<button class="tit-bt'+(x[0]===cmet?' on':'')+'" onclick="miCondMet(\''+x[0]+'\')">'+x[1]+'</button>').join('')+'</div>'+
+      '<div style="max-height:420px;overflow:auto"><table class="ind-calor cond-mat"><thead><tr><th class="rot">Condição de pagamento</th><th>Dias</th>'+meses.map(m=>'<th>'+mesTxt(m)+'</th>').join('')+'<th>Total</th></tr></thead><tbody>'+
+      condsM.map(c=>'<tr><th class="rot" title="'+esc(c.c)+'">'+esc(c.c)+'</th><td class="dias">'+(c.d==null?'<span style="color:#b45309">fora</span>':N(c.d))+'</td>'+
+        meses.map(m=>fmtC(c.m[m],totM[m]).replace('<td','<td data-tip="'+tipC(c,m,c.m[m])+'"')).join('')+'<td class="tot">'+fmtC(c,{v:totV}).replace(/^<td[^>]*>|<\/td>$/g,'')+'</td></tr>').join('')+
+      '<tr class="tot"><th class="rot">Total</th><td></td>'+meses.map(m=>fmtC(totM[m],totM[m])).join('')+'<td class="tot">'+fmtC({n:noPer.length,v:totV},{v:totV}).replace(/^<td[^>]*>|<\/td>$/g,'')+'</td></tr></tbody></table></div>';
+
     let tab='<table class="ind-tab"><thead><tr><th>Mês</th><th class="n">Pedidos</th><th class="n">Valor</th><th class="n">Lead time médio</th><th class="n">Mediana</th><th class="n">Pedidos c/ SC</th><th class="n">Prazo médio (ponderado)</th><th class="n">Prazo médio (simples)</th><th class="n">% valor &gt; 30 dias</th></tr></thead><tbody>'+
       meses.map((m,i)=>{let d=porMes[i],dentro=m+'-01'<=sate&&fimMes(m)>=sde;return '<tr'+(dentro?' class="sel"':'')+' style="cursor:pointer" title="Filtrar por este mês" onclick="miMesClick(\''+m+'\')"><td>'+mesLongo(m)+'</td><td class="n">'+d.n+'</td><td class="n">'+R0(d.v)+'</td><td class="n"><b>'+N(d.lm)+'</b></td><td class="n">'+N(d.med,0)+'</td><td class="n">'+d.nL+'</td><td class="n"><b>'+N(d.pmp)+'</b></td><td class="n">'+N(d.pms)+'</td><td class="n">'+N(d.p30,0)+'%</td></tr>'}).join('')+
       '<tr class="tot"><td>Período</td><td class="n">'+per.n+'</td><td class="n">'+R0(per.v)+'</td><td class="n">'+N(per.lm)+'</td><td class="n">'+N(per.med,0)+'</td><td class="n">'+per.nL+'</td><td class="n">'+N(per.pmp)+'</td><td class="n">'+N(per.pms)+'</td><td class="n">'+N(per.p30,0)+'%</td></tr></tbody></table>';
@@ -231,6 +245,7 @@
         '<div class="ind-card"><div class="ind-h">🐌 Pedidos com maior lead time · '+selTxt+'</div>'+lentosHtml+'</div>'+
         '<div class="ind-card ind-w2"><div class="ind-h">📅 Mês a mês <span class="herdado">(clique num mês para usar ele no De / Até; em azul os meses dentro do De / Até)</span></div><div style="overflow-x:auto">'+tab+'</div></div>'+
         '<div class="ind-card ind-w2"><div class="ind-h">Condições de pagamento · '+selTxt+' <span class="herdado">(quantos dias cada condição vale no M02C86)</span></div>'+condHtml+'</div>'+
+        '<div class="ind-card ind-w2"><div class="ind-h">💳 Condições de pagamento por mês · '+mesTxt(meses[0])+' a '+mesTxt(meses[k-1])+' <span class="herdado">(mês da emissão do pedido · passe o mouse para ver pedidos e valor)</span></div>'+condMat+'</div>'+
       '</div>'+
       '<div class="herdado" style="margin:10px 2px">Regras: mês = mês da <b>emissão do pedido</b>; todos os pedidos, qualquer status. <b>M02C21</b>: média de dias úteis (seg a sex, sem feriados nacionais) entre a aprovação da SC na alçada e a emissão do pedido (regra do SLA; pedido sem SC ou sem aprovação na alçada fica fora); meta é o máximo. '+
         '<b>M02C86</b>: prazo médio de pagamento em dias, ponderado pelo valor do pedido; dias da condição = média das parcelas ("30,60,90 DDL" = 60), à vista/antecipado = 0, parte antecipada entra com 0 pelo % ("50% antecipado + 50% 30 DDL" = 15), cartão em N vezes = parcelas de 30 dias; condição sem dias (ex.: "20 PARCELAS") fica fora; meta é o mínimo. Metas ficam salvas neste computador.</div>'+
