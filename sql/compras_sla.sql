@@ -222,3 +222,18 @@ create or replace function public.atualizar_compras()
   refresh materialized view concurrently public.mv_farda_cons_cc;
   refresh materialized view concurrently public.mv_compras_sla;
 $function$;
+
+-- 11) atualização das tabelas prontas uma por chamada (o upload_compras.py chama uma vez por tabela; todas juntas
+--     passavam do limite de 60 s por chamada). Só o service_role (chave do script) pode chamar.
+create or replace function public.atualizar_compras_mv(p_nome text)
+returns text language plpgsql security definer set search_path to 'public' as $$
+begin
+  if p_nome not in ('mv_compras_sc','mv_compras_ped','mv_compras_cmp','mv_compras_det','mv_compras_precos',
+                    'mv_farda_compra','mv_farda_cons','mv_farda_cons_cc','mv_compras_sla') then
+    raise exception 'tabela não permitida: %', p_nome;
+  end if;
+  execute format('refresh materialized view concurrently public.%I', p_nome);
+  return p_nome;
+end $$;
+revoke execute on function public.atualizar_compras_mv(text) from public, anon, authenticated;
+grant execute on function public.atualizar_compras_mv(text) to service_role;

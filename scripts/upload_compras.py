@@ -332,11 +332,15 @@ def sync_pedidos(conn):
     except Exception as e:
         print("   (não consegui ler os feriados: " + str(e) + "; contando só seg a sex)")
         feriados = []
+    # campo preenchido de verdade (o pandas guarda o vazio como NaN, que o Python trata como "preenchido")
+    def _tem(v):
+        return v is not None and not (isinstance(v, float) and v != v) and str(v).strip() not in ("", "None", "nan", "NaT")
     def lead(r):
         try:
-            if r.get("C7_CONTRA"): return None      # pedido de contrato: fora do lead time de compras
+            if _tem(r.get("C7_CONTRA")): return None      # pedido de contrato: fora do lead time de compras
             ini = r.get("APROV_ALCADA_SC")
-            fim = r.get("APROVACAO_PEDIDO") or r.get("EMISSAO_PEDIDO")
+            fim = r.get("APROVACAO_PEDIDO") if _tem(r.get("APROVACAO_PEDIDO")) else r.get("EMISSAO_PEDIDO")
+            if not _tem(ini) or not _tem(fim): return None
             if ini and fim:
                 d1 = (pd.to_datetime(ini) + timedelta(days=1)).strftime("%Y-%m-%d")
                 d2 = (pd.to_datetime(fim) + timedelta(days=1)).strftime("%Y-%m-%d")
@@ -580,12 +584,23 @@ def main():
     except Exception as e:
         print("\n(não consegui atualizar medicoes_nota: " + str(e) + ")")
     conn.close()
-    # atualiza as tabelas prontas da tela de Compras (mv_compras_sc / mv_compras_ped)
-    try:
-        sb.rpc("atualizar_compras").execute()
-        print("\nTabelas prontas da tela de Compras atualizadas.")
-    except Exception as e:
-        print("\n(não consegui atualizar as tabelas prontas da tela de Compras: " + str(e) + ")")
+    # atualiza as tabelas prontas da tela de Compras, uma por chamada: todas juntas passavam do limite
+    # de 60 s por chamada do Supabase e a tela ficava com os dados da rodada anterior
+    print("\nAtualizando as tabelas prontas da tela de Compras...")
+    falhas = 0
+    for mv in ("mv_compras_sc", "mv_compras_ped", "mv_compras_det", "mv_compras_cmp", "mv_compras_precos",
+               "mv_compras_sla", "mv_farda_compra", "mv_farda_cons", "mv_farda_cons_cc"):
+        t0 = datetime.now()
+        try:
+            sb.rpc("atualizar_compras_mv", {"p_nome": mv}).execute()
+            print("   " + mv + " OK (" + str(round((datetime.now() - t0).total_seconds())) + " s)")
+        except Exception as e:
+            falhas += 1
+            print("   " + mv + " ERRO: " + str(e)[:200])
+    if falhas:
+        print("(não consegui atualizar " + str(falhas) + " tabela(s) prontas da tela de Compras: veja os erros acima)")
+    else:
+        print("Tabelas prontas da tela de Compras atualizadas.")
     print("\n" + "=" * 50)
     print("Finalizado!")
     print("=" * 50)
