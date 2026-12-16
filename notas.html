@@ -1116,30 +1116,40 @@ const indRcurto=v=>indRmi(v).replace('R$ ','');
 const indRbar=v=>{v=Number(v)||0;let a=Math.abs(v);return 'R$ '+(a>=1e6?indN(v/1e6,2)+' mi':a>=1e5?indN(v/1e3,0)+' mil':a>=1e3?indN(v/1e3,1)+' mil':indN(v,0))};
 function indEixoY(max,passos){let p=Math.pow(10,Math.floor(Math.log10(max||1))),n=Math.ceil((max||1)/p);let st=n<=2?p/2:n<=5?p:p*2;let top=Math.ceil((max||1)/st)*st;let t=[];for(let v=0;v<=top+1e-9;v+=st)t.push(v);return {top,t}}
 function indSvgBarras(meses,dados,fmtY,meta){
-  // barras empilhadas pelo valor medido do mês: azul embaixo = no prazo, laranja em cima = fora do prazo.
-  // Em cima: % fora. Dentro de cada parte, na horizontal, o valor em R$; se a parte for baixa demais, o valor fora vai
-  // logo abaixo do % (em cima da barra) e o no prazo fica sempre dentro do azul (com fonte menor, se precisar).
-  let n=meses.length||1,W=1040,L=58,R=10,T=40,pw=W-L-R,B=pw/n<38?44:30,H=320+B-30,ph=H-T-B,slot=pw/n,bw=Math.min(70,slot*0.78),max=Math.max(1,...dados.map(d=>d.vT));
-  let y=indEixoY(max*1.06),Y=v=>T+ph-(v/y.top)*ph,X=i=>L+slot*(i+0.5);
-  let defs='<defs><linearGradient id="gOk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b8beb"/><stop offset="1" stop-color="#1f6fd1"/></linearGradient>'+
-    '<linearGradient id="gFo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7894a"/><stop offset="1" stop-color="#ea6a22"/></linearGradient></defs>';
-  let g=y.t.map((v,k)=>'<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="'+(k?'#eef1f5':'#cbd5e1')+'" stroke-width="1"'+(k?' stroke-dasharray="3 4"':'')+'/><text x="'+(L-8)+'" y="'+(Y(v)+4)+'" text-anchor="end" font-size="10.5" fill="#94a3b8">'+(v?'R$ '+fmtY(v):'0')+'</text>').join('');
-  let fs=slot<40?8.5:slot<60?10:11.5,lw=t=>t.length*fs*0.58;
-  // texto que cabe na largura: tenta o tamanho normal e um menor
-  let dentro=(cx,y0,h,t,cor)=>{for(let f of [fs,fs-1.5,fs-2.5]){if(h>=f+6&&t.length*f*0.58<=bw-6)return '<text x="'+cx+'" y="'+(y0+h/2+f*0.36)+'" text-anchor="middle" font-size="'+f+'" font-weight="700" fill="'+cor+'">'+t+'</text>'}return ''};
-  let bars=dados.map((d,i)=>{if(!d.vT)return '';let cx=X(i),x=cx-bw/2,vo=d.vT-d.vF,yo=Y(vo),yf=Y(d.vT),ho=T+ph-yo,hf=yo-yf;
-    let sombra='<rect x="'+(x+2)+'" y="'+(yf+3)+'" width="'+bw+'" height="'+(T+ph-yf-3)+'" rx="6" fill="#0f172a" opacity=".06"/>';
-    let ok=ho>0?'<path d="'+indBarra(x,yo,bw,ho,hf>0.5?0:6)+'" fill="url(#gOk)"/>':'';
-    let fo=hf>0?'<path d="'+indBarra(x,yf,bw,hf,6)+'" fill="url(#gFo)"/>'+(ho>0?'<line x1="'+x+'" x2="'+(x+bw)+'" y1="'+yo+'" y2="'+yo+'" stroke="#fff" stroke-width="1.5"/>':''):'';
-    let tf=indRbar(d.vF),to=indRbar(vo),inF=dentro(cx,yf,hf,tf,'#fff'),inO=dentro(cx,yo,ho,to,'#fff');
-    let topo=yf-8,lb='';
-    if(!inF&&d.vF>0){lb+='<text x="'+cx+'" y="'+topo+'" text-anchor="middle" font-size="'+(fs-1.5)+'" font-weight="600" fill="#c2410c">'+tf+'</text>';topo-=fs+7}
-    lb+='<g><rect x="'+(cx-Math.max(lw(indN(d.pct)+'%')/2+6,18))+'" y="'+(topo-fs-3)+'" width="'+Math.max(lw(indN(d.pct)+'%')+12,36)+'" height="'+(fs+8)+'" rx="'+((fs+8)/2)+'" fill="#fff4ec" stroke="#fdba8c"/>'+
-      '<text x="'+cx+'" y="'+(topo+1)+'" text-anchor="middle" font-size="'+fs+'" font-weight="800" fill="#c2410c">'+indN(d.pct)+'%</text></g>';
-    let tip=esc(indMesLongo(meses[i]))+'|Fora do prazo: '+fmtR(d.vF)+' ('+indN(d.pct)+'%)|No prazo: '+fmtR(vo)+' ('+indN(d.vT?100-d.pct:null)+'%)|Valor medido: '+fmtR(d.vT)+'|'+d.nF+' de '+d.nV+' medições fora';
-    return '<g class="ind-bar"><rect class="ind-col" x="'+(cx-slot/2+2)+'" y="'+T+'" width="'+(slot-4)+'" height="'+ph+'" rx="8"/>'+sombra+ok+fo+inF+inO+lb+
-      '<rect x="'+(cx-slot/2)+'" y="'+T+'" width="'+slot+'" height="'+ph+'" fill="transparent" data-tip="'+tip+'"/></g>'}).join('');
-  return '<svg viewBox="0 0 '+W+' '+H+'" class="ind-svg ind-barras" role="img">'+defs+g+bars+indEixoX(meses,X,H,slot,T+ph)+'</svg>';
+  // barras empilhadas pelo valor do mês (azul = no prazo, laranja = fora) com o total em cima;
+  // linha roxa = % fora do prazo no eixo da direita (0 a 100%): a altura do ponto é proporcional ao %
+  // faixa de cima = linha do % (0 a 100%); faixa de baixo = barras. Assim um não cobre o outro
+  let n=meses.length||1,W=1040,L=62,R=48,T=40,LB=118,GAP=34,pw=W-L-R,B=pw/n<38?44:30,H=430+B-30,ph=H-T-B,slot=pw/n,bw=Math.min(66,slot*0.74),max=Math.max(1,...dados.map(d=>d.vT));
+  let TB=T+LB+GAP,bh=T+ph-TB;
+  let y=indEixoY(max*1.12),Y=v=>T+ph-(v/y.top)*bh,P=p=>T+LB-(p/100)*LB,X=i=>L+slot*(i+0.5),RX=W-R;
+  const COK='#2f7fe0',CFO='#f07a2e',CL='#8b3fd9',grade='#e9edf3';
+  let g=y.t.map((v,k)=>'<line x1="'+L+'" x2="'+RX+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="'+(k?grade:'#cbd5e1')+'"'+(k?' stroke-dasharray="4 4"':'')+'/><text x="'+(L-8)+'" y="'+(Y(v)+4)+'" text-anchor="end" font-size="10.5" fill="#64748b">'+(v?'R$ '+fmtY(v):'R$ 0')+'</text>').join('')+
+    [0,25,50,75,100].map(p=>'<line x1="'+L+'" x2="'+RX+'" y1="'+P(p)+'" y2="'+P(p)+'" stroke="'+(p?'#f1e8fb':'#d8c4f2')+'"'+(p?' stroke-dasharray="4 4"':'')+'/><text x="'+(RX+8)+'" y="'+(P(p)+4)+'" font-size="10.5" fill="'+CL+'">'+p+'%</text>').join('')+
+    '<text x="'+(L-8)+'" y="'+(P(50)+4)+'" text-anchor="end" font-size="10.5" font-weight="700" fill="'+CL+'">% fora</text>'+
+    (meta!=null?'<line x1="'+L+'" x2="'+RX+'" y1="'+P(meta)+'" y2="'+P(meta)+'" stroke="'+CL+'" stroke-opacity=".55" stroke-dasharray="6 5"/><text x="'+(RX-4)+'" y="'+(P(meta)-5)+'" text-anchor="end" font-size="10" fill="'+CL+'">meta '+indN(meta)+'%</text>':'');
+  let fs=slot<40?8.5:slot<60?10:11;
+  let dentro=(cx,y0,h,t)=>{for(let f of [fs,fs-1.5,fs-2.5]){if(h>=f+6&&t.length*f*0.58<=bw-6)return '<text x="'+cx+'" y="'+(y0+h/2+f*0.36)+'" text-anchor="middle" font-size="'+f+'" font-weight="600" fill="#fff" fill-opacity=".95">'+t+'</text>'}return ''};
+  let bars='',pts=[];
+  dados.forEach((d,i)=>{if(!d.vT)return;let cx=X(i),x=cx-bw/2,vo=d.vT-d.vF,yo=Y(vo),yf=Y(d.vT),ho=T+ph-yo,hf=yo-yf;
+    let ok=ho>0?'<path d="'+indBarra(x,yo,bw,ho,hf>0.5?0:3)+'" fill="'+COK+'"/>':'';
+    let fo=hf>0?'<path d="'+indBarra(x,yf,bw,hf,3)+'" fill="'+CFO+'"/>':'';
+    let tip=esc(indMesLongo(meses[i]))+'|Fora do prazo: '+fmtR(d.vF)+' ('+indN(d.pct)+'%)|No prazo: '+fmtR(vo)+' ('+indN(100-d.pct)+'%)|Valor medido: '+fmtR(d.vT)+'|'+d.nF+' de '+d.nV+' medições fora';
+    bars+='<g class="ind-bar"><rect class="ind-col" x="'+(cx-slot/2+2)+'" y="'+T+'" width="'+(slot-4)+'" height="'+ph+'" rx="6"/>'+ok+fo+
+      (()=>{let inF=dentro(cx,yf,hf,indRbar(d.vF)),ty=yf-7,ex='';
+        // fora do prazo que não cabe no laranja: vai logo acima da barra, embaixo do total
+        if(!inF&&d.vF>0){ex='<text x="'+cx+'" y="'+ty+'" text-anchor="middle" font-size="'+(fs-1)+'" font-weight="700" fill="#c2410c">'+indRbar(d.vF)+' fora</text>';ty-=fs+3}
+        return inF+ex+dentro(cx,yo,ho,indRbar(vo))+'<text x="'+cx+'" y="'+ty+'" text-anchor="middle" font-size="'+(fs+0.5)+'" font-weight="800" fill="#1e293b">'+indRbar(d.vT)+'</text>'})()+
+      '<rect x="'+(cx-slot/2)+'" y="'+T+'" width="'+slot+'" height="'+ph+'" fill="transparent" data-tip="'+tip+'"/></g>';
+    pts.push([cx,P(d.pct),d.pct,yf])});
+  // linha do % fora (por cima das barras), com o rótulo em cada ponto
+  let linha=pts.length?'<path d="'+pts.map((q,k)=>(k?'L':'M')+q[0].toFixed(1)+','+q[1].toFixed(1)).join('')+'" fill="none" stroke="'+CL+'" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" pointer-events="none"/>':'';
+  let marc=pts.map(q=>{let up=q[2]>88?q[1]+18:q[1]-10,lab=indN(q[2])+'%';
+      return '<circle cx="'+q[0]+'" cy="'+q[1]+'" r="4.5" fill="#fff" stroke="'+CL+'" stroke-width="2.4" pointer-events="none"/>'+
+        '<text x="'+q[0]+'" y="'+up+'" text-anchor="middle" font-size="'+(fs+0.5)+'" font-weight="800" fill="'+CL+'" paint-order="stroke" stroke="#fff" stroke-width="3.5" stroke-linejoin="round" pointer-events="none">'+lab+'</text>'}).join('');
+  let leg='<g font-size="11" fill="#475569"><rect x="'+(RX-300)+'" y="10" width="12" height="12" rx="2" fill="'+COK+'"/><text x="'+(RX-283)+'" y="20">No prazo</text>'+
+    '<rect x="'+(RX-212)+'" y="10" width="12" height="12" rx="2" fill="'+CFO+'"/><text x="'+(RX-195)+'" y="20">Fora do prazo</text>'+
+    '<line x1="'+(RX-104)+'" x2="'+(RX-82)+'" y1="16" y2="16" stroke="'+CL+'" stroke-width="2.4"/><circle cx="'+(RX-93)+'" cy="16" r="3.5" fill="#fff" stroke="'+CL+'" stroke-width="2"/><text x="'+(RX-76)+'" y="20" fill="'+CL+'">% fora do prazo</text></g>';
+  return '<svg viewBox="0 0 '+W+' '+H+'" class="ind-svg ind-barras" role="img">'+leg+g+bars+linha+marc+indEixoX(meses,X,H,slot,T+ph)+'</svg>';
 }
 // barra com cantos de cima arredondados (r) e base reta
 function indBarra(x,y,w,h,r){r=Math.min(r,h,w/2);if(h<=0)return '';return 'M'+x+','+(y+h)+'V'+(y+r)+'Q'+x+','+y+' '+(x+r)+','+y+'H'+(x+w-r)+'Q'+(x+w)+','+y+' '+(x+w)+','+(y+r)+'V'+(y+h)+'Z'}
@@ -1245,7 +1255,7 @@ function renderIndicadores(){
   let leg=(itens)=>'<div class="ind-leg">'+itens.map(([c,t,tr])=>'<span><i style="background:'+c+(tr?';height:2px;border-top:2px dashed '+c+';background:none':'')+'"></i>'+t+'</span>').join('')+'</div>';
   $('tabela').innerHTML='<div class="tit-lay">'+indFiltrosHtml(fils,sets,meses,sel,mt)+'<div class="tit-main ind" id="ind">'+hero+
     '<div class="ind-grid">'+
-      '<div class="ind-card ind-w2"><div class="ind-h">M03C15 · Valor medido por mês: no prazo × fora do prazo <span class="herdado">(em cima: % fora do prazo; dentro das barras: valor em R$; passe o mouse para ver os detalhes)</span></div>'+leg([[IND_COR.fora,'<b>Fora do prazo</b> · no período: <b>'+fmtR0(per.vF)+'</b> ('+indN(per.pct)+'%)'],[IND_COR.ok,'No prazo (10 dias ou mais antes do vencimento) · no período: '+fmtR0(per.vT-per.vF)+' ('+indN(per.vT?100-per.pct:null)+'%)']])+indSvgBarras(meses,porMes,indRcurto)+'</div>'+
+      '<div class="ind-card ind-w2"><div class="ind-h">M03C15 · Valor medido por mês e % fora do prazo <span class="herdado">(linha roxa: % fora do prazo · barras: valor no prazo e fora, total em cima · no período: <b>'+fmtR0(per.vF)+'</b> fora de '+fmtR0(per.vT)+' = <b>'+indN(per.pct)+'%</b>)</span></div>'+indSvgBarras(meses,porMes,indRcurto,mt.pct)+'</div>'+
       '<div class="ind-card ind-w2"><div class="ind-h">M03C15 · % do valor fora do prazo <span class="herdado">(rótulo: % fora; passe o mouse para ver o valor)</span></div>'+
         leg([[IND_COR.fora,'% do valor fora · no período: <b>'+indN(per.pct)+'%</b>'],['#c2410c','Valor fora do prazo · no período: <b>'+fmtR0(per.vF)+'</b> de '+fmtR0(per.vT)],['#94a3b8','Medições fora · no período: <b>'+per.nF+'</b> de '+per.nV],...(mt.pct!=null?[[IND_COR.meta,'Meta '+indN(mt.pct)+'%',1]]:[])])+
         indSvgLinhas(meses,[{nome:'% fora',cor:IND_COR.fora,v:porMes.map(d=>d.pct),extra:porMes.map(d=>'Valor fora: '+fmtR0(d.vF)+' de '+fmtR0(d.vT)+'|'+d.nF+' de '+d.nV+' medições fora')}],v=>indN(v)+'%',mt.pct,indN(mt.pct)+'%',10)+'</div>'+
