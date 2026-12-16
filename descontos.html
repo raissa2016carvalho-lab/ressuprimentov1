@@ -98,7 +98,7 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
 
 <div class="bq-topo">
   <a class="bq-marca" href="/los.html" title="Voltar ao menu">B<b>&amp;</b>Q</a>
-  <div><h1>Descontos de EPI</h1><div class="bq-sub">Material retirado antes do fim da vida útil — abonar ou descontar, por período da folha (dia 16 ao dia 15)</div></div>
+  <div><h1>Descontos de EPI</h1><div class="bq-sub">Material retirado antes do fim da vida útil — abonar ou descontar, por período da folha (dia 15 ao dia 14)</div></div>
   <div class="topo-dir"><span id="user-email"></span><button class="btn-sair" onclick="sair()">Sair</button></div>
 </div>
 
@@ -190,17 +190,17 @@ const MOTIVO={'1':'Perda','2':'Roubo','3':'Desgaste','4':'Defeito','5':'Admissio
 
 // períodos da folha (o atual primeiro):
 //   até 20/10/2026: do dia 21 de um mês ao dia 20 do seguinte;
-//   transição: 21/10/2026 a 15/12/2026 (um período só);
-//   depois: do dia 16 de um mês ao dia 15 do seguinte (o envio para o RH é no dia 20).
-const CORTE_NOVO='2026-12-15',CORTE_VELHO='2026-10-20';
+//   transição: 21/10/2026 a 14/12/2026 (um período só);
+//   depois: do dia 15 de um mês ao dia 14 do seguinte (o envio para o RH é no dia 20). Corte mudou do dia 15 para o 14 em 16/12/2026.
+const CORTE_NOVO='2026-12-14',CORTE_VELHO='2026-10-20';
 function periodos(){
   let h=new Date(),y=h.getFullYear(),m=h.getMonth();
-  if(h.getDate()>15){m++;if(m>11){m=0;y++}}
+  if(h.getDate()>14){m++;if(m>11){m=0;y++}}
   let fins=[];
   for(let k=0;fins.length<15&&k<40;k++){
     let fy=y,fm=m-k;while(fm<0){fm+=12;fy--}
-    let mm=String(fm+1).padStart(2,'0'),d15=`${fy}-${mm}-15`,d20=`${fy}-${mm}-20`;
-    if(d15>=CORTE_NOVO)fins.push(d15);else if(d20<=CORTE_VELHO)fins.push(d20);
+    let mm=String(fm+1).padStart(2,'0'),d14=`${fy}-${mm}-14`,d20=`${fy}-${mm}-20`;
+    if(d14>=CORTE_NOVO)fins.push(d14);else if(d20<=CORTE_VELHO)fins.push(d20);
   }
   let out=[],rot=d=>`${Number(d.slice(8))} ${MESES[Number(d.slice(5,7))-1]}/${d.slice(2,4)}`;
   for(let k=0;k<fins.length-1;k++){
@@ -1076,8 +1076,8 @@ function abrirEmail(){
   DADOS.forEach(d=>{let v=Number(d.valor_desconto)||0,r=(DEC[d.chave]||{}).gerente_decisao||decDe(d);T.n++;T.vtot+=v;
     if(r){T.resp++;r==='abonar'?T.ab++:T.de++}else{T.pend++;T.vpend+=v}});
   let pct=g=>g.n?Math.round(g.resp/g.n*100)+'%':'–',pctN=g=>g.n?(100-Math.round(g.resp/g.n*100))+'%':'–';
-  // prazo: o último dia do período (dia 15), quando a folha fecha
-  let fim=String(per.value||'').split('|')[1]||'',prazo=fim?new Date(fim+'T23:59'):null,h0=new Date();h0.setHours(0,0,0,0);
+  // prazo dos gerentes: 1 dia depois do corte (fim do período, dia 14) → dia 15
+  let fim=String(per.value||'').split('|')[1]||'',prazo=fim?new Date(fim+'T23:59'):null;if(prazo)prazo.setDate(prazo.getDate()+1);let h0=new Date();h0.setHours(0,0,0,0);
   let dias=prazo?Math.ceil((new Date(prazo.toDateString())-h0)/864e5):null,prazoTxt=prazo?prazo.toLocaleDateString('pt-BR'):'dia 15';
   let quando=dias==null?'':dias<0?'o prazo já passou':dias===0?'<b>o prazo é HOJE</b>':dias===1?'falta <b>1 dia</b>':`faltam <b>${dias} dias</b>`;
   const F='font-family:Arial,Helvetica,sans-serif;';
