@@ -143,6 +143,8 @@ canvas{max-height:220px}
 @media(max-width:900px){.ind-heros,.ind-grid{grid-template-columns:1fr}.ind-faixa-leg{grid-template-columns:1fr 1fr}}
 #sla-corpo .herdado{color:#64748b;font-size:12px;font-weight:400}#sla-corpo th{position:static;background:none}#sla-corpo td{white-space:normal}#sla-corpo .ind-tab td.n,#sla-corpo .ind-tab th.n{white-space:nowrap}
 #mi-corpo .herdado{color:#64748b;font-size:12px;font-weight:400}#mi-corpo th{position:static;background:none}#mi-corpo td{white-space:normal}#mi-corpo .ind-tab td.n,#mi-corpo .ind-tab th.n{white-space:nowrap}
+/* matriz de condições × mês: cabeçalho e 1ª coluna fixos ao rolar (precisa vencer o #mi-corpo th acima) */
+#mi-corpo .cond-mat thead th{position:sticky;top:0;background:#fff;z-index:2;box-shadow:0 1px 0 #e2e8f0}#mi-corpo .cond-mat th.rot{position:sticky;left:0;background:#fff;z-index:1}#mi-corpo .cond-mat thead th.rot{z-index:3}#mi-corpo .cond-mat tr.pm th.rot{background:#f3e8ff}
 </style>
 <link rel="stylesheet" href="/padrao.css"></head>
 <body>
