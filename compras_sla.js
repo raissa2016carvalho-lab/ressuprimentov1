@@ -44,10 +44,6 @@
   }
   const faixaTxt=(t,f)=>{let r=(REGRAS||[]).find(x=>x.tabela===t&&x.faixa===f);return r?r.faixa_txt:'Faixa '+f};
   const regra=(t,f)=>(REGRAS||[]).find(x=>x.tabela===t&&x.faixa===f)||{};
-  // métricas da matriz por mês: [código, rótulo, valor a partir do resumo]
-  const METRICAS=[['pct','% no prazo',r=>r.pct],['media','Tempo médio (d.u.)',r=>r.media],['n','Pedidos emitidos',r=>r.n],['aprov','Pedidos aprovados',r=>r.aprov],
-    ['med','Avaliados no SLA',r=>r.med],['ok','No prazo',r=>r.ok],['fora','Fora do prazo',r=>r.fora],['nm','Fora da avaliação',r=>r.nm]];
-  S.met='pct';
 
   function resumo(ps){
     let med=ps.filter(p=>p.dias!=null),ok=med.filter(p=>p.ok).length;
@@ -112,27 +108,12 @@
     let matriz='<div style="overflow-x:auto"><table class="ind-tab"><thead><tr><th>Tabela · faixa</th><th class="n">Prazo / urgente</th><th class="n">Cotações</th><th class="n">Pedidos emitidos</th><th class="n">Pedidos aprovados</th><th class="n">Avaliados no SLA</th><th class="n">No prazo</th><th class="n">% no prazo</th><th class="n">Normais</th><th class="n">Urgentes</th><th class="n">Tempo médio (d.u.)</th><th class="n">Fora da avaliação</th></tr></thead><tbody>'+linhas+
       '<tr class="tot"><td>Total</td><td></td><td></td><td class="n">'+N(tot.n,0)+'</td><td class="n">'+N(tot.aprov,0)+'</td><td class="n">'+N(tot.med,0)+'</td><td class="n">'+N(tot.ok,0)+'</td><td class="n">'+P(tot.pct)+'</td><td></td><td></td><td class="n">'+N(tot.media)+'</td><td class="n">'+N(tot.nm,0)+'</td></tr></tbody></table></div>';
 
-    // matriz por mês (mês da emissão do pedido): linhas tabela · faixa, colunas meses, métrica escolhida
+    // mês a mês (mês da emissão do pedido): % no prazo por tabela
     let meses=[...new Set(base.map(p=>p.emi.slice(0,7)))].sort();
-    let MET=METRICAS.find(m=>m[0]===S.met)||METRICAS[0];
-    let cel=(ps,forte)=>{let r=resumo(ps),v=MET[2](r),st=forte?'font-weight:700;':'';
-      if(!r.n||v==null||(MET[0]!=='n'&&MET[0]!=='aprov'&&!r.med&&MET[0]!=='nm'))return '<td class="vz">—</td>';
-      let tip=N(r.n,0)+' emitidos · '+N(r.med,0)+' avaliados · '+N(r.ok,0)+' no prazo · '+N(r.fora,0)+' fora · média '+N(r.media)+' d.u.';
-      if(MET[0]==='pct')return '<td style="'+st+'background:'+corPct(r.pct)+'22;color:'+corPct(r.pct)+'" title="'+tip+'">'+N(r.pct,0)+'%</td>';
-      if(MET[0]==='media'){let c=r.media<=3?'#0a7d1c':r.media<=6?'#ca8a04':'#b91c1c';return '<td style="'+st+'background:'+c+'22;color:'+c+'" title="'+tip+'">'+N(r.media)+'</td>'}
-      return '<td style="'+st+'color:#334155" title="'+tip+'">'+N(v,0)+'</td>'};
-    let linhaM=(rot,ps,cls,clique)=>'<tr'+(cls?' class="'+cls+'"':'')+(clique?' style="cursor:pointer" onclick="'+clique+'"':'')+'><th class="rot">'+rot+'</th>'+
-      meses.map(m=>cel(ps.filter(p=>p.emi.slice(0,7)===m),cls==='tot')).join('')+cel(ps,true)+'</tr>';
-    let corpoM='';
-    (F.tab?[F.tab]:TABS).forEach(t=>{
-      let pt=base.filter(p=>p.tab===t);if(!pt.length)return;
-      corpoM+=linhaM('<b>'+esc(t)+'</b>',pt,'sub','slaSet(\'tab\',\''+(F.tab===t?'':t)+'\')');
-      for(let f=1;f<=5;f++){let ps=pt.filter(p=>p.faixa===f);if(!ps.length)continue;
-        corpoM+=linhaM('<span style="padding-left:10px">'+esc(faixaTxt(t,f))+' <span class="herdado">D+'+(regra(t,f).prazo??'—')+'</span></span>',ps,'','slaFaixa(\''+t+'\','+f+')')}
-    });
-    corpoM+=linhaM('<b>TOTAL</b>',base,'tot','');
-    let mensal='<div class="sla-mes-met">'+METRICAS.map(m=>'<button class="tit-bt'+(m[0]===MET[0]?' on':'')+'" onclick="slaMet(\''+m[0]+'\')">'+m[1]+'</button>').join('')+'</div>'+
-      '<div style="overflow-x:auto"><table class="ind-calor sla-mes"><thead><tr><th class="rot">Tabela · faixa</th>'+meses.map(m=>'<th>'+mesTxt(m)+'</th>').join('')+'<th>Total</th></tr></thead><tbody>'+corpoM+'</tbody></table></div>';
+    let celula=r=>r.med?'<td style="background:'+corPct(r.pct)+'22;color:'+corPct(r.pct)+'" title="'+N(r.ok,0)+' de '+N(r.med,0)+' pedidos avaliados no prazo">'+N(r.pct,0)+'%</td>':'<td class="vz">—</td>';
+    let mensal='<div style="overflow:auto"><table class="ind-calor"><thead><tr><th></th>'+meses.map(m=>'<th>'+mesTxt(m)+'</th>').join('')+'</tr></thead><tbody>'+
+      ['TOTAL',...(F.tab?[]:TABS)].map(t=>'<tr><th style="text-align:left;white-space:nowrap">'+esc(t)+'</th>'+meses.map(m=>celula(resumo(base.filter(p=>p.emi.slice(0,7)===m&&(t==='TOTAL'||p.tab===t))))).join('')+'</tr>').join('')+
+      '</tbody></table></div>';
 
     // por comprador
     let porComp=[...new Set(base.map(p=>p.comp))].map(c=>({c,r:resumo(base.filter(p=>p.comp===c))})).filter(x=>x.r.med).sort((a,b)=>b.r.med-a.r.med);
@@ -154,7 +135,7 @@
     box.innerHTML='<div class="tit-lay">'+side+'<div class="tit-main ind">'+heros+nota+
       '<div class="ind-grid">'+
       '<div class="ind-card ind-w2"><div class="ind-h">📋 Por tabela e faixa de valor <span class="herdado">· clique numa linha para filtrar</span></div>'+matriz+'</div>'+
-      '<div class="ind-card ind-w2"><div class="ind-h">📅 Matriz por mês <span class="herdado">· mês da emissão do pedido · clique numa linha para filtrar · passe o mouse para ver os números</span></div>'+mensal+'</div>'+
+      '<div class="ind-card ind-w2"><div class="ind-h">📅 % no prazo mês a mês</div>'+mensal+'</div>'+
       '<div class="ind-card"><div class="ind-h">👤 Por comprador</div>'+compHtml+'</div>'+
       '<div class="ind-card"><div class="ind-h">🐢 Maiores atrasos (dias úteis além do prazo)</div>'+foraHtml+'</div>'+
       '</div></div></div>';
@@ -192,7 +173,6 @@
   window.slaSt=(x,on)=>{let a=S.f.st.filter(y=>y!==x);if(on)a.push(x);S.f.st=a;render()};
   window.slaStLimpa=e=>{e.preventDefault();S.f.st=[];render()};
   window.slaStSo=e=>{e.preventDefault();S.f.st=[...new Set((S.dados||[]).map(p=>p.st))].filter(x=>!/rejeit|elimin/i.test(x)).sort();render()};
-  window.slaMet=m=>{S.met=m;render()};
   window.slaSet=(k,v)=>{S.f[k]=v;if(k==='tab')S.f.faixa='';render()};
   window.slaFaixa=(t,f)=>{if(S.f.tab===t&&String(S.f.faixa)===String(f)){S.f.faixa=''}else{S.f.tab=t;S.f.faixa=String(f)}render()};
   window.slaLimpar=()=>{S.f={tab:'',faixa:'',fil:'',setor:'',comp:'',urg:'',st:[],de:'',ate:''};render()};
