@@ -189,3 +189,6 @@ grant execute on function public.compras_sla_dados(date) to anon, authenticated;
 -- 7) lead time (M02C21 e telas de Compras) com a regra do SLA: o upload_compras.py grava em pedidos a aprovação
 --    da SC na alçada e calcula leadtime_dias em dias úteis até a aprovação do pedido (sem aprovação: emissão)
 alter table public.pedidos add column if not exists "APROV_ALCADA_SC" text;
+
+-- 8) "não medido" com motivo (sem SC / SC sem aprovação na alçada / SC aprovada depois do pedido): ver a versão
+--    aplicada da vw_compras_sla e da compras_sla_dados na migration compras_sla_nao_medido (dias negativos = não medido)

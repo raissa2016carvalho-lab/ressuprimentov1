@@ -297,6 +297,7 @@ def sync_pedidos(conn):
     # lead time = regra do SLA (tabela 6.2): da aprovação da SC na alçada (último nível liberado, LWHSOLCOMPRAS)
     # até a aprovação do pedido (sem aprovação: a emissão), em DIAS ÚTEIS (seg a sex, sem os feriados da tabela
     # feriados do Supabase). Conta os dias úteis depois do início até o fim, inclusive (igual à aba SLA).
+    # Pedido sem SC, SC sem aprovação na alçada ou SC aprovada depois do pedido fica sem lead time.
     SQL_ALC = """
         SELECT LTRIM(RTRIM(C1_FILIAL)) AS fil, LTRIM(RTRIM(C1_NUM)) AS num,
                CASE WHEN SUM(CASE WHEN ISNULL(LTRIM(RTRIM(CR_DATALIB)),'') = '' THEN 1 ELSE 0 END) = 0
@@ -324,7 +325,9 @@ def sync_pedidos(conn):
             if ini and fim:
                 d1 = (pd.to_datetime(ini) + timedelta(days=1)).strftime("%Y-%m-%d")
                 d2 = (pd.to_datetime(fim) + timedelta(days=1)).strftime("%Y-%m-%d")
-                return int(np.busday_count(d1, d2, holidays=feriados))
+                n = int(np.busday_count(d1, d2, holidays=feriados))
+                # SC aprovada depois do pedido (reaprovada, ex.: itens incluídos depois): não dá para medir
+                return n if n >= 0 else None
         except: pass
         return None
     df["leadtime_dias"] = df.apply(lead, axis=1)
