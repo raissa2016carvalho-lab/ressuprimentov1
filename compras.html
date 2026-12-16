@@ -28,6 +28,9 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:13
 .tabs{background:var(--surface);border-bottom:1px solid var(--border);padding:0 24px;display:flex;gap:4px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
 .tab{padding:14px 22px;font-size:13px;font-weight:500;color:var(--muted);background:none;border:none;cursor:pointer;border-bottom:3px solid transparent;transition:.2s}
 .tab:hover{color:var(--text)} .tab.active{color:var(--orange);border-bottom-color:var(--orange);font-weight:600}
+.ind-subtabs{background:#f8fafc;border-bottom:1px solid var(--border);padding:8px 24px;gap:6px}
+.ind-subtabs button{padding:6px 14px;font-size:12.5px;font-weight:500;color:var(--muted);background:#fff;border:1px solid var(--border);border-radius:16px;cursor:pointer}
+.ind-subtabs button:hover{color:var(--text)} .ind-subtabs button.on{background:var(--orange);border-color:var(--orange);color:#fff;font-weight:600}
 
 .filters{background:var(--surface);padding:12px 24px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--border)}
 .fl{font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.8px}
@@ -164,12 +167,16 @@ canvas{max-height:220px}
 <div class="tabs">
   <button class="tab active" onclick="showScreen('scs',this,'SOLICITAÇÕES DE COMPRAS')">Solicitações de Compra</button>
   <button class="tab" onclick="showScreen('pedidos',this,'PEDIDOS (COMPRAS)')">Pedidos</button>
-  <button class="tab" onclick="showScreen('indicadores',this,'INDICADORES')">Indicadores</button>
-  <button class="tab" onclick="showScreen('metas',this,'INDICADORES DE META · M02C21 · M02C86')">📈 Indicadores de meta</button>
-  <button class="tab" onclick="showScreen('sla',this,'SLA DE ATENDIMENTO · SC APROVADA ATÉ O PEDIDO EMITIDO')">⏱ SLA</button>
+  <button class="tab" id="tab-ind" onclick="showInd(indSub)">Indicadores</button>
   <button class="tab" onclick="showScreen('detalhamento',this,'DETALHAMENTO SC × PEDIDO')">Detalhamento</button>
   <button class="tab" onclick="showScreen('comparativo',this,'COMPARATIVO MENSAL')">Comparativo Mensal</button>
   <button class="tab" onclick="showScreen('precos',this,'VARIAÇÃO DE PREÇO')">Variação de Preço</button>
+</div>
+<!-- sub-abas da aba Indicadores: visão geral, metas e SLA numa aba só -->
+<div class="ind-subtabs" id="ind-sub" style="display:none">
+  <button data-s="indicadores" onclick="showInd('indicadores')">📊 Visão geral</button>
+  <button data-s="metas" onclick="showInd('metas')">📈 Metas · M02C21 · M02C86</button>
+  <button data-s="sla" onclick="showInd('sla')">⏱ SLA · tabela 6.2</button>
 </div>
 
 <div class="filters">
@@ -697,13 +704,22 @@ function clearFilters(){
   applyFilters();
 }
 
+// aba Indicadores = três sub-abas (visão geral, metas, SLA); lembra a última aberta
+const IND_TIT={indicadores:'INDICADORES · VISÃO GERAL',metas:'INDICADORES · METAS · M02C21 · M02C86',sla:'INDICADORES · SLA DE ATENDIMENTO · SC APROVADA ATÉ O PEDIDO EMITIDO'};
+let indSub='indicadores';
+function showInd(sub){
+  indSub=sub;
+  showScreen(sub,document.getElementById('tab-ind'),IND_TIT[sub]);
+  document.querySelectorAll('#ind-sub button').forEach(b=>b.classList.toggle('on',b.dataset.s===sub));
+}
 async function showScreen(n,btn,title){
   document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
   document.querySelectorAll(".tab").forEach(b=>b.classList.remove("active"));
   document.getElementById("screen-"+n).classList.add("active");
   btn.classList.add("active");
   document.getElementById("tela-title").textContent=title;
-  // Comparativo e Indicadores de meta têm os filtros deles
+  document.getElementById("ind-sub").style.display = (n==="indicadores"||n==="metas"||n==="sla") ? "flex" : "none";
+  // Comparativo, Metas e SLA têm os filtros deles
   document.querySelector(".filters").style.display = (n==="comparativo"||n==="metas"||n==="sla") ? "none" : "";
   // na aba Detalhamento os filtros dela ficam na mesma barra do topo
   document.getElementById("det-filtros").style.display = n==="detalhamento" ? "contents" : "none";

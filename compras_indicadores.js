@@ -1,4 +1,4 @@
-// compras_indicadores.js — aba "Indicadores de meta" do painel de compras (compras.html)
+// compras_indicadores.js — aba Indicadores › Metas do painel de compras (compras.html)
 // M02C21 · Lead Time Médio de Compras (regra do SLA, tabela 6.2): média de DIAS ÚTEIS entre a aprovação da SC na alçada
 //   (último nível liberado) e a emissão do pedido — pedidos.leadtime_dias, calculado pelo
 //   upload_compras.py. Mês = mês da emissão do pedido. Pedido sem SC ou sem aprovação na alçada fica fora. Menor é melhor.

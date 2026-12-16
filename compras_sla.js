@@ -1,4 +1,4 @@
-// compras_sla.js — aba "SLA" do painel de compras (compras.html)
+// compras_sla.js — aba Indicadores › SLA do painel de compras (compras.html)
 // SLA de atendimento (tabela 6.2): da aprovação da SC (liberação do último nível da alçada, LWHSOLCOMPRAS)
 // até a emissão do pedido, em dias úteis (seg a sex, sem feriados nacionais).
 // Tabela pelo grupo de maior valor do pedido (compras_sla_grupo; grupo fora dela = MATERIAL OPERACIONAL),
