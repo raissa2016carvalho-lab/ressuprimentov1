@@ -185,3 +185,7 @@ returns json language sql stable set search_path to 'public' as $$
   from vw_compras_sla where p_ini is null or emissao >= p_ini
 $$;
 grant execute on function public.compras_sla_dados(date) to anon, authenticated;
+
+-- 7) lead time (M02C21 e telas de Compras) com a regra do SLA: o upload_compras.py grava em pedidos a aprovação
+--    da SC na alçada e calcula leadtime_dias em dias úteis até a aprovação do pedido (sem aprovação: emissão)
+alter table public.pedidos add column if not exists "APROV_ALCADA_SC" text;

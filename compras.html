@@ -282,7 +282,7 @@ canvas{max-height:220px}
         <div class="cc-body" style="padding:16px"><canvas id="ch-val-comp" style="max-height:240px"></canvas></div>
       </div>
       <div class="cc">
-        <div class="cc-head"><div class="cc-title">Lead Time Médio SC→Pedido por Comprador (dias)</div></div>
+        <div class="cc-head"><div class="cc-title">Lead Time Médio por Comprador (dias úteis · SC aprovada → PC aprovado)</div></div>
         <div class="cc-body" style="padding:16px"><canvas id="ch-lead" style="max-height:240px"></canvas></div>
       </div>
     </div>
@@ -876,7 +876,7 @@ function renderIndicadores(){
     <div class="kpi"><div class="kpi-val blue">${total.toLocaleString("pt-BR")}</div><div class="kpi-lbl">Pedidos Emitidos</div></div>
     <div class="kpi"><div class="kpi-val">${fmtM(totalV)}</div><div class="kpi-lbl">Valor Total</div></div>
     <div class="kpi"><div class="kpi-val red">${semSC.toLocaleString("pt-BR")}</div><div class="kpi-lbl">Pedidos Sem SC</div></div>
-    <div class="kpi"><div class="kpi-val green">${avgL.toFixed(1)}d</div><div class="kpi-lbl">Lead Time Médio</div></div>`;
+    <div class="kpi"><div class="kpi-val green">${avgL.toFixed(1)}d</div><div class="kpi-lbl">Lead Time Médio (dias úteis)</div></div>`;
 
   // ── SC por Tipo (doughnut + legenda) ──────────────────────────────────────
   const tipos=RES.sc_tipo||[];

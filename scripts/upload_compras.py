@@ -4,7 +4,8 @@
 
 import pyodbc
 import pandas as pd
-from datetime import datetime
+import numpy as np
+from datetime import datetime, timedelta
 from supabase import create_client
 
 # ── CONFIGURAÇÃO ── cole aqui as mesmas linhas do seu arquivo antigo (SERVIDOR, PORTA, USUARIO, SENHA, BANCO,
@@ -293,14 +294,41 @@ def sync_pedidos(conn):
     # fornecedor
     df["FORNECEDOR"] = df["NOME_FORNECEDOR"] if "NOME_FORNECEDOR" in df.columns else df.get("C7_FORNECE","")
 
-    # lead time: SC aprovada -> emissao pedido
+    # lead time = regra do SLA (tabela 6.2): da aprovação da SC na alçada (último nível liberado, LWHSOLCOMPRAS)
+    # até a aprovação do pedido (sem aprovação: a emissão), em DIAS ÚTEIS (seg a sex, sem os feriados da tabela
+    # feriados do Supabase). Conta os dias úteis depois do início até o fim, inclusive (igual à aba SLA).
+    SQL_ALC = """
+        SELECT LTRIM(RTRIM(C1_FILIAL)) AS fil, LTRIM(RTRIM(C1_NUM)) AS num,
+               CASE WHEN SUM(CASE WHEN ISNULL(LTRIM(RTRIM(CR_DATALIB)),'') = '' THEN 1 ELSE 0 END) = 0
+                    THEN MAX(LTRIM(RTRIM(CR_DATALIB))) END AS aprov
+        FROM BEQ_LWH.dbo.LWHSOLCOMPRAS
+        WHERE ISNULL(D_E_L_E_T_,'') <> '*'
+        GROUP BY LTRIM(RTRIM(C1_FILIAL)), LTRIM(RTRIM(C1_NUM))
+    """
+    try:
+        a = pd.read_sql(SQL_ALC, conn)
+        alc = {(str(r.fil).strip(), str(r.num).strip()): fmt_date(r.aprov) for r in a.itertuples() if r.aprov}
+    except Exception as e:
+        print("   (não consegui ler a aprovação das SCs na alçada: " + str(e) + ")")
+        alc = {}
+    df["APROV_ALCADA_SC"] = df.apply(lambda r: alc.get((str(r.get("C7_FILIAL") or "").strip(), str(r.get("C7_NUMSC") or "").strip())), axis=1)
+    try:
+        feriados = [str(x["dia"])[:10] for x in sb.table("feriados").select("dia").execute().data]
+    except Exception as e:
+        print("   (não consegui ler os feriados: " + str(e) + "; contando só seg a sex)")
+        feriados = []
     def lead(r):
         try:
-            e = r.get("EMISSAO_PEDIDO"); a = r.get("APROVACAO_SC")
-            if e and a: return int((pd.to_datetime(e) - pd.to_datetime(a)).days)
+            ini = r.get("APROV_ALCADA_SC")
+            fim = r.get("APROVACAO_PEDIDO") or r.get("EMISSAO_PEDIDO")
+            if ini and fim:
+                d1 = (pd.to_datetime(ini) + timedelta(days=1)).strftime("%Y-%m-%d")
+                d2 = (pd.to_datetime(fim) + timedelta(days=1)).strftime("%Y-%m-%d")
+                return int(np.busday_count(d1, d2, holidays=feriados))
         except: pass
         return None
     df["leadtime_dias"] = df.apply(lead, axis=1)
+    print("   lead time (regra do SLA) calculado em " + str(int(df["leadtime_dias"].notna().sum())) + " pedidos")
 
     # tempo pagamento: emissao nota - emissao pedido
     def tmp_pag(r):
@@ -320,7 +348,7 @@ def sync_pedidos(conn):
         "EMISSAO_NOTA","ENTRADA_NOTA","STATUS_PEDIDO",
         "C7_NUMSC","EMISSAO_SC","APROVACAO_SC","TIPO_SC","TIPO_PEDIDO",
         "STATUS_SC","C7_CC","C7_TOTAL","QTD_ITENS","SEM_SC",
-        "cond_pag_30","Comp","leadtime_dias","tempo_pagamento"
+        "cond_pag_30","Comp","leadtime_dias","tempo_pagamento","APROV_ALCADA_SC"
     ]]
     df = df[cols].where(pd.notnull(df[cols]), None)
     df = df.drop_duplicates(subset=["C7_NUM","C7_FILIAL"], keep="last")
