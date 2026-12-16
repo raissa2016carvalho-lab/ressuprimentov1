@@ -455,7 +455,11 @@ function prodSet(v,src){PROD_Q=v;['f-prod','tit-prod','ind-prod'].forEach(id=>{l
     if(TIT===null&&!TIT_CARREG)carregarTitulos();
     $('prod-st').textContent='buscando…';render();prodFoco(src);
     try{let ids=await prodBuscarNF(q);if(PROD_Q.trim()!==q)return;PROD_NF=ids;PROD_ERRO=''}catch(e){PROD_NF=new Set();PROD_ERRO=e.message||String(e)}
-    $('prod-st').textContent=PROD_ERRO?'(itens das notas não carregaram: banco ocupado)':'';render();prodFoco(src)},450)}
+    render();prodAviso();if(PROD_ERRO)$('prod-st').textContent+=' (itens das notas não carregaram: banco ocupado)';prodFoco(src)},450)}
+function prodAviso(){let el=$('prod-st');if(!el)return;if(!PROD_Q.trim()){el.textContent='';return}
+  if(!TIT){el.textContent='buscando…';return}
+  let l=TIT.filter(r=>prodBate(titProdTxt(r))),meds=new Set(l.map(r=>r.filial+'|'+(r.medicao||'p'+r.pedido)));
+  el.innerHTML='· '+meds.size.toLocaleString('pt-BR')+' medições/pedidos no Protheus <a href="#" onclick="setAba(\'titulos\');return false" title="Nas abas de notas só aparecem as que têm nota no NFe Master (contas de internet, telefone, energia etc. muitas vezes não chegam como NF-e/NFS-e). Em Títulos e Indicadores aparecem todas.">(ver em Títulos)</a>'+(TIT_DESC_FALTA?' · ⚠ '+TIT_DESC_FALTA+' produtos sem descrição carregada':'')}
 function prodLista(){let d=$('prod-lista');if(!d)return;let v=[...new Set(Object.values(TIT_DESC).map(x=>String(x||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
   d.innerHTML=v.map(x=>'<option value="'+esc(x)+'">').join('')}
 function notasFiltradas(ignorarSetor){
@@ -823,7 +827,7 @@ function renderMatriz(){
 }
 // ===== Títulos: medição × pedido × nota × título do contas a pagar (tabela medicoes_titulos ← sync_medicoes_titulos.py) =====
 // Uma linha por medição × pedido × nota × parcela. Período = "Emitidas de / até" da tela, aplicado na data escolhida.
-let TIT_DESC={},TIT=null,TIT_CARREG=false,TIT_ERRO='',TIT_MAN_ERRO='',TIT_PAG=0,TIT_F={q:'',fil:'',sit:'',campo:''};
+let TIT_DESC={},TIT_DESC_FALTA=0,TIT=null,TIT_CARREG=false,TIT_ERRO='',TIT_MAN_ERRO='',TIT_PAG=0,TIT_F={q:'',fil:'',sit:'',campo:''};
 const TIT_POR_PAG=100;
 async function carregarTitulos(){
   if(TIT_CARREG)return;TIT_CARREG=true;TIT_ERRO='';let out=[];
@@ -836,9 +840,12 @@ async function carregarTitulos(){
       if(!r.dt_emissao_nf&&m.dt_emissao_nf)r.dt_emissao_nf=m.dt_emissao_nf;
       r.dt_envio_validacao=m.dt_envio_validacao||null;r.dt_receb_validacao=m.dt_receb_validacao||null});
     let cods=[...new Set(out.flatMap(titCods))];
-    for(let i=0;i<cods.length;i+=300){let{data}=await db.from('itens').select('codigo,descricao').in('codigo',cods.slice(i,i+300));
+    // descrição dos produtos (usada no filtro "Descrição do produto"): tenta de novo se o banco estiver ocupado
+    for(let i=0;i<cods.length;i+=300){let data,error;
+      for(let t=0;t<4;t++){({data,error}=await db.from('itens').select('codigo,descricao').in('codigo',cods.slice(i,i+300)));if(!error)break;await new Promise(r=>setTimeout(r,2000*(t+1)))}
       (data||[]).forEach(x=>TIT_DESC[String(x.codigo).trim()]=x.descricao)}
-    TIT=out;prodLista()}catch(e){TIT_ERRO=e.message||String(e);TIT=[]}
+    TIT_DESC_FALTA=cods.filter(c=>!TIT_DESC[c]).length;
+    TIT=out;prodLista();prodAviso()}catch(e){TIT_ERRO=e.message||String(e);TIT=[]}
   TIT_CARREG=false;if(aba==='titulos'||aba==='ind'||aba==='forn'||PROD_Q.trim())render();else if(aba==='notas')buscaFora()}
 const tD=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'';
 const tDt=v=>v?new Date(String(v).slice(0,10)+'T00:00:00'):null;
