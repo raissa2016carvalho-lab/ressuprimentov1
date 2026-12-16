@@ -240,3 +240,12 @@ grant execute on function public.atualizar_compras_mv(text) to service_role;
 
 -- 12) fim do SLA = EMISSÃO do pedido (não a aprovação). Versão aplicada da vw_compras_sla: migration
 --     compras_sla_fim_emissao (fim = EMISSAO_PEDIDO; fim_pela_emissao passa a indicar só "pedido sem aprovação").
+
+-- 13) status do pedido no SLA (filtro "Status do pedido"): compras_sla_dados devolve status_pedido como 21º elemento.
+create or replace function public.compras_sla_dados(p_ini date default null)
+returns json language sql stable security definer set search_path to 'public' as $$
+  select coalesce(json_agg(json_build_array(num, fil, filial_nome, comprador, grp, valor, tipo, urgente, num_sc, fornecedor,
+           inicio, fim, fim_pela_emissao, tabela, faixa, prazo, dias_uteis, no_prazo, emissao, nao_medido, status_pedido) order by emissao), '[]'::json)
+  from mv_compras_sla where p_ini is null or emissao >= p_ini
+$$;
+grant execute on function public.compras_sla_dados(date) to anon, authenticated;

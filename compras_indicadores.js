@@ -8,12 +8,12 @@
 // Mesmo modelo da aba Indicadores de contratos (notas.html): filtros no menu lateral, cards, gráficos mês a mês, rankings, mapa de calor.
 (function(){
   const MI={dados:null,desde:null,erro:null,carregando:false,
-    f:{fil:'',setor:'',comp:'',tipo:'',grp:'',meses:12,sde:'',sate:''}};
+    f:{fil:'',setor:'',comp:'',tipo:'',grp:'',st:[],meses:12,sde:'',sate:''}};
   window.MI=MI;
   const $=id=>document.getElementById(id);
   // setor do comprador (compras.html carrega a tabela compras_setor_usuario; quem não está lá = OUTROS)
   const setor=c=>window.setorDe?window.setorDe(c):'OUTROS';
-  const passa=(p,F)=>(!F.fil||p.fil===F.fil)&&(!F.setor||setor(p.comp)===F.setor)&&(!F.comp||p.comp===F.comp)&&(!F.tipo||p.tipo===F.tipo)&&(!F.grp||p.grp===F.grp);
+  const passa=(p,F)=>(!F.fil||p.fil===F.fil)&&(!F.setor||setor(p.comp)===F.setor)&&(!F.comp||p.comp===F.comp)&&(!F.tipo||p.tipo===F.tipo)&&(!F.grp||p.grp===F.grp)&&(!F.st||!F.st.length||F.st.includes(p.status||'Sem status'));
   const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const iso=d=>{let x=new Date(d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
   const dt=s=>new Date(String(s).slice(0,10)+'T12:00');
@@ -137,12 +137,13 @@
     let F=MI.f,mt=meta(),todos=MI.dados;
     let fils=[...new Map(todos.map(p=>[p.fil,p.filNome])).entries()].sort((a,b)=>a[0]<b[0]?-1:1);
     let setores=[...new Set([...Object.values(window.COMP_SETOR||{}),'OUTROS'])].sort((a,b)=>a==='OUTROS'?1:b==='OUTROS'?-1:a<b?-1:1);
+    let stats=[...new Set(todos.map(p=>p.status||'Sem status'))].sort();
     let comps=[...new Set(todos.filter(p=>!F.setor||setor(p.comp)===F.setor).map(p=>p.comp))].sort(),tipos=[...new Set(todos.map(p=>p.tipo))].sort(),grps=[...new Set(todos.map(p=>p.grp))].sort();
     if(F.comp&&!comps.includes(F.comp))F.comp='';
     let base=todos.filter(p=>passa(p,F));
     base.forEach(p=>p.mes=p.emi.slice(0,7));
     let hoje=iso(new Date()).slice(0,7),ms=[...new Set(base.map(p=>p.mes))].filter(m=>m<=hoje).sort();
-    if(!ms.length){box.innerHTML='<div class="tit-lay">'+filtrosHtml(fils,setores,comps,tipos,grps,mt)+'<div class="tit-main ind"><div class="msg-vazio">Nenhum pedido com esses filtros.</div></div></div>';return}
+    if(!ms.length){box.innerHTML='<div class="tit-lay">'+filtrosHtml(fils,setores,comps,tipos,grps,mt,stats)+'<div class="tit-main ind"><div class="msg-vazio">Nenhum pedido com esses filtros.</div></div></div>';return}
     let meses=[];for(let m=ms[0];m<=ms[ms.length-1];m=mesMais(m))meses.push(m);
     if(F.meses)meses=meses.slice(-F.meses);
     let porMes=meses.map(m=>agrupa(base.filter(p=>p.mes===m))),k=meses.length;
@@ -153,7 +154,7 @@
     let doPer=base.filter(p=>p.emi>=sde&&p.emi<=sate),cur=agrupa(doPer);
     let nd=F.sde&&F.sate?dias(sde,sate)+1:0,ant=null;
     if(nd>0){let a1=iso(new Date(+dt(sde)-nd*864e5)),a2=iso(new Date(+dt(sde)-864e5));ant=agrupa(base.filter(p=>p.emi>=a1&&p.emi<=a2));if(!ant.n)ant=null}
-    let side=filtrosHtml(fils,setores,comps,tipos,grps,mt);   // depois do De/Até padrão, para as datas aparecerem no menu
+    let side=filtrosHtml(fils,setores,comps,tipos,grps,mt,stats);   // depois do De/Até padrão, para as datas aparecerem no menu
     let selTxt=(F.sde?'de '+tD(sde):'')+(F.sate?' até '+tD(sate):'');
     let tri=(i0,i1)=>agrupa(base.filter(p=>meses.slice(Math.max(0,i0),i1).includes(p.mes)));
     let t3=k>=6?tri(k-3,k):null,t3a=k>=6?tri(k-6,k-3):null;
@@ -240,13 +241,14 @@
       let x=e.clientX+14,y=e.clientY+14;if(x+tip.offsetWidth>innerWidth-8)x=e.clientX-tip.offsetWidth-14;if(y+tip.offsetHeight>innerHeight-8)y=e.clientY-tip.offsetHeight-14;tip.style.left=x+'px';tip.style.top=y+'px'};
     el.onmouseleave=()=>tip.style.display='none';
   }
-  function filtrosHtml(fils,setores,comps,tipos,grps,mt){
+  function filtrosHtml(fils,setores,comps,tipos,grps,mt,stats){
     let F=MI.f,o=(v,t,c)=>'<option value="'+esc(v)+'"'+(String(c)===String(v)?' selected':'')+'>'+esc(t)+'</option>';
     let sel=(k,lista,todos)=>'<select onchange="miSet(\''+k+'\',this.value)">'+o('',todos,F[k])+lista.map(x=>Array.isArray(x)?o(x[0],x[0]+' — '+x[1],F[k]):o(x,x,F[k])).join('')+'</select>';
     return '<aside class="tit-side ind-side">'+
       '<label>Filial'+sel('fil',fils,'Todas')+'</label>'+
       '<label title="Setor de quem emitiu o pedido; quem não está na tabela de setores = OUTROS">Setor'+sel('setor',setores,'Todos')+'</label>'+
       '<label>Comprador'+sel('comp',comps,'Todos')+'</label>'+
+      '<label>Status do pedido'+ckHtml(stats)+'</label>'+
       '<label>Tipo SC'+sel('tipo',tipos,'Todos')+'</label>'+
       '<label>Grupo'+sel('grp',grps,'Todos')+'</label>'+
       '<label title="Quantos meses aparecem nos gráficos de evolução mês a mês">Histórico (gráficos)<select onchange="miSet(\'meses\',+this.value)">'+[[6,'Últimos 6 meses'],[12,'Últimos 12 meses'],[24,'Últimos 24 meses'],[0,'Tudo (desde 3 anos)']].map(([v,t])=>o(v,t,F.meses)).join('')+'</select></label>'+
@@ -257,6 +259,19 @@
       '<label>Meta M02C86 (dias, mín.)<input type="number" step="0.1" min="0" value="'+(mt.prazo??'')+'" placeholder="sem meta" onchange="miMeta(\'prazo\',this.value)"></label>'+
       '<button class="tit-bt az" style="margin-top:12px" onclick="miExcel()">⬇ Excel</button><button class="tit-bt" onclick="miRecarregar()">↻ Recarregar</button></aside>';
   }
+  // filtro com caixinhas: nenhum marcado = todos os status
+  let ckAberto=false;
+  function ckHtml(lista){
+    let F=MI.f,txt=!F.st.length?'Todos':F.st.length===1?F.st[0]:F.st.length+' status';
+    return '<details class="set-ck"'+(ckAberto?' open':'')+' ontoggle="miCkAberto(this.open)"><summary class="'+(F.st.length?'on':'')+'">'+esc(txt)+'</summary><div>'+
+      lista.map(x=>'<label><input type="checkbox"'+(F.st.includes(x)?' checked':'')+' onchange="miSt(\''+esc(x).replace(/'/g,"\\'")+'\',this.checked)">'+esc(x)+'</label>').join('')+
+      '<label style="color:#1e40af!important;font-weight:700!important" onclick="miStSo(event)">Só pedidos válidos (sem rejeitados e eliminados)</label>'+
+      (F.st.length?'<label style="color:#1e40af!important;font-weight:700!important" onclick="miStLimpa(event)">Limpar (todos)</label>':'')+'</div></details>';
+  }
+  window.miCkAberto=v=>{ckAberto=v};
+  window.miSt=(x,on)=>{let a=MI.f.st.filter(y=>y!==x);if(on)a.push(x);MI.f.st=a;render()};
+  window.miStLimpa=e=>{e.preventDefault();MI.f.st=[];render()};
+  window.miStSo=e=>{e.preventDefault();MI.f.st=[...new Set((MI.dados||[]).map(p=>p.status||'Sem status'))].filter(x=>!/rejeit|elimin/i.test(x)).sort();render()};
   window.miExcel=function(){
     if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
     let F=MI.f,base=(MI.dados||[]).filter(p=>passa(p,F));

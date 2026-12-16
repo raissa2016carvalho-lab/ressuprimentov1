@@ -6,7 +6,7 @@
 // Não medido: pedido sem SC, SC sem aprovação na alçada, ou SC aprovada depois do pedido (reaprovada).
 (function(){
   const S={dados:null,desde:null,erro:null,carregando:false,
-    f:{tab:'',faixa:'',fil:'',setor:'',comp:'',urg:'',de:'',ate:''}};
+    f:{tab:'',faixa:'',fil:'',setor:'',comp:'',urg:'',st:[],de:'',ate:''}};
   window.SLA=S;
   const $=id=>document.getElementById(id);
   const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -37,7 +37,7 @@
       let rows=await rpc('compras_sla_dados',{p_ini:desde});
       S.dados=(rows||[]).map(r=>({num:r[0],fil:r[1],filNome:String(r[2]||'').replace(/^FILIAL\s+/i,'').trim()||r[1],comp:String(r[3]||'').trim()||'NAO IDENTIFICADO',
         grp:r[4]||'',valor:Number(r[5])||0,tipo:r[6]||'',urg:!!r[7],sc:r[8]||'',forn:r[9]||'',ini:r[10]||'',fim:r[11]||'',fimEmi:!!r[12],
-        tab:r[13],faixa:r[14],prazo:r[15],dias:r[16]==null?null:Number(r[16]),ok:r[17],emi:r[18]||'',nm:r[19]||''}));
+        tab:r[13],faixa:r[14],prazo:r[15],dias:r[16]==null?null:Number(r[16]),ok:r[17],emi:r[18]||'',nm:r[19]||'',st:String(r[20]||'').trim()||'Sem status'}));
       S.desde=desde;
     }catch(e){S.erro=e.message||String(e)}
     S.carregando=false;
@@ -56,7 +56,7 @@
   function passa(p,F,ignora){
     return (ignora==='tab'||!F.tab||p.tab===F.tab)&&(ignora==='tab'||!F.faixa||String(p.faixa)===String(F.faixa))&&(!F.fil||p.fil===F.fil)
       &&(!F.setor||setor(p.comp)===F.setor)&&(!F.comp||p.comp===F.comp)
-      &&(!F.urg||(F.urg==='U'?p.urg:!p.urg))&&(!F.de||p.emi>=F.de)&&(!F.ate||p.emi<=F.ate);
+      &&(!F.urg||(F.urg==='U'?p.urg:!p.urg))&&(!F.st.length||F.st.includes(p.st))&&(!F.de||p.emi>=F.de)&&(!F.ate||p.emi<=F.ate);
   }
 
   async function render(forcar){
@@ -74,7 +74,8 @@
     let comps=[...new Set(todos.filter(p=>!F.setor||setor(p.comp)===F.setor).map(p=>p.comp))].sort();
     if(F.comp&&!comps.includes(F.comp))F.comp='';
     let base=todos.filter(p=>passa(p,F));
-    let side=filtrosHtml(fils,setores,comps);
+    let stats=[...new Set(todos.map(p=>p.st))].sort();
+    let side=filtrosHtml(fils,setores,comps,stats);
     if(!base.length){box.innerHTML='<div class="tit-lay">'+side+'<div class="tit-main ind"><div style="padding:30px;color:#64748b">Nenhum pedido com esses filtros.</div></div></div>';return}
     let tot=resumo(base);
 
@@ -140,7 +141,7 @@
       '</div></div></div>';
   }
 
-  function filtrosHtml(fils,setores,comps){
+  function filtrosHtml(fils,setores,comps,stats){
     let F=S.f,o=(v,t,c)=>'<option value="'+esc(v)+'"'+(String(c)===String(v)?' selected':'')+'>'+esc(t)+'</option>';
     let sel=(k,lista,todos)=>'<select onchange="slaSet(\''+k+'\',this.value)">'+o('',todos,F[k])+lista.map(x=>Array.isArray(x)?o(x[0],x[0]+' — '+x[1],F[k]):o(x,x,F[k])).join('')+'</select>';
     let faixas=F.tab?[1,2,3,4,5].map(f=>[f,faixaTxt(F.tab,f)]):[1,2,3,4,5].map(f=>[f,'Faixa '+f]);
@@ -148,6 +149,7 @@
       '<label>Tabela'+sel('tab',TABS,'Todas')+'</label>'+
       '<label>Faixa de valor<select onchange="slaSet(\'faixa\',this.value)">'+o('','Todas',F.faixa)+faixas.map(x=>o(x[0],x[1],F.faixa)).join('')+'</select></label>'+
       '<label>Urgência<select onchange="slaSet(\'urg\',this.value)">'+o('','Todas',F.urg)+o('N','Normais',F.urg)+o('U','Urgentes',F.urg)+'</select></label>'+
+      '<label>Status do pedido'+ckHtml(stats)+'</label>'+
       '<label>Filial'+sel('fil',fils,'Todas')+'</label>'+
       '<label title="Setor de quem emitiu o pedido; quem não está na tabela de setores = OUTROS">Setor'+sel('setor',setores,'Todos')+'</label>'+
       '<label>Comprador'+sel('comp',comps,'Todos')+'</label>'+
@@ -158,9 +160,22 @@
       '<button class="tit-bt az" onclick="slaExcel()">⬇ Excel</button><button class="tit-bt" onclick="slaRecarregar()">↻ Recarregar</button></aside>';
   }
 
+  // filtro com caixinhas: nenhum marcado = todos os status
+  let ckAberto=false;
+  function ckHtml(lista){
+    let F=S.f,txt=!F.st.length?'Todos':F.st.length===1?F.st[0]:F.st.length+' status';
+    return '<details class="set-ck"'+(ckAberto?' open':'')+' ontoggle="slaCkAberto(this.open)"><summary class="'+(F.st.length?'on':'')+'">'+esc(txt)+'</summary><div>'+
+      lista.map(x=>'<label><input type="checkbox"'+(F.st.includes(x)?' checked':'')+' onchange="slaSt(\''+esc(x).replace(/'/g,"\\'")+'\',this.checked)">'+esc(x)+'</label>').join('')+
+      '<label style="color:#1e40af!important;font-weight:700!important" onclick="slaStSo(event)">Só pedidos válidos (sem rejeitados e eliminados)</label>'+
+      (F.st.length?'<label style="color:#1e40af!important;font-weight:700!important" onclick="slaStLimpa(event)">Limpar (todos)</label>':'')+'</div></details>';
+  }
+  window.slaCkAberto=v=>{ckAberto=v};
+  window.slaSt=(x,on)=>{let a=S.f.st.filter(y=>y!==x);if(on)a.push(x);S.f.st=a;render()};
+  window.slaStLimpa=e=>{e.preventDefault();S.f.st=[];render()};
+  window.slaStSo=e=>{e.preventDefault();S.f.st=[...new Set((S.dados||[]).map(p=>p.st))].filter(x=>!/rejeit|elimin/i.test(x)).sort();render()};
   window.slaSet=(k,v)=>{S.f[k]=v;if(k==='tab')S.f.faixa='';render()};
   window.slaFaixa=(t,f)=>{if(S.f.tab===t&&String(S.f.faixa)===String(f)){S.f.faixa=''}else{S.f.tab=t;S.f.faixa=String(f)}render()};
-  window.slaLimpar=()=>{S.f={tab:'',faixa:'',fil:'',setor:'',comp:'',urg:'',de:'',ate:''};render()};
+  window.slaLimpar=()=>{S.f={tab:'',faixa:'',fil:'',setor:'',comp:'',urg:'',st:[],de:'',ate:''};render()};
   window.slaAtalho=t=>{let h=new Date(),y=h.getFullYear(),mo=h.getMonth();
     if(t==='mes'){S.f.de=iso(new Date(y,mo,1));S.f.ate=''}
     else if(t==='ant'){S.f.de=iso(new Date(y,mo-1,1));S.f.ate=iso(new Date(y,mo,0))}
@@ -171,9 +186,9 @@
   window.slaExcel=function(){
     if(!window.XLSX||!XLSX.utils)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
     let base=(S.dados||[]).filter(p=>passa(p,S.f));
-    let aoa=[['Filial','Nome filial','Pedido','Pedido emitido em','SC','SC aprovada (alçada)','Pedido aprovado?','Dias úteis','Tabela','Faixa','Urgente','Prazo (d.u.)','Situação no SLA','Valor','Comprador','Setor','Grupo','Fornecedor']];
+    let aoa=[['Filial','Nome filial','Pedido','Pedido emitido em','SC','SC aprovada (alçada)','Pedido aprovado?','Dias úteis','Tabela','Faixa','Urgente','Prazo (d.u.)','Situação no SLA','Status do pedido','Valor','Comprador','Setor','Grupo','Fornecedor']];
     base.forEach(p=>aoa.push([p.fil,p.filNome,p.num,p.emi,p.sc,p.ini||null,p.fimEmi?'não':'sim',p.dias,p.tab,faixaTxt(p.tab,p.faixa),p.urg?'sim':'',p.prazo,
-      p.nm?'fora da avaliação ('+p.nm.toLowerCase()+')':(p.ok?'no prazo':'fora do prazo'),p.valor,p.comp,setor(p.comp),p.grp,p.forn]));
+      p.nm?'fora da avaliação ('+p.nm.toLowerCase()+')':(p.ok?'no prazo':'fora do prazo'),p.st,p.valor,p.comp,setor(p.comp),p.grp,p.forn]));
     let ws=XLSX.utils.aoa_to_sheet(aoa),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'SLA');
     XLSX.writeFile(wb,'sla_compras_'+iso(new Date())+'.xlsx');
   };
