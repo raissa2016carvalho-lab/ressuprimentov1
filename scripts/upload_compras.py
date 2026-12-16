@@ -317,6 +317,35 @@ def sync_pedidos(conn):
     print("Subindo pedidos...")
     n = upsert_em_lotes("pedidos", registros, on_conflict="C7_NUM,C7_FILIAL")
     print("   OK: " + str(n) + " pedidos")
+    apagar_pedidos_excluidos(df)
+
+# Pedido excluído no Protheus não vem mais na PEDIDOS_SCS, mas continuava no Supabase (o upsert só inclui/atualiza).
+# Aqui apaga do Supabase os pedidos (número × filial) que não vieram nesta leitura.
+# Trava: se a leitura veio vazia ou se fosse apagar mais de 2% dos pedidos, não apaga nada (algo deu errado na leitura).
+def apagar_pedidos_excluidos(df):
+    chave = lambda num, fil: (str(num or "").strip(), str(fil or "").strip())
+    lidos = {chave(r["C7_NUM"], r["C7_FILIAL"]) for r in df[["C7_NUM", "C7_FILIAL"]].to_dict(orient="records")}
+    if not lidos:
+        print("   (leitura vazia: não apaguei nenhum pedido)")
+        return
+    no_supabase, ini = [], 0
+    while True:
+        lote = sb.table("pedidos").select("C7_NUM,C7_FILIAL").order("C7_FILIAL").order("C7_NUM").range(ini, ini + 999).execute().data
+        no_supabase += lote
+        if len(lote) < 1000: break
+        ini += 1000
+    sobrando = [r for r in no_supabase if chave(r["C7_NUM"], r["C7_FILIAL"]) not in lidos]
+    if not sobrando:
+        print("   nenhum pedido excluído no Protheus para apagar")
+        return
+    if len(sobrando) > 0.02 * len(no_supabase):
+        print("   ATENÇÃO: " + str(len(sobrando)) + " pedidos do Supabase não vieram do Protheus (mais de 2%). "
+              "Não apaguei nada; confira a leitura.")
+        return
+    print("Apagando " + str(len(sobrando)) + " pedidos que não existem mais no Protheus...")
+    for r in sobrando:
+        sb.table("pedidos").delete().eq("C7_NUM", r["C7_NUM"]).eq("C7_FILIAL", r["C7_FILIAL"]).execute()
+    print("   OK: " + str(len(sobrando)) + " apagados")
 
 # ── SYNC PEDIDOS_GRUPO — valor por pedido × grupo, pelo status de cada ITEM ──
 def sync_pedidos_grupo(conn):
