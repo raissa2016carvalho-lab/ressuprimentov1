@@ -1077,21 +1077,20 @@ function indEixoX(meses,X,H,larg,y0){let ap=larg<38,fs=larg<30?9.5:10.5;
 const indRcurto=v=>indRmi(v).replace('R$ ','');
 function indEixoY(max,passos){let p=Math.pow(10,Math.floor(Math.log10(max||1))),n=Math.ceil((max||1)/p);let st=n<=2?p/2:n<=5?p:p*2;let top=Math.ceil((max||1)/st)*st;let t=[];for(let v=0;v<=top+1e-9;v+=st)t.push(v);return {top,t}}
 function indSvgBarras(meses,dados,fmtY,meta){
-  // uma barra dentro da outra: azul (larga, atrás) = % no prazo; laranja (estreita, na frente) = % fora; cada uma com a altura do seu %
-  let n=meses.length||1,W=1040,L=64,R=12,T=34,pw=W-L-R,B=pw/n<38?44:30,H=270+B-30,ph=H-T-B,bw=Math.min(40,pw/n*0.62),bf=bw*0.55;
+  // o principal é o FORA DO PRAZO: laranja larga, na frente, com o % em destaque;
+  // azul (no prazo) fina e clara atrás, só de referência. Cada uma com a altura do seu % (somam 100%)
+  let n=meses.length||1,W=1040,L=64,R=12,T=40,pw=W-L-R,B=pw/n<38?44:30,H=276+B-30,ph=H-T-B,bw=Math.min(42,pw/n*0.66),bo=Math.max(6,bw*0.28);
   let y={top:100,t:[0,25,50,75,100]},Y=v=>T+ph-(v/y.top)*ph,X=i=>L+pw*(i+0.5)/n;
   let g=y.t.map(v=>'<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="'+IND_COR.grade+'" stroke-width="1"/><text x="'+(L-6)+'" y="'+(Y(v)+4)+'" text-anchor="end" font-size="10.5" fill="'+IND_COR.txt2+'">'+fmtY(v)+'</text>').join('');
-  let fs=pw/n<34?9:10.5,halo=' paint-order="stroke" stroke="#fff" stroke-width="3"';
+  let fs=pw/n<34?10:12,halo=' paint-order="stroke" stroke="#fff" stroke-width="3"';
   let bars=dados.map((d,i)=>{if(!d.vT)return '';let pf=d.vF/d.vT*100,po=100-pf,yo=Y(po),yf=Y(pf),cx=X(i);
-    let ok=po>0?'<path d="'+indBarra(cx-bw/2,yo,bw,T+ph-yo,4)+'" fill="'+IND_COR.ok+'"/>':'';
-    let fo=pf>0?'<path d="'+indBarra(cx-bf/2,yf,bf,T+ph-yf,3)+'" fill="'+IND_COR.fora+'" stroke="#fff" stroke-width="1.5"/>':'';
-    // rótulos: % fora e R$ em cima da barra mais alta; % no prazo dentro do azul (ou acima, se não couber)
-    let topo=Math.min(yo,yf),cabe=yf-yo>30;
-    let lb='<text x="'+cx+'" y="'+(topo-(cabe?17:30))+'" text-anchor="middle" font-size="'+fs+'" font-weight="700" fill="#c2410c"'+halo+'>'+indN(pf,0)+'% fora</text>'+
-      '<text x="'+cx+'" y="'+(topo-(cabe?6:19))+'" text-anchor="middle" font-size="'+(fs-1.5)+'" fill="#c2410c"'+halo+'>R$ '+(d.vF?indRcurto(d.vF):'0')+'</text>'+
-      (cabe?'<text x="'+cx+'" y="'+(yo+13)+'" text-anchor="middle" font-size="'+(fs-1)+'" font-weight="700" fill="#fff">'+indN(po,0)+'%</text>'
-           :'<text x="'+cx+'" y="'+(topo-6)+'" text-anchor="middle" font-size="'+(fs-1)+'" font-weight="700" fill="#1d4ed8"'+halo+'>'+indN(po,0)+'% no prazo</text>');
-    let tip=esc(indMesLongo(meses[i]))+'|No prazo: '+fmtR(d.vT-d.vF)+' ('+indN(po)+'%)|Fora do prazo: '+fmtR(d.vF)+' ('+indN(pf)+'%)|Valor medido: '+fmtR(d.vT)+'|'+d.nF+' de '+d.nV+' medições fora';
+    let ok=po>0?'<path d="'+indBarra(cx-bo/2,yo,bo,T+ph-yo,2)+'" fill="#bfdbfe"/>':'';
+    let fo=pf>0?'<path d="'+indBarra(cx-bw/2,yf,bw,T+ph-yf,4)+'" fill="'+IND_COR.fora+'"/>':'';
+    // % fora e R$ logo acima da barra laranja; % no prazo pequeno no topo do azul
+    let lb='<text x="'+cx+'" y="'+(yf-18)+'" text-anchor="middle" font-size="'+fs+'" font-weight="800" fill="#c2410c"'+halo+'>'+indN(pf,0)+'%</text>'+
+      '<text x="'+cx+'" y="'+(yf-6)+'" text-anchor="middle" font-size="'+(fs-2.5)+'" fill="#c2410c"'+halo+'>R$ '+(d.vF?indRcurto(d.vF):'0')+'</text>'+
+      (yf-yo>44?'<text x="'+cx+'" y="'+(yo-4)+'" text-anchor="middle" font-size="'+(fs-3)+'" fill="#3b82f6"'+halo+'>'+indN(po,0)+'% no prazo</text>':'');
+    let tip=esc(indMesLongo(meses[i]))+'|Fora do prazo: '+fmtR(d.vF)+' ('+indN(pf)+'%)|No prazo: '+fmtR(d.vT-d.vF)+' ('+indN(po)+'%)|Valor medido: '+fmtR(d.vT)+'|'+d.nF+' de '+d.nV+' medições fora';
     return ok+fo+lb+'<rect x="'+(cx-pw/n/2)+'" y="'+T+'" width="'+(pw/n)+'" height="'+ph+'" fill="transparent" data-tip="'+tip+'"/>'}).join('');
   return '<svg viewBox="0 0 '+W+' '+H+'" class="ind-svg" role="img">'+g+bars+indEixoX(meses,X,H,pw/n,T+ph)+'</svg>';
 }
@@ -1199,7 +1198,7 @@ function renderIndicadores(){
   let leg=(itens)=>'<div class="ind-leg">'+itens.map(([c,t,tr])=>'<span><i style="background:'+c+(tr?';height:2px;border-top:2px dashed '+c+';background:none':'')+'"></i>'+t+'</span>').join('')+'</div>';
   $('tabela').innerHTML='<div class="tit-lay">'+indFiltrosHtml(fils,sets,meses,sel,mt)+'<div class="tit-main ind" id="ind">'+hero+
     '<div class="ind-grid">'+
-      '<div class="ind-card ind-w2"><div class="ind-h">M03C15 · % do valor medido por mês: no prazo × fora do prazo <span class="herdado">(uma barra dentro da outra, cada uma com a altura do seu %; as duas somam 100%; passe o mouse para ver os valores)</span></div>'+leg([[IND_COR.ok,'No prazo (10 dias ou mais antes do vencimento) · no período: <b>'+fmtR0(per.vT-per.vF)+'</b> ('+indN(per.vT?100-per.pct:null)+'%)'],[IND_COR.fora,'Fora do prazo · no período: <b>'+fmtR0(per.vF)+'</b> ('+indN(per.pct)+'%)']])+indSvgBarras(meses,porMes,v=>indN(v,0)+'%')+'</div>'+
+      '<div class="ind-card ind-w2"><div class="ind-h">M03C15 · % do valor medido que ficou fora do prazo, por mês <span class="herdado">(azul claro = % no prazo, de referência; passe o mouse para ver os valores)</span></div>'+leg([[IND_COR.fora,'<b>Fora do prazo</b> · no período: <b>'+fmtR0(per.vF)+'</b> ('+indN(per.pct)+'%)'],['#bfdbfe','No prazo (10 dias ou mais antes do vencimento) · no período: '+fmtR0(per.vT-per.vF)+' ('+indN(per.vT?100-per.pct:null)+'%)']])+indSvgBarras(meses,porMes,v=>indN(v,0)+'%')+'</div>'+
       '<div class="ind-card ind-w2"><div class="ind-h">M03C15 · % do valor fora do prazo <span class="herdado">(rótulo: % fora; passe o mouse para ver o valor)</span></div>'+
         leg([[IND_COR.fora,'% do valor fora · no período: <b>'+indN(per.pct)+'%</b>'],['#c2410c','Valor fora do prazo · no período: <b>'+fmtR0(per.vF)+'</b> de '+fmtR0(per.vT)],['#94a3b8','Medições fora · no período: <b>'+per.nF+'</b> de '+per.nV],...(mt.pct!=null?[[IND_COR.meta,'Meta '+indN(mt.pct)+'%',1]]:[])])+
         indSvgLinhas(meses,[{nome:'% fora',cor:IND_COR.fora,v:porMes.map(d=>d.pct),extra:porMes.map(d=>'Valor fora: '+fmtR0(d.vF)+' de '+fmtR0(d.vT)+'|'+d.nF+' de '+d.nV+' medições fora')}],v=>indN(v,0)+'%',mt.pct,indN(mt.pct)+'%',10)+'</div>'+
