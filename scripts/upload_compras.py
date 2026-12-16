@@ -130,7 +130,8 @@ def sync_scs(conn):
             p.C7_NUM   AS pedido_num,
             TRY_CAST(REPLACE(ISNULL(p.C7_PRECO,'0'),',','.') AS FLOAT) AS pedido_preco,
             TRY_CAST(REPLACE(ISNULL(p.C7_TOTAL,'0'),',','.') AS FLOAT) AS pedido_total,
-            u.NOME_COMPRADOR
+            u.NOME_COMPRADOR,
+            al.APROV_ALCADA
         FROM BEQ_LWH.dbo.LWHSC1010 sc
         LEFT JOIN BEQ_LWH.dbo.LWHSC7010 p
             ON LTRIM(RTRIM(p.C7_NUMSC))  = LTRIM(RTRIM(sc.C1_NUM))
@@ -146,6 +147,18 @@ def sync_scs(conn):
         ) u
             ON u.num = LTRIM(RTRIM(p.C7_NUM))
             AND u.fil = LTRIM(RTRIM(p.C7_FILIAL))
+        -- aprovação da SC pela alçada (LWHSOLCOMPRAS: SC × níveis de aprovação). A SC só conta como aprovada quando
+        -- todos os níveis foram liberados; a data é a da última liberação. Início do SLA de compras.
+        LEFT JOIN (
+            SELECT LTRIM(RTRIM(C1_FILIAL)) AS fil, LTRIM(RTRIM(C1_NUM)) AS num,
+                   CASE WHEN SUM(CASE WHEN ISNULL(LTRIM(RTRIM(CR_DATALIB)),'') = '' THEN 1 ELSE 0 END) = 0
+                        THEN MAX(LTRIM(RTRIM(CR_DATALIB))) END AS APROV_ALCADA
+            FROM BEQ_LWH.dbo.LWHSOLCOMPRAS
+            WHERE ISNULL(D_E_L_E_T_,'') <> '*'
+            GROUP BY LTRIM(RTRIM(C1_FILIAL)), LTRIM(RTRIM(C1_NUM))
+        ) al
+            ON al.fil = LTRIM(RTRIM(sc.C1_FILIAL))
+            AND al.num = LTRIM(RTRIM(sc.C1_NUM))
         WHERE 1=1
     """
     df = pd.read_sql(SQL_SC, conn)
@@ -153,6 +166,7 @@ def sync_scs(conn):
 
     df["C1_EMISSAO"] = df["C1_EMISSAO"].apply(fmt_date)
     df["C1_YDTAPRO"] = df["C1_YDTAPRO"].apply(fmt_date)
+    df["APROV_ALCADA"] = df["APROV_ALCADA"].apply(fmt_date)
     df["tipo_sc"]    = df["C1_XTIPOSC"].map(TIPO_SC_MAP).fillna("")
     # comprador = usuário que emitiu o pedido ligado à SC; SC que ainda não virou pedido = "SEM PEDIDO"
     def comp_sc(r):
@@ -173,7 +187,7 @@ def sync_scs(conn):
         "C1_NUM","C1_ITEM","C1_FILIAL","C1_PRODUTO","C1_GRPRD","C1_DESCGRP",
         "C1_DESCRI","C1_UM","C1_QUANT","C1_CC","C1_EMISSAO","C1_OBS",
         "C1_SOLICIT","C1_APROV","C1_NOMAPRO","C1_YDTAPRO","C1_XTIPOSC",
-        "STATUS_DESC","CX_CC","tipo_sc","comprador","temp_atendimento",
+        "STATUS_DESC","CX_CC","tipo_sc","comprador","temp_atendimento","APROV_ALCADA",
         "pedido_num","pedido_preco","pedido_total"
     ]]
     df = df[cols].where(pd.notnull(df[cols]), None)

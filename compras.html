@@ -129,6 +129,7 @@ canvas{max-height:220px}
 .ind-rampa{display:flex;align-items:center;gap:2px;font-size:11px;color:#64748b;margin-top:6px}.ind-rampa i{width:22px;height:10px;border-radius:2px}.ind-rampa span{margin:0 6px}
 .ind-tip{position:fixed;display:none;z-index:9999;background:#191919;color:#efefef;font-size:12px;padding:8px 10px;border-radius:8px;pointer-events:none;max-width:300px;box-shadow:0 4px 14px rgba(0,0,0,.25)}.ind-tip b{display:block;margin-bottom:2px;color:#fff}
 @media(max-width:900px){.ind-heros,.ind-grid{grid-template-columns:1fr}.ind-faixa-leg{grid-template-columns:1fr 1fr}}
+#sla-corpo .herdado{color:#64748b;font-size:12px;font-weight:400}#sla-corpo th{position:static;background:none}#sla-corpo td{white-space:normal}#sla-corpo .ind-tab td.n,#sla-corpo .ind-tab th.n{white-space:nowrap}
 #mi-corpo .herdado{color:#64748b;font-size:12px;font-weight:400}#mi-corpo th{position:static;background:none}#mi-corpo td{white-space:normal}#mi-corpo .ind-tab td.n,#mi-corpo .ind-tab th.n{white-space:nowrap}
 </style>
 <link rel="stylesheet" href="/padrao.css"></head>
@@ -158,6 +159,7 @@ canvas{max-height:220px}
   <button class="tab" onclick="showScreen('pedidos',this,'PEDIDOS (COMPRAS)')">Pedidos</button>
   <button class="tab" onclick="showScreen('indicadores',this,'INDICADORES')">Indicadores</button>
   <button class="tab" onclick="showScreen('metas',this,'INDICADORES DE META · M02C21 · M02C86')">📈 Indicadores de meta</button>
+  <button class="tab" onclick="showScreen('sla',this,'SLA DE ATENDIMENTO · SC APROVADA ATÉ O PC APROVADO')">⏱ SLA</button>
   <button class="tab" onclick="showScreen('detalhamento',this,'DETALHAMENTO SC × PEDIDO')">Detalhamento</button>
   <button class="tab" onclick="showScreen('comparativo',this,'COMPARATIVO MENSAL')">Comparativo Mensal</button>
   <button class="tab" onclick="showScreen('precos',this,'VARIAÇÃO DE PREÇO')">Variação de Preço</button>
@@ -329,6 +331,8 @@ canvas{max-height:220px}
 <!-- TELA DETALHAMENTO -->
 <!-- TELA INDICADORES DE META (compras_indicadores.js) -->
 <div id="screen-metas" class="screen"><div class="main" id="mi-corpo" style="font-size:13px"></div></div>
+<!-- TELA SLA (compras_sla.js) -->
+<div id="screen-sla" class="screen"><div class="main" id="sla-corpo" style="font-size:13px"></div></div>
 
 <div id="screen-detalhamento" class="screen">
   <div class="kpi-bar" id="kpi-det"></div>
@@ -693,7 +697,7 @@ async function showScreen(n,btn,title){
   btn.classList.add("active");
   document.getElementById("tela-title").textContent=title;
   // Comparativo e Indicadores de meta têm os filtros deles
-  document.querySelector(".filters").style.display = (n==="comparativo"||n==="metas") ? "none" : "";
+  document.querySelector(".filters").style.display = (n==="comparativo"||n==="metas"||n==="sla") ? "none" : "";
   // na aba Detalhamento os filtros dela ficam na mesma barra do topo
   document.getElementById("det-filtros").style.display = n==="detalhamento" ? "contents" : "none";
   document.getElementById("det-count").style.display = n==="detalhamento" ? "" : "none";
@@ -701,6 +705,7 @@ async function showScreen(n,btn,title){
   if(n==="detalhamento") renderDetTable();
   if(n==="precos") renderPrecos();
   if(n==="metas") renderIndMetas();
+  if(n==="sla") renderSLA();
 }
 function fmtD(s){
   if(!s) return"–";
@@ -1423,6 +1428,7 @@ document.addEventListener("DOMContentLoaded",carregar);
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" crossorigin="anonymous"></script>
 <script src="/compras_indicadores.js"></script>
+<script src="/compras_sla.js"></script>
 <script src="/bq-acesso.js" data-painel="compras"></script>
 </body>
 </html>
