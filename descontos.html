@@ -1233,6 +1233,7 @@ async function histItem(chave){
   // fardamento é entregue de 2 em 2: 1ª peça = 1º fardamento, 2ª = 2º fardamento, 3ª = troca do 1º, 4ª = troca do 2º, 5ª = 2ª troca do 1º...
   // a troca é comparada com a data da peça que ela substitui (a de 2 peças antes), não com a retirada anterior
   let farda=ehFarda(d),pecas=[];
+  const DESC_TETO=0.9;   // o Protheus desconta no máximo 90% do valor: valor × (0,9 − dias de uso ÷ vida útil), nunca menos que 0
   let pu=Number(d.valor)>0?Number(d.valor)/(Number(d.quantidade)||1):null;   // preço unitário do material (da SA deste desconto)
   let rotPeca=fardaRot;
   let linhas=(data||[]).map(r=>{let dt=iso(r.emissao),dias=ant&&dt?Math.round((new Date(dt)-new Date(ant))/864e5):null;ant=dt||ant;
@@ -1247,21 +1248,21 @@ async function histItem(chave){
           :` · gerado · ${sd}`)}).join('<br>')
       :(dt&&dt<INI_PAINEL?'<span class="cz" title="Os descontos só vêm para o painel a partir de 21/12/2025">antes do painel</span>':'<span class="cz" title="O Protheus não gerou desconto para esta retirada">sem desconto</span>');
     let cor=dias!=null&&vu?(dias<vu?'#b91c1c':'#15803d'):'',col,pctU=x=>vu&&x!=null?` (${Math.round(x/vu*100)}%)`:'';
-    let real=null;   // desconto real (só para conferência): preço unitário × parte da vida útil que faltava, com o uso real da peça
+    let real=null;   // desconto real (só para conferência): fórmula do Protheus, preço × (90% − dias de uso ÷ vida útil), com o uso real da peça
     if(farda){
       let q=Math.min(50,Math.max(1,Math.round(Number(r.quantidade)||1))),ps=[];
       for(let k=0;k<q;k++){let n=pecas.length+1,sub=n>2?pecas[n-3]:null,uso=sub&&sub.dt&&dt?Math.round((new Date(dt)-new Date(sub.dt))/864e5):null;
         let pc={n,dt,rot:rotPeca(n),uso};pecas.push(pc);ps.push(pc)}
       // kit inicial (1º/2º) = 0; troca = preço × (vida útil − dias de uso desde a peça trocada) ÷ vida útil
-      if(pu!=null&&vu)real=ps.reduce((t,pc)=>t==null?null:pc.n<=2?t:pc.uso==null?null:t+pu*Math.max(0,vu-pc.uso)/vu,0);
+      if(pu!=null&&vu)real=ps.reduce((t,pc)=>t==null?null:pc.n<=2?t:pc.uso==null?null:t+pu*Math.max(0,DESC_TETO-pc.uso/vu),0);
       col=ps.map(pc=>{let c=pc.uso!=null&&vu?(pc.uso<vu?'#b91c1c':'#15803d'):'';
         return `<div><b>${pc.rot}</b>${pc.uso!=null?` · <span style="${c?'color:'+c+';font-weight:700':''}" title="Dias desde a entrega da peça que esta substitui${vu?' (vida útil '+vu+' dias)':''}">${pc.uso} d de uso${pctU(pc.uso)}</span>`:''}</div>`}).join('');
-    }else{if(pu!=null&&vu&&dias!=null)real=pu*(Number(r.quantidade)||1)*Math.max(0,vu-dias)/vu;
+    }else{if(pu!=null&&vu&&dias!=null)real=pu*(Number(r.quantidade)||1)*Math.max(0,DESC_TETO-dias/vu);
       col=`<span style="${cor?'color:'+cor+';font-weight:700':''}" title="${vu?'Vida útil: '+vu+' dias':''}">${dias!=null?dias+' d'+pctU(dias):'<span class="cz">1ª</span>'}</span>`;}
     return `<tr class="${atual?'atual':''}"><td style="white-space:nowrap">${fmtD(dt)}</td><td>SA ${esc(r.num_req)}<div class="cz">fil. ${esc(r.filial)} · item ${esc(r.item||'')}${r._daSA?' · <span title="Esta SA ainda não está nas entregas do almoxarifado: dados da própria SA do desconto">ainda não está nas entregas</span>':''}</div></td>
       <td class="n">${Number(r.quantidade||0).toLocaleString('pt-BR')}</td>
       <td style="white-space:nowrap">${col}</td>
-      <td>${esc(r.cc||'')}</td><td>${esc(r.solicitante||'')}</td><td>${dtxt}${real!=null?`<div class="dreal" title="Desconto real (só para conferência, não muda nada): preço unitário ${fmtR(pu)} × parte da vida útil que faltava, pelo uso real${farda?' da peça trocada (kit inicial = 0)':' desde a retirada anterior'}">real ${fmtR(real)}</div>`:''}</td></tr>`});
+      <td>${esc(r.cc||'')}</td><td>${esc(r.solicitante||'')}</td><td>${dtxt}${real!=null?`<div class="dreal" title="Desconto real (só para conferência, não muda nada): fórmula do Protheus, preço unitário ${fmtR(pu)} × (90% − dias de uso ÷ vida útil), com os dias pelo uso real${farda?' da peça trocada (kit inicial = 0)':' desde a retirada anterior'}">real ${fmtR(real)}</div>`:''}</td></tr>`});
   let n=(data||[]).length,tot=(data||[]).reduce((a,r)=>a+(Number(r.quantidade)||0),0);
   let trocas=pecas.filter(pc=>pc.n>2),cedo=trocas.filter(pc=>pc.uso!=null&&vu&&pc.uso<vu).length;
   let resumo=farda?` · kit inicial: ${Math.min(2,pecas.length)} de 2 peças · <b>${trocas.length}</b> troca${trocas.length===1?'':'s'}${vu&&trocas.length?` (<b style="color:${cedo?'#b91c1c':'#15803d'}">${cedo}</b> antes da vida útil)`:''}`
