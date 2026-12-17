@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Indicador de Ruptura — registro</title>
+<script src="/vendor/supabase-2.118.0.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link rel="stylesheet" href="/padrao.css">
+<style>
+:root{--bg:#f1f5f9;--border:#e2e8f0;--text:#0f172a;--muted:#64748b;--blue:#1e40af;--red:#dc2626;--green:#16a34a;--amber:#b45309;--font:system-ui,-apple-system,'Segoe UI',sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:13px}
+.wrap{padding:14px}
+.card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+.card h2{font-size:14px;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.fl{display:block;font-size:10.5px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px}
+input,select{background:#fff;border:1px solid var(--border);color:var(--text);border-radius:7px;padding:7px 9px;font-size:13px;font-family:var(--font);outline:none;width:100%}
+input:focus,select:focus{border-color:var(--blue)}
+input[readonly]{background:#f8fafc;color:#334155}
+.grade{display:grid;grid-template-columns:220px 130px minmax(220px,1fr) 100px 130px 110px minmax(180px,1fr);gap:10px;align-items:end}
+@media(max-width:1100px){.grade{grid-template-columns:repeat(2,1fr)}.grade .larga{grid-column:1/-1}}
+.btn{background:var(--blue);color:#fff;border:none;border-radius:7px;padding:8px 16px;font-size:13px;font-weight:700;cursor:pointer;font-family:var(--font);white-space:nowrap}
+.btn:disabled{background:#94a3b8;cursor:wait}
+.btn-c{background:#fff;color:var(--muted);border:1px solid var(--border);border-radius:7px;padding:7px 12px;font-size:12.5px;cursor:pointer;font-family:var(--font);white-space:nowrap}
+.btn-c:hover{border-color:var(--blue);color:var(--blue)}
+.dica{font-size:11.5px;color:var(--muted);margin-top:4px;min-height:15px}
+.dica.erro{color:var(--red)}.dica.ok{color:var(--green)}
+#pend{margin-top:12px;border-top:1px dashed var(--border);padding-top:10px;font-size:12.5px}
+.chip{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:700;margin:2px 4px 2px 0;white-space:nowrap}
+.chip.pc{background:#dbeafe;color:#1e3a8a}.chip.sc{background:#fef3c7;color:#92400e}.chip.nada{background:#fee2e2;color:#991b1b}
+.kpis{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.kpi{background:#fff;border:1px solid var(--border);border-radius:10px;padding:10px 14px;min-width:150px}
+.kpi b{display:block;font-size:20px}.kpi span{font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+.filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px}
+.filtros label{display:flex;flex-direction:column;min-width:130px}
+.tab-wrap{overflow:auto;border:1px solid var(--border);border-radius:10px;background:#fff}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th{position:sticky;top:0;background:#0f172a;color:#e2e8f0;font-weight:600;font-size:11px;padding:8px;text-align:left;white-space:nowrap;z-index:1}
+td{border-bottom:1px solid #f1f5f9;padding:6px 8px;vertical-align:top}
+tr:hover td{background:#f8fafc}
+td.n{text-align:right;font-family:ui-monospace,monospace;font-weight:700}
+td input{padding:4px 6px;font-size:12px}
+td input.q{width:70px;text-align:right}td input.d{width:132px}
+.st{font-weight:700;font-size:11.5px;white-space:nowrap}.st.pendente{color:var(--red)}.st.parcial{color:var(--amber)}.st.atendido{color:var(--green)}
+.del{background:none;border:none;color:#94a3b8;cursor:pointer;font-size:15px}.del:hover{color:var(--red)}
+.vazio{padding:30px;text-align:center;color:var(--muted)}
+.so-ver .edita{display:none!important}
+</style>
+</head>
+<body>
+<div class="bq-topo" id="topo" style="display:none">
+  <a class="bq-marca" href="/los.html" title="Voltar ao menu">B<b>&amp;</b>Q</a>
+  <div><h1>Indicador de Ruptura</h1><div class="bq-sub">Itens pedidos no almoxarifado que não tinham para entregar</div></div>
+</div>
+
+<div class="wrap">
+  <div class="card edita" id="form">
+    <h2>➕ Registrar item em falta</h2>
+    <div class="grade">
+      <label><span class="fl">Filial</span><select id="f-filial"></select></label>
+      <label><span class="fl">Código</span><input id="f-codigo" inputmode="numeric" autocomplete="off" placeholder="ex.: 100000152"></label>
+      <label class="larga"><span class="fl">Material</span><input id="f-desc" readonly tabindex="-1" placeholder="preenchido pelo código"></label>
+      <label><span class="fl">Qtd solicitada</span><input id="f-qtd" type="number" min="0" step="any"></label>
+      <label><span class="fl">Data solicitação</span><input id="f-data" type="date"></label>
+      <label><span class="fl">Matrícula</span><input id="f-mat" inputmode="numeric" autocomplete="off"></label>
+      <label class="larga"><span class="fl">Nome</span><input id="f-nome" placeholder="preenchido pela matrícula"></label>
+    </div>
+    <div class="dica" id="f-dica"></div>
+    <div style="display:flex;gap:10px;align-items:end;margin-top:8px;flex-wrap:wrap">
+      <label style="flex:1;min-width:240px"><span class="fl">Observação (opcional)</span><input id="f-obs"></label>
+      <button class="btn" id="f-btn" onclick="adicionar()">Adicionar</button>
+    </div>
+    <div id="pend"><span style="color:var(--muted)">Digite o código e a filial para ver se tem SC ou pedido pendente para chegar.</span></div>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="card">
+    <div class="filtros">
+      <label><span class="fl">Filial</span><select id="t-filial" onchange="desenha()"></select></label>
+      <label><span class="fl">Status</span><select id="t-status" onchange="desenha()"><option value="">Todos</option><option value="pendente">Pendente</option><option value="parcial">Parcial</option><option value="atendido">Atendido</option><option value="aberto">Pendente + parcial</option></select></label>
+      <label><span class="fl">De</span><input type="date" id="t-de" onchange="desenha()"></label>
+      <label><span class="fl">Até</span><input type="date" id="t-ate" onchange="desenha()"></label>
+      <label style="flex:1;min-width:200px"><span class="fl">Buscar</span><input id="t-busca" placeholder="código, material, matrícula ou nome" oninput="desenha()"></label>
+      <button class="btn-c" onclick="carregar()">↻ Atualizar</button>
+      <button class="btn-c" onclick="excel()">⬇ Excel</button>
+    </div>
+    <div class="tab-wrap" id="tab-wrap"><div class="vazio">Carregando…</div></div>
+  </div>
+</div>
+
+<script>
+const db=window.supabase.createClient('https://eugefrjckrxisfpizkjb.supabase.co','eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV1Z2Vmcmpja3J4aXNmcGl6a2piIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg0MzEzNjksImV4cCI6MjEwNDAwNzM2OX0.sNQjKjlUm1TWeiDGG2SDeER7GGaf4PucofJWNKxqygI');
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hoje=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const br=s=>s?String(s).slice(8,10)+'/'+String(s).slice(5,7)+'/'+String(s).slice(0,4):'';
+const brP=s=>s&&s.length===8?s.slice(6,8)+'/'+s.slice(4,6)+'/'+s.slice(0,4):(s||'');   // datas do Protheus (AAAAMMDD)
+const num=v=>v==null||v===''?'':Number(v).toLocaleString('pt-BR',{maximumFractionDigits:2});
+const dias=(a,b)=>Math.round((new Date(b+'T12:00')-new Date(a+'T12:00'))/864e5);
+if(window.top===window)$('topo').style.display='flex';   // aberto sozinho (fora da aba do Ressuprimento): mostra o topo
+
+let FIL={},REG=[],PEND={};   // PEND['filial|codigo'] = {scs:[...], pcs:[...]}
+const ST_PC=['Pendente','Em aprovação','Em recebimento (Pré-nota)','Recebido parcialmente'];
+const ST_SC=['Solicitação Pendente','Solicitação Bloqueada','Solicitação em Processo de Cotação'];
+const pode=()=>!!(window.BQ_ACESSO&&window.BQ_ACESSO.nivel==='editar');
+
+function status(r){const e=Number(r.qtd_entregue)||0,s=Number(r.qtd_solicitada)||0;return e>=s&&s>0?'atendido':e>0?'parcial':'pendente'}
+const ST_TXT={pendente:'Pendente',parcial:'Parcial',atendido:'Atendido'};
+
+// ── SC e pedido pendente para chegar (sc_pedidos_v2): SC sem pedido ainda e pedido em aberto ──
+async function buscaPend(pares){
+  const cods=[...new Set(pares.map(p=>p[1]))],fils=[...new Set(pares.map(p=>p[0]))];
+  const novo={};pares.forEach(([f,c])=>novo[f+'|'+c]={scs:[],pcs:[]});
+  const filtro='pc_status.in.('+ST_PC.map(s=>'"'+s+'"').join(',')+'),and(pc_numero.is.null,sc_status.in.('+ST_SC.map(s=>'"'+s+'"').join(',')+'))';
+  for(let i=0;i<cods.length;i+=80){
+    const {data,error}=await db.from('sc_pedidos_v2').select('filial,sc_numero,sc_produto,sc_quant,sc_emissao,sc_status,pc_numero,pc_quant,pc_status,pc_dt_entrega')
+      .in('sc_produto',cods.slice(i,i+80)).in('filial',fils).or(filtro).limit(5000);
+    if(error){console.warn('pendências: '+error.message);continue}
+    (data||[]).forEach(x=>{const k=x.filial+'|'+x.sc_produto,p=novo[k];if(!p)return;
+      if(x.pc_numero){let a=p.pcs.find(y=>y.num===x.pc_numero);if(!a)p.pcs.push(a={num:x.pc_numero,qtd:0,entrega:x.pc_dt_entrega,st:x.pc_status});a.qtd+=Number(x.pc_quant)||0}
+      else p.scs.push({num:x.sc_numero,qtd:Number(x.sc_quant)||0,emissao:x.sc_emissao,st:x.sc_status})});
+  }
+  Object.assign(PEND,novo);
+  return novo;
+}
+function pendHtml(p,curto){
+  if(!p)return '<span style="color:var(--muted)">…</span>';
+  if(!p.pcs.length&&!p.scs.length)return '<span class="chip nada">Nada pendente — sem SC nem pedido</span>';
+  return p.pcs.map(x=>'<span class="chip pc" title="'+esc(x.st)+'">PC '+esc(x.num)+' · '+num(x.qtd)+' · entrega '+esc(brP(x.entrega)||'?')+(curto?'':' ('+esc(x.st)+')')+'</span>').join('')+
+         p.scs.map(x=>'<span class="chip sc" title="'+esc(x.st)+'">SC '+esc(x.num)+' · '+num(x.qtd)+' · '+esc(brP(x.emissao))+(curto?' · sem pedido':' ('+esc(x.st)+', sem pedido)')+'</span>').join('');
+}
+
+// ── formulário ──
+let tCod=null,tMat=null,codOk=null;
+async function olhaCodigo(){
+  const c=$('f-codigo').value.trim();codOk=null;
+  if(!c){$('f-desc').value='';$('pend').innerHTML='';return}
+  const {data}=await db.from('itens').select('codigo,descricao,unidade').eq('codigo',c).maybeSingle();
+  if($('f-codigo').value.trim()!==c)return;
+  if(!data){$('f-desc').value='';dica('Código '+c+' não encontrado no cadastro de itens.','erro');$('pend').innerHTML='';return}
+  codOk=data;$('f-desc').value=data.descricao+(data.unidade?' ('+data.unidade+')':'');dica('');olhaPend();
+}
+async function olhaPend(){
+  const f=$('f-filial').value,c=codOk&&codOk.codigo;
+  if(!c){return}
+  if(!f){$('pend').innerHTML='<span style="color:var(--muted)">Escolha a filial para ver SC e pedido pendente deste item.</span>';return}
+  $('pend').innerHTML='<span style="color:var(--muted)">Procurando SC e pedido pendente…</span>';
+  const r=await buscaPend([[f,c]]);
+  if($('f-filial').value!==f||!codOk||codOk.codigo!==c)return;
+  $('pend').innerHTML='<b style="font-size:12px">Para chegar na filial '+esc(f)+':</b> '+pendHtml(r[f+'|'+c]);
+}
+async function olhaMatricula(){
+  const m=$('f-mat').value.trim();
+  if(!m){return}
+  const {data,error}=await db.rpc('sc_funcionario',{p_filial:$('f-filial').value||'',p_matricula:m});
+  if($('f-mat').value.trim()!==m)return;
+  if(error||!data){$('f-nome').value='';dica('Matrícula '+m+' não encontrada. Pode digitar o nome.','erro');return}
+  $('f-nome').value=data.nome||'';
+  if(!$('f-filial').value&&data.filial){$('f-filial').value=data.filial;filialMudou()}
+  dica((data.desc_cc?data.desc_cc+' · ':'')+(data.funcao||'')+(data.filial&&data.filial!==$('f-filial').value?' · cadastrado na filial '+data.filial:''),'ok');
+}
+function dica(t,c){const d=$('f-dica');d.textContent=t;d.className='dica'+(c?' '+c:'')}
+function filialMudou(){try{localStorage.setItem('ruptura_filial',$('f-filial').value)}catch(e){}olhaPend()}
+
+async function adicionar(){
+  if(!pode())return alert('Você tem acesso somente para visualização.');
+  const f=$('f-filial').value,q=Number(String($('f-qtd').value).replace(',','.'));
+  if(!f)return alert('Escolha a filial.');
+  if(!codOk||codOk.codigo!==$('f-codigo').value.trim())return alert('Digite um código válido (o material precisa aparecer).');
+  if(!(q>0))return alert('Informe a quantidade solicitada.');
+  if(!$('f-data').value)return alert('Informe a data da solicitação.');
+  const b=$('f-btn');b.disabled=true;b.textContent='Gravando…';
+  const mat=$('f-mat').value.trim();
+  const reg={filial:f,codigo:codOk.codigo,descricao:codOk.descricao,qtd_solicitada:q,data_solicitacao:$('f-data').value,
+    matricula:mat?mat.replace(/\D/g,'').padStart(6,'0'):null,nome:$('f-nome').value.trim()||null,observacao:$('f-obs').value.trim()||null};
+  const {data,error}=await db.from('ruptura_registros').insert(reg).select().single();
+  b.disabled=false;b.textContent='Adicionar';
+  if(error)return alert('Não consegui gravar: '+error.message);
+  REG.unshift(data);
+  // limpa para o próximo item (mantém filial, data e pessoa: costuma registrar vários itens da mesma pessoa)
+  $('f-codigo').value='';$('f-desc').value='';$('f-qtd').value='';$('f-obs').value='';codOk=null;
+  dica('✓ Registrado: '+data.codigo+' — '+data.descricao,'ok');
+  desenha();$('f-codigo').focus();
+}
+
+// ── tabela ──
+async function carregar(){
+  $('tab-wrap').innerHTML='<div class="vazio">Carregando…</div>';
+  let todos=[],de=0;
+  for(;;){const {data,error}=await db.from('ruptura_registros').select('*').order('data_solicitacao',{ascending:false}).order('id',{ascending:false}).range(de,de+999);
+    if(error){$('tab-wrap').innerHTML='<div class="vazio" style="color:var(--red)">Não consegui carregar: '+esc(error.message)+'</div>';return}
+    todos=todos.concat(data||[]);if(!data||data.length<1000)break;de+=1000}
+  REG=todos;desenha();
+  const pares=[...new Map(REG.filter(r=>status(r)!=='atendido').map(r=>[r.filial+'|'+r.codigo,[r.filial,r.codigo]])).values()];
+  if(pares.length){await buscaPend(pares);desenha()}
+}
+function filtrados(){
+  const f=$('t-filial').value,s=$('t-status').value,de=$('t-de').value,ate=$('t-ate').value,q=$('t-busca').value.trim().toUpperCase();
+  return REG.filter(r=>{const st=status(r);
+    return (!f||r.filial===f)&&(!s||(s==='aberto'?st!=='atendido':st===s))&&(!de||r.data_solicitacao>=de)&&(!ate||r.data_solicitacao<=ate)&&
+      (!q||[r.codigo,r.descricao,r.matricula,r.nome].some(x=>String(x||'').toUpperCase().includes(q)))});
+}
+function desenha(){
+  const L=filtrados(),h=hoje(),ed=pode();
+  const ab=L.filter(r=>status(r)!=='atendido'),at=L.filter(r=>status(r)==='atendido'),pa=L.filter(r=>status(r)==='parcial');
+  const tempos=at.filter(r=>r.data_entrega).map(r=>dias(r.data_solicitacao,r.data_entrega));
+  const semRep=ab.filter(r=>{const p=PEND[r.filial+'|'+r.codigo];return p&&!p.pcs.length&&!p.scs.length}).length;
+  $('kpis').innerHTML=[[L.length,'Registros'],[ab.length,'Em aberto'],[pa.length,'Parciais'],[at.length,'Atendidos'],
+    [tempos.length?(tempos.reduce((a,b)=>a+b,0)/tempos.length).toLocaleString('pt-BR',{maximumFractionDigits:1})+' d':'—','Tempo médio até entregar'],
+    [semRep,'Em aberto sem SC/pedido']].map(([v,t],i)=>'<div class="kpi"'+(i===5&&semRep?' style="border-color:#fecaca"':'')+'><b'+(i===5&&semRep?' style="color:var(--red)"':'')+'>'+v+'</b><span>'+t+'</span></div>').join('');
+  if(!L.length){$('tab-wrap').innerHTML='<div class="vazio">Nenhum registro'+(REG.length?' com esses filtros':' ainda')+'.</div>';return}
+  $('tab-wrap').innerHTML='<table><thead><tr><th>Filial</th><th>Código</th><th>Material</th><th>Qtd solicitada</th><th>Data solicitação</th><th>Qtd entregue</th><th>Data entrega</th><th>Status</th><th>Dias</th><th>Matrícula</th><th>Nome</th><th>SC / pedido para chegar</th><th>Obs.</th>'+(ed?'<th></th>':'')+'</tr></thead><tbody>'+
+    L.slice(0,2000).map(r=>{const st=status(r),d=st==='atendido'&&r.data_entrega?dias(r.data_solicitacao,r.data_entrega):dias(r.data_solicitacao,h);
+      return '<tr><td>'+esc(r.filial)+'</td><td>'+esc(r.codigo)+'</td><td>'+esc(r.descricao)+'</td><td class="n">'+num(r.qtd_solicitada)+'</td><td>'+br(r.data_solicitacao)+'</td>'+
+        (ed?'<td><input class="q" type="number" min="0" step="any" value="'+esc(r.qtd_entregue??'')+'" onchange="entrega('+r.id+',\'qtd_entregue\',this.value)"></td><td><input class="d" type="date" value="'+esc(r.data_entrega||'')+'" onchange="entrega('+r.id+',\'data_entrega\',this.value)"></td>'
+            :'<td class="n">'+num(r.qtd_entregue)+'</td><td>'+br(r.data_entrega)+'</td>')+
+        '<td><span class="st '+st+'">'+ST_TXT[st]+'</span></td><td class="n" title="'+(st==='atendido'?'dias até a entrega':'dias em aberto')+'">'+d+'</td><td>'+esc(r.matricula)+'</td><td>'+esc(r.nome)+'</td>'+
+        '<td>'+(st==='atendido'?'':pendHtml(PEND[r.filial+'|'+r.codigo],true))+'</td><td>'+esc(r.observacao)+'</td>'+
+        (ed?'<td><button class="del" title="Excluir registro" onclick="excluir('+r.id+')">🗑</button></td>':'')+'</tr>'}).join('')+'</tbody></table>'+
+    (L.length>2000?'<div class="vazio">Mostrando 2.000 de '+L.length+'. Use os filtros ou o Excel para ver todos.</div>':'');
+}
+async function entrega(id,campo,v){
+  const r=REG.find(x=>x.id===id);if(!r)return;
+  const mud={};
+  if(campo==='qtd_entregue'){mud.qtd_entregue=v===''?null:Number(String(v).replace(',','.'));if(mud.qtd_entregue>0&&!r.data_entrega)mud.data_entrega=hoje()}
+  else mud.data_entrega=v||null;
+  const {data,error}=await db.from('ruptura_registros').update(mud).eq('id',id).select().single();
+  if(error){alert('Não consegui gravar: '+error.message);desenha();return}
+  Object.assign(r,data);desenha();
+}
+async function excluir(id){
+  const r=REG.find(x=>x.id===id);if(!r||!confirm('Excluir o registro de '+r.codigo+' — '+(r.descricao||'')+' ('+num(r.qtd_solicitada)+')?'))return;
+  const {error}=await db.from('ruptura_registros').delete().eq('id',id);
+  if(error)return alert('Não consegui excluir: '+error.message);
+  REG=REG.filter(x=>x.id!==id);desenha();
+}
+function excel(){
+  if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página.');
+  const L=filtrados(),h=hoje();
+  const aoa=[['Filial','Nome filial','Código','Material','Qtd solicitada','Data solicitação','Qtd entregue','Data entrega','Status','Dias','Matrícula','Nome','SC / pedido para chegar','Observação','Registrado por','Registrado em']];
+  const dt=s=>s?new Date(String(s).slice(0,10)+'T12:00'):null;
+  L.forEach(r=>{const st=status(r),p=PEND[r.filial+'|'+r.codigo];
+    const pend=st==='atendido'||!p?'':(!p.pcs.length&&!p.scs.length?'Nada pendente':p.pcs.map(x=>'PC '+x.num+' ('+num(x.qtd)+', entrega '+brP(x.entrega)+')').concat(p.scs.map(x=>'SC '+x.num+' ('+num(x.qtd)+', sem pedido)')).join('; '));
+    aoa.push([r.filial,FIL[r.filial]||'',r.codigo,r.descricao,Number(r.qtd_solicitada),dt(r.data_solicitacao),r.qtd_entregue==null?null:Number(r.qtd_entregue),dt(r.data_entrega),ST_TXT[st],
+      st==='atendido'&&r.data_entrega?dias(r.data_solicitacao,r.data_entrega):dias(r.data_solicitacao,h),r.matricula,r.nome,pend,r.observacao,r.criado_por,dt(r.criado_em)])});
+  const ws=XLSX.utils.aoa_to_sheet(aoa,{cellDates:true});
+  for(let i=1;i<aoa.length;i++)[5,7,15].forEach(c=>{const x=ws[XLSX.utils.encode_cell({r:i,c})];if(x)x.z='dd/mm/yyyy'});
+  ws['!autofilter']={ref:ws['!ref']};ws['!cols']=aoa[0].map((c,i)=>({wch:i===3||i===12?50:Math.max(11,c.length+2)}));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Ruptura');XLSX.writeFile(wb,'indicador_ruptura_'+h+'.xlsx');
+}
+
+// ── início (depois do login conferido pelo bq-acesso.js) ──
+async function iniciar(){
+  if(iniciar.ok)return;iniciar.ok=1;
+  if(!pode())document.body.classList.add('so-ver');
+  const {data}=await db.from('filiais').select('filial,nome_filial').order('filial');
+  (data||[]).forEach(f=>FIL[f.filial]=f.nome_filial);
+  const ops=Object.entries(FIL).map(([f,n])=>'<option value="'+esc(f)+'">'+esc(f+' — '+n)+'</option>').join('');
+  $('f-filial').innerHTML='<option value="">Escolha…</option>'+ops;$('t-filial').innerHTML='<option value="">Todas</option>'+ops;
+  let ult='';try{ult=localStorage.getItem('ruptura_filial')||''}catch(e){}
+  if(ult&&FIL[ult])$('f-filial').value=ult;
+  $('f-data').value=hoje();
+  $('f-filial').onchange=filialMudou;
+  $('f-codigo').oninput=()=>{clearTimeout(tCod);tCod=setTimeout(olhaCodigo,350)};
+  $('f-mat').oninput=()=>{clearTimeout(tMat);tMat=setTimeout(olhaMatricula,450)};
+  // Enter passa para o próximo campo; no último, adiciona
+  const ordem=['f-filial','f-codigo','f-qtd','f-data','f-mat','f-nome','f-obs'];
+  ordem.forEach((id,i)=>$(id).addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();if(i===ordem.length-1)adicionar();else $(ordem[i+1]).focus()}));
+  carregar();
+}
+document.addEventListener('bq-acesso-ok',iniciar);
+</script>
+<script src="/bq-acesso.js" data-painel="index"></script>
+</body>
+</html>
