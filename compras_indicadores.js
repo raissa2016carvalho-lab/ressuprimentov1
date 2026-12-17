@@ -83,8 +83,10 @@
     return {n:ps.length,nL:L.length,lm:L.length?_media(L):null,med:L.length?L[Math.floor(L.length/2)]:null,p90:L.length?L[Math.floor(L.length*0.9)]:null,
       nP:comP.length,vP,pmp,pms,p30:vP?v30/vP*100:null,v:ps.reduce((t,p)=>t+p.valor,0),semP:ps.length-comP.length};
   }
-  function meta(){let m={};try{m=JSON.parse(localStorage.getItem('compras_ind_meta')||'{}')}catch(e){}if(m.lead===undefined)m.lead=18;return m}
-  window.miMeta=(k,v)=>{let m=meta();m[k]=v===''?null:Number(String(v).replace(',','.'));localStorage.setItem('compras_ind_meta',JSON.stringify(m));render()};
+  // metas gravadas no banco (tabela indicadores_metas, painel 'compras'), valendo para todos — bq-metas.js
+  const METAS=BQMetas('compras','compras_ind_meta',()=>{if($('mi-corpo')&&MI.dados)render()});
+  function meta(){let m=METAS.get();if(m.lead===undefined)m.lead=18;return m}
+  window.miMeta=(k,v)=>METAS.set(k,v);
   window.miSet=(k,v)=>{MI.f[k]=v;render()};
   window.miAtalho=t=>{let h=new Date(),y=h.getFullYear(),mo=h.getMonth();
     if(t==='mes'){MI.f.sde=iso(new Date(y,mo,1));MI.f.sate=iso(h)}
@@ -251,7 +253,7 @@
         '<div class="ind-card ind-w2"><div class="ind-h">💳 Condições de pagamento por mês · '+mesTxt(meses[0])+' a '+mesTxt(meses[k-1])+' <span class="herdado">(mês da emissão do pedido · passe o mouse para ver pedidos e valor)</span></div>'+condMat+'</div>'+
       '</div>'+
       '<div class="herdado" style="margin:10px 2px">Regras: mês = mês da <b>emissão do pedido</b>; todos os pedidos, qualquer status. <b>M02C21</b>: média de dias úteis (seg a sex, sem feriados nacionais) entre a aprovação da SC na alçada e a emissão do pedido (regra do SLA; pedido sem SC ou sem aprovação na alçada fica fora); meta é o máximo. '+
-        '<b>M02C86</b>: prazo médio de pagamento em dias, ponderado pelo valor do pedido; dias da condição = média das parcelas ("30,60,90 DDL" = 60), à vista/antecipado = 0, parte antecipada entra com 0 pelo % ("50% antecipado + 50% 30 DDL" = 15), cartão em N vezes = parcelas de 30 dias; condição sem dias (ex.: "20 PARCELAS") fica fora; meta é o mínimo. Metas ficam salvas neste computador.</div>'+
+        '<b>M02C86</b>: prazo médio de pagamento em dias, ponderado pelo valor do pedido; dias da condição = média das parcelas ("30,60,90 DDL" = 60), à vista/antecipado = 0, parte antecipada entra com 0 pelo % ("50% antecipado + 50% 30 DDL" = 15), cartão em N vezes = parcelas de 30 dias; condição sem dias (ex.: "20 PARCELAS") fica fora; meta é o mínimo. Metas ficam gravadas no banco e valem para todos (só quem tem acesso de edição ao painel altera).</div>'+
       '</div></div><div id="mi-tip" class="ind-tip"></div>';
     let el=$('mi-ind'),tip=$('mi-tip');
     el.onmousemove=e=>{let t=e.target.closest('[data-tip]');if(!t){tip.style.display='none';return}let p=t.dataset.tip.split('|');
@@ -273,8 +275,8 @@
       '<label title="Filtra os cards, rankings e listas (os gráficos mês a mês seguem o Histórico)">De<input type="date" value="'+esc(F.sde==='hist'?'':F.sde)+'" onchange="miSet(\'sde\',this.value)"></label>'+
       '<label>Até<input type="date" value="'+esc(F.sate)+'" onchange="miSet(\'sate\',this.value)"></label>'+
       '<div class="ind-atalhos">'+[['mes','Este mês'],['ant','Mês passado'],['30','30 dias'],['ano','Este ano'],['hist','Todo o histórico']].map(([v,t])=>'<button class="tit-bt" onclick="miAtalho(\''+v+'\')">'+t+'</button>').join('')+'</div>'+
-      '<label>Meta M02C21 (dias úteis, máx.)<input type="number" step="0.1" min="0" value="'+(mt.lead??'')+'" placeholder="ex.: 18" onchange="miMeta(\'lead\',this.value)"></label>'+
-      '<label>Meta M02C86 (dias, mín.)<input type="number" step="0.1" min="0" value="'+(mt.prazo??'')+'" placeholder="sem meta" onchange="miMeta(\'prazo\',this.value)"></label>'+
+      '<label>Meta M02C21 (dias úteis, máx.)<input type="number" step="0.1" min="0" value="'+(mt.lead??'')+'"'+(METAS.pode()?'':' disabled title="Somente visualização"')+' placeholder="ex.: 18" onchange="miMeta(\'lead\',this.value)"></label>'+
+      '<label>Meta M02C86 (dias, mín.)<input type="number" step="0.1" min="0" value="'+(mt.prazo??'')+'"'+(METAS.pode()?'':' disabled title="Somente visualização"')+' placeholder="sem meta" onchange="miMeta(\'prazo\',this.value)"></label>'+
       '<button class="tit-bt az" style="margin-top:12px" onclick="miExcel()">⬇ Excel</button><button class="tit-bt" onclick="miRecarregar()">↻ Recarregar</button></aside>';
   }
   // filtro com caixinhas: nenhum marcado = todos os status
