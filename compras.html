@@ -264,7 +264,10 @@ canvas{max-height:220px}
     <div class="ct">
       <div class="ct-head" style="justify-content:space-between">
         <span class="ct-title">Pedidos — Base</span>
-        <input class="sbox" id="s-ped" placeholder="Buscar pedido, fornecedor..." oninput="pedPg=1;_debounce('ped',renderPedTable)" style="width:220px">
+        <span style="display:flex;gap:8px;align-items:center">
+          <input class="sbox" id="s-ped" placeholder="Buscar pedido, fornecedor..." oninput="pedPg=1;_debounce('ped',renderPedTable)" style="width:220px">
+          <button id="bt-ped-xls" onclick="pedExcel()" title="Baixa em Excel os pedidos dos filtros de cima (e da busca), com todas as datas do lead time para conferir" style="background:#1d6f42;color:#fff;border:0;border-radius:6px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap">⬇ Excel</button>
+        </span>
       </div>
       <div class="ct-body"><table>
         <thead><tr><th>Nº Pedido</th><th>Emissão</th><th>Filial</th><th>Fornecedor</th><th>Comprador</th><th class="r">Valor Total</th><th>Cond. Pag.</th><th>Tipo</th><th>SC</th><th class="r">Lead Time</th></tr></thead>
@@ -893,6 +896,56 @@ async function renderPedTable(){
     <td><span class="bdg ${r.sem_sc==="COM SC"?"bc":"bs"}">${r.sem_sc||"–"}</span></td>
     <td class="r">${r.leadtime_dias!=null?r.leadtime_dias+" d":"–"}</td></tr>`).join("");
   renderPag("pg-ped",pages,pedPg,p=>{pedPg=p;renderPedTable();});
+}
+// ── Excel dos pedidos (para conferir as datas do lead time) ──────────────────
+// Mesmos filtros da tela (período pela emissão do pedido, comprador/setor, grupo, filial e a busca), direto da tabela pedidos.
+// Lead time = dias úteis da aprovação da SC na alçada (último nível liberado) até a emissão do pedido (calculado no upload_compras.py).
+async function pedExcel(){
+  if(!window.XLSX||!XLSX.utils) return alert("Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.");
+  const bt=document.getElementById("bt-ped-xls"), txt=bt.textContent, f=filtrosAtuais(), q=(document.getElementById("s-ped").value||"").trim();
+  const cols="C7_FILIAL,DESC_FILIAL,C7_NUM,C7_NUMSC,TIPO_SC,STATUS_SC,EMISSAO_SC,APROVACAO_SC,APROV_ALCADA_SC,EMISSAO_PEDIDO,leadtime_dias,APROVACAO_PEDIDO,ENTREGA_PEDIDO,EMISSAO_NOTA,ENTRADA_NOTA,STATUS_PEDIDO,TIPO_PEDIDO,SEM_SC,C7_CONTRA,Comp,FORNECEDOR,DESC_GRPPROD,COND_PAG,C7_TOTAL";
+  const qs=["select="+cols,"order=EMISSAO_PEDIDO.asc,C7_FILIAL.asc,C7_NUM.asc"], lst=a=>"("+a.map(x=>'"'+String(x).replace(/"/g,'\\"')+'"').join(",")+")";
+  if(f.p_ini) qs.push("EMISSAO_PEDIDO=gte."+f.p_ini);
+  if(f.p_fim) qs.push("EMISSAO_PEDIDO=lte."+f.p_fim);
+  if(f.p_comp) qs.push("Comp=in."+encodeURIComponent(lst(f.p_comp.split("|"))));
+  if(f.p_grp) qs.push("C7_GRPPROD=eq."+encodeURIComponent(f.p_grp));
+  if(f.p_fil) qs.push("C7_FILIAL=eq."+encodeURIComponent(f.p_fil.trim()));
+  if(q){const w="*"+q.replace(/[(),*"]/g," ")+"*";qs.push("or="+encodeURIComponent("(C7_NUM.ilike."+w+",FORNECEDOR.ilike."+w+",Comp.ilike."+w+",DESC_FILIAL.ilike."+w+")"));}
+  let rows=[];
+  try{
+    for(let o=0;;o+=1000){
+      bt.disabled=true; bt.textContent="Baixando... "+rows.length.toLocaleString("pt-BR");
+      const r=await fetch(SUPA_URL+"/rest/v1/pedidos?"+qs.join("&"),{headers:{...H,Range:o+"-"+(o+999)}});
+      if(!r.ok) throw new Error(r.status+": "+(await r.text()).slice(0,200));
+      const d=await r.json(); rows=rows.concat(d); if(d.length<1000) break;
+    }
+  }catch(e){ alert("Não consegui baixar os pedidos: "+e.message); bt.disabled=false; bt.textContent=txt; return; }
+  bt.disabled=false; bt.textContent=txt;
+  if(!rows.length) return alert("Nenhum pedido com esses filtros.");
+  const D=s=>{s=String(s||"").slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return null;const[a,m,d]=s.split("-").map(Number);return new Date(a,m-1,d);};
+  const tem=v=>String(v==null?"":v).trim()!=="";
+  const motivo=r=>{ if(r.leadtime_dias!=null) return "";
+    if(tem(r.C7_CONTRA)) return "Pedido de contrato (medição)";
+    if(!tem(r.C7_NUMSC)||r.SEM_SC==="SEM SC") return "Pedido sem SC";
+    if(!D(r.APROV_ALCADA_SC)) return "SC sem aprovação na alçada";
+    if(D(r.EMISSAO_PEDIDO)&&D(r.APROV_ALCADA_SC)>D(r.EMISSAO_PEDIDO)) return "SC aprovada depois do pedido";
+    return "Sem lead time"; };
+  const cab=["Filial","Nome filial","Pedido","SC","Tipo SC","Status SC","Emissão SC","Aprovação SC","Aprovação SC na alçada (início do lead time)",
+    "Emissão do pedido (fim do lead time)","Lead time (dias úteis)","Dias corridos (alçada → pedido)","Por que não tem lead time",
+    "Aprovação do pedido","Entrega prevista","Emissão NF","Entrada NF","Status pedido","Tipo pedido","Contrato","Comprador","Fornecedor","Grupo","Cond. pagamento","Valor"];
+  const aoa=[cab];
+  rows.forEach(r=>{const a=D(r.APROV_ALCADA_SC),e=D(r.EMISSAO_PEDIDO);
+    const t=v=>String(v==null?"":v).trim();
+    aoa.push([t(r.C7_FILIAL),t(r.DESC_FILIAL),t(r.C7_NUM),t(r.C7_NUMSC),t(r.TIPO_SC),t(r.STATUS_SC),
+      D(r.EMISSAO_SC),D(r.APROVACAO_SC),a,e,r.leadtime_dias==null?null:Number(r.leadtime_dias),a&&e?Math.round((e-a)/864e5):null,motivo(r),
+      D(r.APROVACAO_PEDIDO),D(r.ENTREGA_PEDIDO),D(r.EMISSAO_NOTA),D(r.ENTRADA_NOTA),t(r.STATUS_PEDIDO),t(r.TIPO_PEDIDO),t(r.C7_CONTRA),
+      t(r.Comp),t(r.FORNECEDOR),t(r.DESC_GRPPROD),t(r.COND_PAG),r.C7_TOTAL==null?null:Number(r.C7_TOTAL)]);});
+  const ws=XLSX.utils.aoa_to_sheet(aoa,{cellDates:true}), datas=[6,7,8,9,13,14,15,16];
+  for(let i=1;i<aoa.length;i++){datas.forEach(c=>{const x=ws[XLSX.utils.encode_cell({r:i,c})];if(x)x.z="dd/mm/yyyy";});
+    const v=ws[XLSX.utils.encode_cell({r:i,c:24})];if(v)v.z="#,##0.00";}
+  ws["!autofilter"]={ref:ws["!ref"]}; ws["!cols"]=cab.map((c,i)=>({wch:datas.includes(i)?Math.min(Math.max(12,c.length*0.6),24):Math.max(10,Math.min(c.length+2,30))}));
+  const per=(f.p_ini||"inicio")+"_a_"+(f.p_fim||"hoje"), wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,"Pedidos");
+  XLSX.writeFile(wb,"pedidos_leadtime_"+per+".xlsx");
 }
 // ── RENDER INDICADORES ────────────────────────────────────────────────────────
 function renderIndicadores(){
