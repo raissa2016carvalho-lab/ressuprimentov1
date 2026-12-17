@@ -149,11 +149,13 @@ def sync_scs(conn):
             ON u.num = LTRIM(RTRIM(p.C7_NUM))
             AND u.fil = LTRIM(RTRIM(p.C7_FILIAL))
         -- aprovação da SC pela alçada (LWHSOLCOMPRAS: SC × níveis de aprovação). A SC só conta como aprovada quando
-        -- todos os níveis foram liberados; a data é a da última liberação. Início do SLA de compras.
+        -- nenhum nível está pendente e há aprovação; a data é a da última APROVAÇÃO (CR_STATUS 03 = liberado,
+        -- 05 = liberado por outro aprovador). Rejeição/bloqueio (06/07) não conta. Início do SLA de compras.
         LEFT JOIN (
             SELECT LTRIM(RTRIM(C1_FILIAL)) AS fil, LTRIM(RTRIM(C1_NUM)) AS num,
                    CASE WHEN SUM(CASE WHEN ISNULL(LTRIM(RTRIM(CR_DATALIB)),'') = '' THEN 1 ELSE 0 END) = 0
-                        THEN MAX(LTRIM(RTRIM(CR_DATALIB))) END AS APROV_ALCADA
+                        THEN MAX(CASE WHEN LTRIM(RTRIM(CR_STATUS)) IN ('03','05')
+                                      THEN NULLIF(LTRIM(RTRIM(CR_DATALIB)),'') END) END AS APROV_ALCADA
             FROM BEQ_LWH.dbo.LWHSOLCOMPRAS
             WHERE ISNULL(D_E_L_E_T_,'') <> '*'
             GROUP BY LTRIM(RTRIM(C1_FILIAL)), LTRIM(RTRIM(C1_NUM))
@@ -298,10 +300,13 @@ def sync_pedidos(conn):
     # até a EMISSÃO do pedido, em DIAS ÚTEIS (seg a sex, sem os feriados da tabela
     # feriados do Supabase). Conta os dias úteis depois do início até o fim, inclusive (igual à aba SLA).
     # Pedido de contrato, sem SC, SC sem aprovação na alçada ou SC aprovada depois do pedido fica sem lead time.
+    # Data da aprovação na alçada = última APROVAÇÃO (CR_STATUS 03/05), sem nível pendente. Rejeição/bloqueio
+    # (06/07) não conta: ex. SC REGXFR aprovada em 02/01/2026 e com nível 02 rejeitado em 26/05/2026, depois do pedido.
     SQL_ALC = """
         SELECT LTRIM(RTRIM(C1_FILIAL)) AS fil, LTRIM(RTRIM(C1_NUM)) AS num,
                CASE WHEN SUM(CASE WHEN ISNULL(LTRIM(RTRIM(CR_DATALIB)),'') = '' THEN 1 ELSE 0 END) = 0
-                    THEN MAX(LTRIM(RTRIM(CR_DATALIB))) END AS aprov
+                    THEN MAX(CASE WHEN LTRIM(RTRIM(CR_STATUS)) IN ('03','05')
+                                  THEN NULLIF(LTRIM(RTRIM(CR_DATALIB)),'') END) END AS aprov
         FROM BEQ_LWH.dbo.LWHSOLCOMPRAS
         WHERE ISNULL(D_E_L_E_T_,'') <> '*'
         GROUP BY LTRIM(RTRIM(C1_FILIAL)), LTRIM(RTRIM(C1_NUM))
