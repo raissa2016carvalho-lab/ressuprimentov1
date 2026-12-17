@@ -294,7 +294,8 @@ def sync_pedidos(conn):
     # fornecedor
     df["FORNECEDOR"] = df["NOME_FORNECEDOR"] if "NOME_FORNECEDOR" in df.columns else df.get("C7_FORNECE","")
 
-    # lead time = regra do SLA (tabela 6.2): da aprovação da SC na alçada (último nível liberado, LWHSOLCOMPRAS)
+    # lead time = regra do SLA (tabela 6.2): da aprovação da SC na alçada (último nível liberado, LWHSOLCOMPRAS;
+    # pedido com mais de uma SC = a aprovação mais antiga entre elas)
     # até a EMISSÃO do pedido, em DIAS ÚTEIS (seg a sex, sem os feriados da tabela
     # feriados do Supabase). Conta os dias úteis depois do início até o fim, inclusive (igual à aba SLA).
     # Pedido de contrato, sem SC, SC sem aprovação na alçada ou SC aprovada depois do pedido fica sem lead time.
@@ -326,7 +327,31 @@ def sync_pedidos(conn):
         contratos = {}
     df["C7_CONTRA"] = df.apply(lambda r: contratos.get((str(r.get("C7_NUM") or "").strip(), str(r.get("C7_FILIAL") or "").strip())), axis=1)
     print("   " + str(int(df["C7_CONTRA"].notna().sum())) + " pedidos de contrato (medição)")
-    df["APROV_ALCADA_SC"] = df.apply(lambda r: alc.get((str(r.get("C7_FILIAL") or "").strip(), str(r.get("C7_NUMSC") or "").strip())), axis=1)
+    # Pedido que atende mais de uma SC: o lead time conta da aprovação MAIS ANTIGA entre as SCs do pedido
+    # (decisão de 17/12/2026; ~9% dos pedidos de 2026 têm mais de uma SC). SC ainda sem aprovação na alçada não entra;
+    # se nenhuma SC do pedido foi aprovada, fica sem lead time.
+    try:
+        ps = pd.read_sql("""
+            SELECT LTRIM(RTRIM(C7_NUM)) AS num, LTRIM(RTRIM(C7_FILIAL)) AS fil, LTRIM(RTRIM(C7_NUMSC)) AS sc
+            FROM BEQ_LWH.dbo.LWHSC7010
+            WHERE ISNULL(LTRIM(RTRIM(C7_NUMSC)),'') <> ''
+            GROUP BY LTRIM(RTRIM(C7_NUM)), LTRIM(RTRIM(C7_FILIAL)), LTRIM(RTRIM(C7_NUMSC))
+        """, conn)
+        scs_ped = {}
+        for r in ps.itertuples():
+            scs_ped.setdefault((str(r.num).strip(), str(r.fil).strip()), set()).add(str(r.sc).strip())
+        print("   " + str(sum(1 for v in scs_ped.values() if len(v) > 1)) + " pedidos com mais de uma SC (lead time pela aprovação mais antiga)")
+    except Exception as e:
+        print("   (não consegui ler as SCs de cada pedido: " + str(e) + "; usando só a SC principal)")
+        scs_ped = {}
+    def aprov_mais_antiga(r):
+        fil = str(r.get("C7_FILIAL") or "").strip()
+        scs = set(scs_ped.get((str(r.get("C7_NUM") or "").strip(), fil), set()))
+        principal = str(r.get("C7_NUMSC") or "").strip()
+        if principal: scs.add(principal)
+        datas = [alc[(fil, sc)] for sc in scs if alc.get((fil, sc))]
+        return min(datas) if datas else None
+    df["APROV_ALCADA_SC"] = df.apply(aprov_mais_antiga, axis=1)
     try:
         feriados = [str(x["dia"])[:10] for x in sb.table("feriados").select("dia").execute().data]
     except Exception as e:

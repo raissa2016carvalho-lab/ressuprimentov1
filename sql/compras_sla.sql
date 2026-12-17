@@ -249,3 +249,9 @@ returns json language sql stable security definer set search_path to 'public' as
   from mv_compras_sla where p_ini is null or emissao >= p_ini
 $$;
 grant execute on function public.compras_sla_dados(date) to anon, authenticated;
+
+-- 14) pedido com mais de uma SC (17/12/2026): início do SLA e do lead time = aprovação MAIS ANTIGA entre as SCs do pedido.
+--     O upload_compras.py grava essa data em pedidos.APROV_ALCADA_SC; a vw_compras_sla passou a ler o início de lá
+--     (antes: SC principal, MAX(C7_NUMSC)). Migration compras_sla_inicio_pela_aprov_do_pedido:
+--       inicio = NULLIF(TRIM(p."APROV_ALCADA_SC"), '')::date   (no lugar de sc.aprov::date)
+--     No dia da troca era idêntico ao cálculo antigo (24.356 de 24.356); muda depois que o script novo rodar.
