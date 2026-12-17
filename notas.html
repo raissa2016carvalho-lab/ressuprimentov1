@@ -4,6 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Notas Fiscais</title>
 <script src="vendor/supabase-2.118.0.js"></script>
+<script src="/bq-metas.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <link rel="stylesheet" href="/padrao.css"><style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -1114,8 +1115,10 @@ const IND_COR={ok:'#257de0',fora:'#f47230',tempo:'#257de0',mediana:'#00b894',met
 const IND_MESN=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 const indMesTxt=m=>m?IND_MESN[+m.slice(5,7)-1]+'/'+m.slice(2,4):'';
 const indMesLongo=m=>m?['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'][+m.slice(5,7)-1]+' de '+m.slice(0,4):'';
-function indMeta(){try{return JSON.parse(localStorage.getItem('ind_meta')||'{}')}catch(e){return {}}}
-function indMetaSalvar(k,v){let m=indMeta();m[k]=v===''?null:Number(String(v).replace(',','.'));localStorage.setItem('ind_meta',JSON.stringify(m));render()}
+// metas gravadas no banco (tabela indicadores_metas, painel 'notas'), valendo para todos — bq-metas.js
+const IND_METAS=BQMetas('notas','ind_meta',()=>{try{if(!MODO_RECEB&&aba==='ind')render()}catch(e){}});
+function indMeta(){return IND_METAS.get()}
+function indMetaSalvar(k,v){IND_METAS.set(k,v)}
 const indPct=(a,b)=>b?a/b*100:null;
 const indN=(v,c)=>v==null||isNaN(v)?'—':Number(v).toLocaleString('pt-BR',{maximumFractionDigits:c==null?1:c});
 const indRmi=v=>{v=Number(v)||0;let a=Math.abs(v);return a>=1e6?'R$ '+indN(v/1e6,2)+' mi':a>=1e3?'R$ '+indN(v/1e3,0)+' mil':fmtR0(v)};
@@ -1312,7 +1315,7 @@ function renderIndicadores(){
       '<div class="ind-card"><div class="ind-h">🐌 Medições mais demoradas · '+selTxt+'</div>'+lentasHtml+'</div>'+
       '<div class="ind-card ind-w2"><div class="ind-h">📅 Mês a mês <span class="herdado">(clique num mês para usar ele no De / Até; em azul os meses dentro do De / Até)</span></div><div style="overflow-x:auto">'+tab+'</div></div>'+
     '</div>'+
-    '<div class="herdado" style="margin:10px 2px">Regras: mês = mês do(a) <b>'+esc(indCampoTxt())+'</b> (filtro Período pela; vencimento = vencimento real, sem ele o original, a primeira parcela a vencer). <b>M03C15</b>: medição encerrada com menos de 10 dias antes do vencimento do título no contas a pagar (vencimento real; sem ele, o original; com várias parcelas, a primeira a vencer); valor = valor do pedido da medição; medição sem título/vencimento fica fora da conta. <b>M03C20</b>: dias corridos da criação ao encerramento, média ponderada pelo valor da medição (soma de dias × valor ÷ soma do valor); a média simples aparece para comparar. Metas ficam salvas neste computador.</div>'+
+    '<div class="herdado" style="margin:10px 2px">Regras: mês = mês do(a) <b>'+esc(indCampoTxt())+'</b> (filtro Período pela; vencimento = vencimento real, sem ele o original, a primeira parcela a vencer). <b>M03C15</b>: medição encerrada com menos de 10 dias antes do vencimento do título no contas a pagar (vencimento real; sem ele, o original; com várias parcelas, a primeira a vencer); valor = valor do pedido da medição; medição sem título/vencimento fica fora da conta. <b>M03C20</b>: dias corridos da criação ao encerramento, média ponderada pelo valor da medição (soma de dias × valor ÷ soma do valor); a média simples aparece para comparar. Metas ficam gravadas no banco e valem para todos (só quem tem acesso de edição ao painel altera).</div>'+
     '</div></div><div id="ind-tip" class="ind-tip"></div>';
   let box=$('ind'),tip=$('ind-tip');
   box.onmousemove=e=>{let t=e.target.closest('[data-tip]');if(!t){tip.style.display='none';return}let p=t.dataset.tip.split('|');
@@ -1332,8 +1335,8 @@ function indFiltrosHtml(fils,sets,meses,sel,mt){
     '<label title="Filtra os cards, rankings, setor e listas (os gráficos mês a mês seguem o Histórico)">De<input type="date" value="'+esc(IND_F.sde==='hist'?'':IND_F.sde)+'" onchange="IND_F.sde=this.value;render()"></label>'+
     '<label>Até<input type="date" value="'+esc(IND_F.sate)+'" onchange="IND_F.sate=this.value;render()"></label>'+
     '<div class="ind-atalhos">'+[['mes','Este mês'],['ant','Mês passado'],['30','30 dias'],['ano','Este ano'],['hist','Todo o histórico']].map(([v,t])=>'<button class="tit-bt" onclick="indAtalho(\''+v+'\')">'+t+'</button>').join('')+'</div>'+
-    '<label>Meta M03C15 (% máx.)<input type="number" step="0.1" min="0" value="'+(mt.pct??'')+'" placeholder="ex.: 10" onchange="indMetaSalvar(\'pct\',this.value)"></label>'+
-    '<label>Meta M03C20 (dias)<input type="number" step="0.1" min="0" value="'+(mt.tempo??'')+'" placeholder="ex.: 3" onchange="indMetaSalvar(\'tempo\',this.value)"></label>'+
+    '<label>Meta M03C15 (% máx.)<input type="number" step="0.1" min="0" value="'+(mt.pct??'')+'"'+(IND_METAS.pode()?'':' disabled title="Somente visualização"')+' placeholder="ex.: 10" onchange="indMetaSalvar(\'pct\',this.value)"></label>'+
+    '<label>Meta M03C20 (dias)<input type="number" step="0.1" min="0" value="'+(mt.tempo??'')+'"'+(IND_METAS.pode()?'':' disabled title="Somente visualização"')+' placeholder="ex.: 3" onchange="indMetaSalvar(\'tempo\',this.value)"></label>'+
     '<button class="tit-bt az" style="margin-top:12px" onclick="excelIndicadores()">⬇ Excel</button><button class="tit-bt" onclick="TIT=null;render()">↻ Recarregar</button></aside>';
 }
 function excelIndicadores(){

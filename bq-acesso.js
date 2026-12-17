@@ -139,7 +139,7 @@
     if (nivel === 'editar' || nivel === 'ver') {
       if (nivel === 'ver') somenteVer(cliente());
       soltar();
-      window.BQ_ACESSO = { painel: PAINEL, email: email, nivel: nivel };
+      window.BQ_ACESSO = { painel: PAINEL, email: email, nivel: nivel, cli: cliente() };
       document.dispatchEvent(new CustomEvent('bq-acesso-ok', { detail: { email: email, nivel: nivel } }));
     } else semAcesso(email);
   }
