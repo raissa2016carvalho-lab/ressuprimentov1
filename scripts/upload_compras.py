@@ -266,6 +266,35 @@ def sync_pedidos(conn):
     except Exception as e:
         print("   (não consegui buscar o grupo pela SC: " + str(e) + ")")
 
+    # Grupo sem descrição: a view tira a descrição do cadastro de grupos (LWHSBM010), e um grupo que não
+    # está cadastrado lá vem com DESC_GRPPROD vazio (ex.: 5010 - revenda distribuidoras, dez/2026), caindo
+    # em "Sem grupo" nos Indicadores. Usa a descrição que a SC traz para o mesmo grupo (C1_DESCGRP).
+    SQL_DESC_GRP = """
+        SELECT LTRIM(RTRIM(C1_GRPRD)) AS grp, MAX(LTRIM(RTRIM(C1_DESCGRP))) AS dgrp
+        FROM BEQ_LWH.dbo.LWHSC1010
+        WHERE ISNULL(LTRIM(RTRIM(C1_GRPRD)),'') <> ''
+          AND ISNULL(LTRIM(RTRIM(C1_DESCGRP)),'') <> ''
+        GROUP BY LTRIM(RTRIM(C1_GRPRD))
+    """
+    try:
+        sem_desc = df["C7_GRPPROD"].notna() & (df["C7_GRPPROD"].astype(str).str.strip() != "") & \
+                   (df["DESC_GRPPROD"].isna() | df["DESC_GRPPROD"].astype(str).str.strip().isin(["", "None", "nan"]))
+        if sem_desc.any():
+            g = pd.read_sql(SQL_DESC_GRP, conn)
+            descs = {str(r.grp).strip(): str(r.dgrp).strip() for r in g.itertuples()}
+            preenchidos, faltam = 0, set()
+            for i in df.index[sem_desc]:
+                cod = str(df.at[i, "C7_GRPPROD"]).strip()
+                if cod in descs:
+                    df.at[i, "DESC_GRPPROD"] = descs[cod]
+                    preenchidos += 1
+                else:
+                    faltam.add(cod)
+            print("   descrição do grupo preenchida pela SC em " + str(preenchidos) + " de " + str(int(sem_desc.sum())) + " pedidos"
+                  + (" (sem descrição em lugar nenhum: " + ", ".join(sorted(faltam)) + ")" if faltam else ""))
+    except Exception as e:
+        print("   (não consegui buscar a descrição do grupo pela SC: " + str(e) + ")")
+
     # datas
     for c in ["EMISSAO_PEDIDO","APROVACAO_PEDIDO","ENTREGA_PEDIDO",
               "EMISSAO_NOTA","ENTRADA_NOTA","EMISSAO_SC","APROVACAO_SC"]:
