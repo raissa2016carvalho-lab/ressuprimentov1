@@ -28,6 +28,9 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:13
 .tabs{background:var(--surface);border-bottom:1px solid var(--border);padding:0 24px;display:flex;gap:4px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
 .tab{padding:14px 22px;font-size:13px;font-weight:500;color:var(--muted);background:none;border:none;cursor:pointer;border-bottom:3px solid transparent;transition:.2s}
 .tab:hover{color:var(--text)} .tab.active{color:var(--orange);border-bottom-color:var(--orange);font-weight:600}
+.ind-subtabs{background:#f8fafc;border-bottom:1px solid var(--border);padding:8px 24px;gap:6px}
+.ind-subtabs button{padding:6px 14px;font-size:12.5px;font-weight:500;color:var(--muted);background:#fff;border:1px solid var(--border);border-radius:16px;cursor:pointer}
+.ind-subtabs button:hover{color:var(--text)} .ind-subtabs button.on{background:var(--orange);border-color:var(--orange);color:#fff;font-weight:600}
 
 .filters{background:var(--surface);padding:12px 24px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--border)}
 .fl{font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.8px}
@@ -103,6 +106,13 @@ canvas{max-height:220px}
 .cmp-note{font-size:11px;color:var(--muted);padding:0 24px 0}
 .cmp-barra{position:relative}
 @media(max-width:750px){.cmp-dd{position:static}.cmp-dd-panel{width:auto;left:16px;right:16px;top:auto;margin-top:4px}}
+/* filtro com caixinhas (Status do pedido) — mesmo estilo de notas.html */
+.set-ck{position:relative;font-size:13px;text-transform:none;font-weight:500;color:#191919;margin-bottom:6px}.set-ck summary{list-style:none;cursor:pointer;border:1px solid #cbd5e1;border-radius:8px;padding:6px 26px 6px 8px;background:#fff;min-width:120px;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.set-ck summary::after{content:'▾';position:absolute;right:8px;top:6px;color:#64748b}.set-ck summary.on{border-color:#1e40af;background:#eff6ff;font-weight:700;color:#1e40af}.set-ck summary::-webkit-details-marker{display:none}
+.set-ck>div{position:absolute;z-index:50;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 8px 24px rgba(15,23,42,.15);padding:6px;min-width:220px;max-height:320px;overflow:auto;margin-top:4px}
+.tit-side .set-ck>div{position:static;box-shadow:none;max-height:260px;margin:4px 0 2px}
+.set-ck>div input[type=checkbox]{width:auto!important;flex:none;margin:0;padding:0}.set-ck>div label{justify-content:flex-start;margin:0!important}
+.set-ck>div label{display:flex!important;flex-direction:row!important;gap:6px;align-items:center;padding:4px 6px;border-radius:6px;cursor:pointer;font-size:13px!important;font-weight:500!important;text-transform:none!important;color:#191919!important;letter-spacing:0!important}.set-ck>div label:hover{background:#f1f5f9}
 /* aba Indicadores de meta (compras_indicadores.js) — mesmo visual da aba Indicadores de contratos (notas.html) */
 .tit-lay{display:flex;gap:14px;align-items:flex-start}.tit-main{flex:1;min-width:0}
 .tit-side{width:240px;flex:none;position:sticky;top:8px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:12px;max-height:calc(100vh - 16px);overflow:auto;font-size:12.5px}
@@ -125,11 +135,16 @@ canvas{max-height:220px}
 .ind-faixa-leg{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.ind-faixa-leg div{font-size:12px;color:#334155}.ind-faixa-leg b{display:block;font-size:18px}.ind-faixa-leg i{display:block;font-style:normal;font-size:11px;color:#94a3b8}.ind-sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}
 .ind-hb{display:grid;grid-template-columns:minmax(90px,38%) 1fr auto;gap:8px;align-items:center;padding:3px 0}.ind-hb-l{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#334155}.ind-hb-t{background:#f1f5f9;border-radius:4px;height:12px}.ind-hb-t div{height:12px;border-radius:0 4px 4px 0}.ind-hb-v{text-align:right;font-weight:700;min-width:80px}.ind-hb-v i{display:block;font-style:normal;font-weight:400;font-size:10.5px;color:#94a3b8}
 .ind-tab{width:100%;border-collapse:collapse;font-size:12.5px}.ind-tab th{text-align:left;font-size:11px;color:#64748b;text-transform:uppercase;border-bottom:1px solid #e2e8f0;padding:5px 6px}.ind-tab td{padding:5px 6px;border-bottom:1px solid #f1f5f9}.ind-tab .n{text-align:right;white-space:nowrap}.ind-tab tr.sel td{background:#eff6ff}.ind-tab tr.tot td{font-weight:700;border-top:2px solid #e2e8f0}.ind-tab tbody tr:hover td{background:#f8fafc}
+.sla-mes-met{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.sla-mes-met .tit-bt{width:auto!important;flex:0 0 auto!important;padding:4px 12px}.sla-mes-met .tit-bt.on{background:#1e40af;color:#fff;border-color:#1e40af}
+.cond-mat td{min-width:58px;font-weight:500;color:#334155;background:#f8fafc}.cond-mat td.vz{background:none}.cond-mat td.dias{font-weight:700;color:#1e293b}.cond-mat td.tot,.cond-mat tr.tot td{font-weight:700;background:#eef2f7}.cond-mat th.rot{text-align:left;white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis;color:#1e293b;font-weight:500;position:sticky;left:0;background:#fff}.cond-mat tr.pm td,.cond-mat tr.pm th.rot{font-weight:700;color:#5b21b6;background:#f3e8ff;border-top:2px solid #c4b5fd}.cond-mat tr.pm2 td{color:#6d28d9;background:#faf5ff}.cond-mat thead th{position:sticky;top:0;background:#fff;z-index:1}.cond-mat thead th.rot{z-index:2}
 .ind-calor{border-collapse:separate;border-spacing:2px;font-size:11.5px}.ind-calor th{font-weight:600;color:#64748b;padding:2px 4px}.ind-calor td{min-width:38px;text-align:center;padding:5px 2px;border-radius:4px;font-weight:600}.ind-calor td.vz{color:#cbd5e1}
 .ind-rampa{display:flex;align-items:center;gap:2px;font-size:11px;color:#64748b;margin-top:6px}.ind-rampa i{width:22px;height:10px;border-radius:2px}.ind-rampa span{margin:0 6px}
 .ind-tip{position:fixed;display:none;z-index:9999;background:#191919;color:#efefef;font-size:12px;padding:8px 10px;border-radius:8px;pointer-events:none;max-width:300px;box-shadow:0 4px 14px rgba(0,0,0,.25)}.ind-tip b{display:block;margin-bottom:2px;color:#fff}
 @media(max-width:900px){.ind-heros,.ind-grid{grid-template-columns:1fr}.ind-faixa-leg{grid-template-columns:1fr 1fr}}
+#sla-corpo .herdado{color:#64748b;font-size:12px;font-weight:400}#sla-corpo th{position:static;background:none}#sla-corpo td{white-space:normal}#sla-corpo .ind-tab td.n,#sla-corpo .ind-tab th.n{white-space:nowrap}
 #mi-corpo .herdado{color:#64748b;font-size:12px;font-weight:400}#mi-corpo th{position:static;background:none}#mi-corpo td{white-space:normal}#mi-corpo .ind-tab td.n,#mi-corpo .ind-tab th.n{white-space:nowrap}
+/* matriz de condições × mês: cabeçalho e 1ª coluna fixos ao rolar (precisa vencer o #mi-corpo th acima) */
+#mi-corpo .cond-mat thead th{position:sticky;top:0;background:#fff;z-index:2;box-shadow:0 1px 0 #e2e8f0}#mi-corpo .cond-mat th.rot{position:sticky;left:0;background:#fff;z-index:1}#mi-corpo .cond-mat thead th.rot{z-index:3}#mi-corpo .cond-mat tr.pm th.rot{background:#f3e8ff}
 </style>
 <link rel="stylesheet" href="/padrao.css"></head>
 <body>
@@ -156,11 +171,16 @@ canvas{max-height:220px}
 <div class="tabs">
   <button class="tab active" onclick="showScreen('scs',this,'SOLICITAÇÕES DE COMPRAS')">Solicitações de Compra</button>
   <button class="tab" onclick="showScreen('pedidos',this,'PEDIDOS (COMPRAS)')">Pedidos</button>
-  <button class="tab" onclick="showScreen('indicadores',this,'INDICADORES')">Indicadores</button>
-  <button class="tab" onclick="showScreen('metas',this,'INDICADORES DE META · M02C21 · M02C86')">📈 Indicadores de meta</button>
+  <button class="tab" id="tab-ind" onclick="showInd(indSub)">Indicadores</button>
   <button class="tab" onclick="showScreen('detalhamento',this,'DETALHAMENTO SC × PEDIDO')">Detalhamento</button>
   <button class="tab" onclick="showScreen('comparativo',this,'COMPARATIVO MENSAL')">Comparativo Mensal</button>
   <button class="tab" onclick="showScreen('precos',this,'VARIAÇÃO DE PREÇO')">Variação de Preço</button>
+</div>
+<!-- sub-abas da aba Indicadores: visão geral, metas e SLA numa aba só -->
+<div class="ind-subtabs" id="ind-sub" style="display:none">
+  <button data-s="indicadores" onclick="showInd('indicadores')">📊 Visão geral</button>
+  <button data-s="metas" onclick="showInd('metas')">📈 Metas · M02C21 · M02C86</button>
+  <button data-s="sla" onclick="showInd('sla')">⏱ SLA · tabela 6.2</button>
 </div>
 
 <div class="filters">
@@ -168,7 +188,9 @@ canvas{max-height:220px}
   <input type="date" id="f-ini">
   <span style="color:var(--muted)">→</span>
   <input type="date" id="f-fim">
-  <span class="fl" style="margin-left:8px">Comprador</span>
+  <span class="fl" style="margin-left:8px" title="Setor de quem emitiu o pedido (tabela compras_setor_usuario no Supabase; quem não está lá = OUTROS)">Setor</span>
+  <select id="f-setor" onchange="setorMudou()"><option value="">Todos</option></select>
+  <span class="fl">Comprador</span>
   <select id="f-comp"><option value="">Todos</option></select>
   <span class="fl">Grupo</span>
   <select id="f-grp"><option value="">Todos</option></select>
@@ -278,7 +300,7 @@ canvas{max-height:220px}
         <div class="cc-body" style="padding:16px"><canvas id="ch-val-comp" style="max-height:240px"></canvas></div>
       </div>
       <div class="cc">
-        <div class="cc-head"><div class="cc-title">Lead Time Médio SC→Pedido por Comprador (dias)</div></div>
+        <div class="cc-head"><div class="cc-title">Lead Time Médio por Comprador (dias úteis · SC aprovada → pedido emitido)</div></div>
         <div class="cc-body" style="padding:16px"><canvas id="ch-lead" style="max-height:240px"></canvas></div>
       </div>
     </div>
@@ -327,6 +349,8 @@ canvas{max-height:220px}
 <!-- TELA DETALHAMENTO -->
 <!-- TELA INDICADORES DE META (compras_indicadores.js) -->
 <div id="screen-metas" class="screen"><div class="main" id="mi-corpo" style="font-size:13px"></div></div>
+<!-- TELA SLA (compras_sla.js) -->
+<div id="screen-sla" class="screen"><div class="main" id="sla-corpo" style="font-size:13px"></div></div>
 
 <div id="screen-detalhamento" class="screen">
   <div class="kpi-bar" id="kpi-det"></div>
@@ -569,6 +593,28 @@ async function rpc(fn, args, N=5){
   throw new Error("banco ocupado em "+fn);
 }
 let RES=null, OPC=null;
+// ── Setor do comprador: usuário → setor (tabela compras_setor_usuario); quem não está lá = OUTROS ──
+window.COMP_SETOR={};
+const setorDe=c=>window.COMP_SETOR[String(c||"").trim()]||"OUTROS";
+window.setorDe=setorDe;
+async function carregarSetores(){
+  try{ (await sbGet("compras_setor_usuario","usuario,setor")).forEach(r=>{ window.COMP_SETOR[String(r.usuario).trim()]=String(r.setor||"OUTROS").trim().toUpperCase(); }); }
+  catch(e){ console.warn("setores:",e); }
+}
+function compsDoSetor(){ const st=document.getElementById("f-setor").value; return (OPC&&OPC.comps||[]).filter(c=>!st||setorDe(c)===st); }
+function preencherSetores(){
+  const s=document.getElementById("f-setor"),v=s.value;
+  const lista=[...new Set([...Object.values(window.COMP_SETOR),"OUTROS"])].sort((a,b)=>a==="OUTROS"?1:b==="OUTROS"?-1:a<b?-1:1);
+  s.innerHTML='<option value="">Todos</option>'+lista.map(x=>'<option value="'+x+'">'+x+'</option>').join("");
+  if([...s.options].some(o=>o.value===v)) s.value=v;
+}
+function preencherComps(){
+  const s=document.getElementById("f-comp"),v=s.value;
+  s.innerHTML='<option value="">Todos</option>';
+  compsDoSetor().forEach(c=>{const o=document.createElement("option");o.value=c;o.textContent=c;s.appendChild(o);});
+  if([...s.options].some(o=>o.value===v)) s.value=v;
+}
+function setorMudou(){ preencherComps(); }
 async function carregar(){
   setProgresso(10,"Carregando filiais...");
   try{
@@ -577,6 +623,7 @@ async function carregar(){
     setProgresso(40,"Carregando filtros...");
     // as opções dos filtros (compradores, grupos, tipos, filiais) não travam a tela: se o banco estiver ocupado,
     // a tela abre com "Todos" e as opções entram depois, sozinhas
+    await carregarSetores();
     try{ OPC = await rpc("compras_opcoes",{},2); }
     catch(e){ OPC={comps:[],grps:[],tipos:[],filiais:[]}; setTimeout(opcoesDepois,15000); }
     popularFiltros();
@@ -608,7 +655,7 @@ function preencherOpcoes(){
     (arr||[]).forEach(v=>{const o=document.createElement("option");o.value=Array.isArray(v)?v[0]:v;o.textContent=lblFn?lblFn(v):v;s.appendChild(o);});
     if([...s.options].some(o=>o.value===v)) s.value=v;
   };
-  fill("f-comp",OPC.comps); fill("f-grp",OPC.grps); fill("f-tipo",OPC.tipos);
+  preencherSetores(); preencherComps(); fill("f-grp",OPC.grps); fill("f-tipo",OPC.tipos);
   preGrupos().then(()=>{ [...document.getElementById("f-grp").options].forEach(o=>{ if(o.value) o.textContent=grpRot(o.value); }); });
   fill("f-filial",OPC.filiais,v=>nomeFilial(v[0],v[1])+" ("+String(v[0]).trim()+")");
 }
@@ -618,7 +665,7 @@ function popularFiltros(){
     s.innerHTML='<option value="">Todos</option>';
     (arr||[]).forEach(v=>{const o=document.createElement("option");o.value=Array.isArray(v)?v[0]:v;o.textContent=lblFn?lblFn(v):v;s.appendChild(o);});
   };
-  fill("f-comp",OPC.comps); fill("f-grp",OPC.grps); fill("f-tipo",OPC.tipos);
+  preencherSetores(); preencherComps(); fill("f-grp",OPC.grps); fill("f-tipo",OPC.tipos);
   // filtro de grupo com a descrição (vem depois, sem atrasar a abertura)
   preGrupos().then(()=>{ [...document.getElementById("f-grp").options].forEach(o=>{ if(o.value) o.textContent=grpRot(o.value); }); });
   fill("f-filial",OPC.filiais,v=>nomeFilial(v[0],v[1])+" ("+String(v[0]).trim()+")");
@@ -637,7 +684,10 @@ function normDate(s){
 
 function filtrosAtuais(){
   const v=id=>document.getElementById(id).value||null;
-  return {p_ini:v("f-ini"),p_fim:v("f-fim"),p_comp:v("f-comp"),p_grp:v("f-grp"),p_tipo:v("f-tipo"),p_fil:v("f-filial")};
+  // comprador escolhido; senão, com setor escolhido, todos os compradores do setor ("Nome1|Nome2|...")
+  let comp=v("f-comp");
+  if(!comp&&v("f-setor")) comp=compsDoSetor().join("|")||"(nenhum)";
+  return {p_ini:v("f-ini"),p_fim:v("f-fim"),p_comp:comp,p_grp:v("f-grp"),p_tipo:v("f-tipo"),p_fil:v("f-filial")};
 }
 async function applyFilters(){
   const fc=document.getElementById("fcount");fc.textContent="Calculando...";
@@ -653,18 +703,28 @@ function clearFilters(){
   const now=new Date(), past=new Date(); past.setFullYear(past.getFullYear()-1);
   document.getElementById("f-ini").value=past.toISOString().slice(0,10);
   document.getElementById("f-fim").value=now.toISOString().slice(0,10);
-  ["f-comp","f-grp","f-tipo","f-filial","s-det-sc","s-det-ped","s-det","f-det-status-sc","f-det-status-ped","s-pre"].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=""; });
+  ["f-setor","f-comp","f-grp","f-tipo","f-filial","s-det-sc","s-det-ped","s-det","f-det-status-sc","f-det-status-ped","s-pre"].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=""; });
+  preencherComps();
   applyFilters();
 }
 
+// aba Indicadores = três sub-abas (visão geral, metas, SLA); lembra a última aberta
+const IND_TIT={indicadores:'INDICADORES · VISÃO GERAL',metas:'INDICADORES · METAS · M02C21 · M02C86',sla:'INDICADORES · SLA DE ATENDIMENTO · SC APROVADA ATÉ O PEDIDO EMITIDO'};
+let indSub='indicadores';
+function showInd(sub){
+  indSub=sub;
+  showScreen(sub,document.getElementById('tab-ind'),IND_TIT[sub]);
+  document.querySelectorAll('#ind-sub button').forEach(b=>b.classList.toggle('on',b.dataset.s===sub));
+}
 async function showScreen(n,btn,title){
   document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
   document.querySelectorAll(".tab").forEach(b=>b.classList.remove("active"));
   document.getElementById("screen-"+n).classList.add("active");
   btn.classList.add("active");
   document.getElementById("tela-title").textContent=title;
-  // Comparativo e Indicadores de meta têm os filtros deles
-  document.querySelector(".filters").style.display = (n==="comparativo"||n==="metas") ? "none" : "";
+  document.getElementById("ind-sub").style.display = (n==="indicadores"||n==="metas"||n==="sla") ? "flex" : "none";
+  // Comparativo, Metas e SLA têm os filtros deles
+  document.querySelector(".filters").style.display = (n==="comparativo"||n==="metas"||n==="sla") ? "none" : "";
   // na aba Detalhamento os filtros dela ficam na mesma barra do topo
   document.getElementById("det-filtros").style.display = n==="detalhamento" ? "contents" : "none";
   document.getElementById("det-count").style.display = n==="detalhamento" ? "" : "none";
@@ -672,6 +732,7 @@ async function showScreen(n,btn,title){
   if(n==="detalhamento") renderDetTable();
   if(n==="precos") renderPrecos();
   if(n==="metas") renderIndMetas();
+  if(n==="sla") renderSLA();
 }
 function fmtD(s){
   if(!s) return"–";
@@ -842,7 +903,7 @@ function renderIndicadores(){
     <div class="kpi"><div class="kpi-val blue">${total.toLocaleString("pt-BR")}</div><div class="kpi-lbl">Pedidos Emitidos</div></div>
     <div class="kpi"><div class="kpi-val">${fmtM(totalV)}</div><div class="kpi-lbl">Valor Total</div></div>
     <div class="kpi"><div class="kpi-val red">${semSC.toLocaleString("pt-BR")}</div><div class="kpi-lbl">Pedidos Sem SC</div></div>
-    <div class="kpi"><div class="kpi-val green">${avgL.toFixed(1)}d</div><div class="kpi-lbl">Lead Time Médio</div></div>`;
+    <div class="kpi"><div class="kpi-val green">${avgL.toFixed(1)}d</div><div class="kpi-lbl">Lead Time Médio (dias úteis)</div></div>`;
 
   // ── SC por Tipo (doughnut + legenda) ──────────────────────────────────────
   const tipos=RES.sc_tipo||[];
@@ -1394,6 +1455,7 @@ document.addEventListener("DOMContentLoaded",carregar);
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" crossorigin="anonymous"></script>
 <script src="/compras_indicadores.js"></script>
+<script src="/compras_sla.js"></script>
 <script src="/bq-acesso.js" data-painel="compras"></script>
 </body>
 </html>

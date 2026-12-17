@@ -4,7 +4,8 @@
 
 import pyodbc
 import pandas as pd
-from datetime import datetime
+import numpy as np
+from datetime import datetime, timedelta
 from supabase import create_client
 
 # ── CONFIGURAÇÃO ── cole aqui as mesmas linhas do seu arquivo antigo (SERVIDOR, PORTA, USUARIO, SENHA, BANCO,
@@ -52,25 +53,17 @@ COND_30_SET = {
     "PAGAMENTO A VISTA","PAGAMENTO ANTECIPADO 100%"
 }
 
-def resolve_comprador(filial_str, grp_str):
-    # mantém zeros à esquerda igual Power BI (ex: "01", "04", "07")
-    filial = str(filial_str or "").strip().zfill(2) if str(filial_str or "").strip().isdigit() else str(filial_str or "").strip()
-    grp    = str(grp_str   or "").strip()
-    if filial == "37":                              return "JANAINA"
-    if grp == "4010":                               return "JANAINA"
-    if grp in ("2010","2011","2040","2041"):        return "JANAINA / ANDREY"
-    if grp in ("1010","1020","2020","2021","2080","2092","3020","3040") and filial in ("01","04","07","1","4","7"):
-                                                    return "JOAO PEDRO"
-    if grp in ("1040","2060","2091","3060"):        return "ANDREY"
-    if grp == "1030":                               return "AUCILANDIA"
-    if grp in ("1050","2070","3080"):               return "KHAYKE"
-    if grp in ("2030","2090","3070"):               return "AUCILANDIA / KHAYKE"
-    if grp in ("1010","1020","2020","2021","2080","2092","3020","3040"):
-                                                    return "JULIANA"
-    if grp == "3010":                               return "FINANCEIRO"
-    if grp in ("2050","3090"):                      return "FROTA"
-    if grp == "3030":                               return "KHAYKE / JOAO PEDRO / JULIANA"
-    return "NAO IDENTIFICADO"
+# Comprador = usuário do Protheus que emitiu o pedido (C7_USER; o nome vem no C7_COMPRADOR da PEDIDOS_SCS).
+# Antes era pela associação ao grupo de produto; agora vale o usuário, para todo o histórico.
+# Compradores atuais (código do usuário):
+#   001080 Aucilandia Vieira · 001122 Silva Janaina · 001300 ANDREY SOUSA · 001301 Khayke Barbosa
+#   001312 Joao Lima · 001436 Julliana Santana · 001622 Sandyhelly Pereira · 001660 Andrey Nepomuceno
+# Quem emite pedido e não está nessa lista aparece com o próprio nome.
+def comprador_do_usuario(nome):
+    n = " ".join(str(nome or "").split())
+    if n in ("", "None", "nan"):
+        return "NAO IDENTIFICADO"
+    return n
 
 def conectar():
     conn_str = (
@@ -137,12 +130,36 @@ def sync_scs(conn):
             sc.C1_XTIPOSC, sc.STATUS_DESC, sc.CX_CC,
             p.C7_NUM   AS pedido_num,
             TRY_CAST(REPLACE(ISNULL(p.C7_PRECO,'0'),',','.') AS FLOAT) AS pedido_preco,
-            TRY_CAST(REPLACE(ISNULL(p.C7_TOTAL,'0'),',','.') AS FLOAT) AS pedido_total
+            TRY_CAST(REPLACE(ISNULL(p.C7_TOTAL,'0'),',','.') AS FLOAT) AS pedido_total,
+            u.NOME_COMPRADOR,
+            al.APROV_ALCADA
         FROM BEQ_LWH.dbo.LWHSC1010 sc
         LEFT JOIN BEQ_LWH.dbo.LWHSC7010 p
             ON LTRIM(RTRIM(p.C7_NUMSC))  = LTRIM(RTRIM(sc.C1_NUM))
             AND LTRIM(RTRIM(p.C7_ITEMSC)) = LTRIM(RTRIM(sc.C1_ITEM))
             AND LTRIM(RTRIM(p.C7_FILIAL)) = LTRIM(RTRIM(sc.C1_FILIAL))
+        -- comprador da SC = usuário que emitiu o pedido ligado (nome pela PEDIDOS_SCS)
+        LEFT JOIN (
+            SELECT LTRIM(RTRIM(NUM_PEDIDO)) AS num, LTRIM(RTRIM(C7_FILIAL)) AS fil,
+                   MAX(LTRIM(RTRIM(C7_COMPRADOR))) AS NOME_COMPRADOR
+            FROM BEQ_LWH.dbo.PEDIDOS_SCS
+            WHERE NUM_PEDIDO IS NOT NULL AND NUM_PEDIDO <> ''
+            GROUP BY LTRIM(RTRIM(NUM_PEDIDO)), LTRIM(RTRIM(C7_FILIAL))
+        ) u
+            ON u.num = LTRIM(RTRIM(p.C7_NUM))
+            AND u.fil = LTRIM(RTRIM(p.C7_FILIAL))
+        -- aprovação da SC pela alçada (LWHSOLCOMPRAS: SC × níveis de aprovação). A SC só conta como aprovada quando
+        -- todos os níveis foram liberados; a data é a da última liberação. Início do SLA de compras.
+        LEFT JOIN (
+            SELECT LTRIM(RTRIM(C1_FILIAL)) AS fil, LTRIM(RTRIM(C1_NUM)) AS num,
+                   CASE WHEN SUM(CASE WHEN ISNULL(LTRIM(RTRIM(CR_DATALIB)),'') = '' THEN 1 ELSE 0 END) = 0
+                        THEN MAX(LTRIM(RTRIM(CR_DATALIB))) END AS APROV_ALCADA
+            FROM BEQ_LWH.dbo.LWHSOLCOMPRAS
+            WHERE ISNULL(D_E_L_E_T_,'') <> '*'
+            GROUP BY LTRIM(RTRIM(C1_FILIAL)), LTRIM(RTRIM(C1_NUM))
+        ) al
+            ON al.fil = LTRIM(RTRIM(sc.C1_FILIAL))
+            AND al.num = LTRIM(RTRIM(sc.C1_NUM))
         WHERE 1=1
     """
     df = pd.read_sql(SQL_SC, conn)
@@ -150,8 +167,14 @@ def sync_scs(conn):
 
     df["C1_EMISSAO"] = df["C1_EMISSAO"].apply(fmt_date)
     df["C1_YDTAPRO"] = df["C1_YDTAPRO"].apply(fmt_date)
+    df["APROV_ALCADA"] = df["APROV_ALCADA"].apply(fmt_date)
     df["tipo_sc"]    = df["C1_XTIPOSC"].map(TIPO_SC_MAP).fillna("")
-    df["comprador"]  = df.apply(lambda r: resolve_comprador(r.get("C1_FILIAL"), r.get("C1_GRPRD")), axis=1)
+    # comprador = usuário que emitiu o pedido ligado à SC; SC que ainda não virou pedido = "SEM PEDIDO"
+    def comp_sc(r):
+        if str(r.get("pedido_num") or "").strip() in ("", "None", "nan"):
+            return "SEM PEDIDO"
+        return comprador_do_usuario(r.get("NOME_COMPRADOR"))
+    df["comprador"]  = df.apply(comp_sc, axis=1)
 
     def calc_temp(r):
         try:
@@ -165,7 +188,7 @@ def sync_scs(conn):
         "C1_NUM","C1_ITEM","C1_FILIAL","C1_PRODUTO","C1_GRPRD","C1_DESCGRP",
         "C1_DESCRI","C1_UM","C1_QUANT","C1_CC","C1_EMISSAO","C1_OBS",
         "C1_SOLICIT","C1_APROV","C1_NOMAPRO","C1_YDTAPRO","C1_XTIPOSC",
-        "STATUS_DESC","CX_CC","tipo_sc","comprador","temp_atendimento",
+        "STATUS_DESC","CX_CC","tipo_sc","comprador","temp_atendimento","APROV_ALCADA",
         "pedido_num","pedido_preco","pedido_total"
     ]]
     df = df[cols].where(pd.notnull(df[cols]), None)
@@ -265,20 +288,71 @@ def sync_pedidos(conn):
         else ("<= 30 Dias" if str(v).strip().upper() in COND_30_SET else "> 30 Dias")
     )
 
-    # comprador calculado (igual Power BI)
-    df["Comp"] = df.apply(lambda r: resolve_comprador(r.get("C7_FILIAL"), r.get("C7_GRPPROD")), axis=1)
+    # comprador = usuário que emitiu o pedido (antes era pela associação ao grupo)
+    df["Comp"] = df["C7_COMPRADOR"].apply(comprador_do_usuario)
 
     # fornecedor
     df["FORNECEDOR"] = df["NOME_FORNECEDOR"] if "NOME_FORNECEDOR" in df.columns else df.get("C7_FORNECE","")
 
-    # lead time: SC aprovada -> emissao pedido
+    # lead time = regra do SLA (tabela 6.2): da aprovação da SC na alçada (último nível liberado, LWHSOLCOMPRAS)
+    # até a EMISSÃO do pedido, em DIAS ÚTEIS (seg a sex, sem os feriados da tabela
+    # feriados do Supabase). Conta os dias úteis depois do início até o fim, inclusive (igual à aba SLA).
+    # Pedido de contrato, sem SC, SC sem aprovação na alçada ou SC aprovada depois do pedido fica sem lead time.
+    SQL_ALC = """
+        SELECT LTRIM(RTRIM(C1_FILIAL)) AS fil, LTRIM(RTRIM(C1_NUM)) AS num,
+               CASE WHEN SUM(CASE WHEN ISNULL(LTRIM(RTRIM(CR_DATALIB)),'') = '' THEN 1 ELSE 0 END) = 0
+                    THEN MAX(LTRIM(RTRIM(CR_DATALIB))) END AS aprov
+        FROM BEQ_LWH.dbo.LWHSOLCOMPRAS
+        WHERE ISNULL(D_E_L_E_T_,'') <> '*'
+        GROUP BY LTRIM(RTRIM(C1_FILIAL)), LTRIM(RTRIM(C1_NUM))
+    """
+    try:
+        a = pd.read_sql(SQL_ALC, conn)
+        alc = {(str(r.fil).strip(), str(r.num).strip()): fmt_date(r.aprov) for r in a.itertuples() if r.aprov}
+    except Exception as e:
+        print("   (não consegui ler a aprovação das SCs na alçada: " + str(e) + ")")
+        alc = {}
+    # pedido gerado por medição de contrato (GCT): C7_CONTRA preenchido. Fica fora do SLA / lead time de compras.
+    try:
+        ct = pd.read_sql("""
+            SELECT LTRIM(RTRIM(C7_NUM)) AS num, LTRIM(RTRIM(C7_FILIAL)) AS fil, MAX(LTRIM(RTRIM(ISNULL(C7_CONTRA,'')))) AS contra
+            FROM BEQ_LWH.dbo.LWHSC7010
+            WHERE ISNULL(LTRIM(RTRIM(C7_CONTRA)),'') <> ''
+            GROUP BY LTRIM(RTRIM(C7_NUM)), LTRIM(RTRIM(C7_FILIAL))
+        """, conn)
+        contratos = {(str(r.num).strip(), str(r.fil).strip()): str(r.contra).strip() for r in ct.itertuples()}
+    except Exception as e:
+        print("   (não consegui ler os contratos dos pedidos: " + str(e) + ")")
+        contratos = {}
+    df["C7_CONTRA"] = df.apply(lambda r: contratos.get((str(r.get("C7_NUM") or "").strip(), str(r.get("C7_FILIAL") or "").strip())), axis=1)
+    print("   " + str(int(df["C7_CONTRA"].notna().sum())) + " pedidos de contrato (medição)")
+    df["APROV_ALCADA_SC"] = df.apply(lambda r: alc.get((str(r.get("C7_FILIAL") or "").strip(), str(r.get("C7_NUMSC") or "").strip())), axis=1)
+    try:
+        feriados = [str(x["dia"])[:10] for x in sb.table("feriados").select("dia").execute().data]
+    except Exception as e:
+        print("   (não consegui ler os feriados: " + str(e) + "; contando só seg a sex)")
+        feriados = []
+    # campo preenchido de verdade (o pandas guarda o vazio como NaN, que o Python trata como "preenchido")
+    def _tem(v):
+        return v is not None and not (isinstance(v, float) and v != v) and str(v).strip() not in ("", "None", "nan", "NaT")
     def lead(r):
         try:
-            e = r.get("EMISSAO_PEDIDO"); a = r.get("APROVACAO_SC")
-            if e and a: return int((pd.to_datetime(e) - pd.to_datetime(a)).days)
+            if _tem(r.get("C7_CONTRA")): return None      # pedido de contrato: fora do lead time de compras
+            ini = r.get("APROV_ALCADA_SC")
+            fim = r.get("EMISSAO_PEDIDO")                    # fim = emissão do pedido
+            if not _tem(ini) or not _tem(fim): return None
+            # SC aprovada depois do pedido (reaprovada, ex.: itens incluídos depois): não dá para medir
+            if pd.to_datetime(fim) < pd.to_datetime(ini): return None
+            if ini and fim:
+                d1 = (pd.to_datetime(ini) + timedelta(days=1)).strftime("%Y-%m-%d")
+                d2 = (pd.to_datetime(fim) + timedelta(days=1)).strftime("%Y-%m-%d")
+                n = int(np.busday_count(d1, d2, holidays=feriados))
+                # SC aprovada depois do pedido (reaprovada, ex.: itens incluídos depois): não dá para medir
+                return n if n >= 0 else None
         except: pass
         return None
     df["leadtime_dias"] = df.apply(lead, axis=1)
+    print("   lead time (regra do SLA) calculado em " + str(int(df["leadtime_dias"].notna().sum())) + " pedidos")
 
     # tempo pagamento: emissao nota - emissao pedido
     def tmp_pag(r):
@@ -298,7 +372,7 @@ def sync_pedidos(conn):
         "EMISSAO_NOTA","ENTRADA_NOTA","STATUS_PEDIDO",
         "C7_NUMSC","EMISSAO_SC","APROVACAO_SC","TIPO_SC","TIPO_PEDIDO",
         "STATUS_SC","C7_CC","C7_TOTAL","QTD_ITENS","SEM_SC",
-        "cond_pag_30","Comp","leadtime_dias","tempo_pagamento"
+        "cond_pag_30","Comp","leadtime_dias","tempo_pagamento","APROV_ALCADA_SC","C7_CONTRA"
     ]]
     df = df[cols].where(pd.notnull(df[cols]), None)
     df = df.drop_duplicates(subset=["C7_NUM","C7_FILIAL"], keep="last")
@@ -309,6 +383,35 @@ def sync_pedidos(conn):
     print("Subindo pedidos...")
     n = upsert_em_lotes("pedidos", registros, on_conflict="C7_NUM,C7_FILIAL")
     print("   OK: " + str(n) + " pedidos")
+    apagar_pedidos_excluidos(df)
+
+# Pedido excluído no Protheus não vem mais na PEDIDOS_SCS, mas continuava no Supabase (o upsert só inclui/atualiza).
+# Aqui apaga do Supabase os pedidos (número × filial) que não vieram nesta leitura.
+# Trava: se a leitura veio vazia ou se fosse apagar mais de 2% dos pedidos, não apaga nada (algo deu errado na leitura).
+def apagar_pedidos_excluidos(df):
+    chave = lambda num, fil: (str(num or "").strip(), str(fil or "").strip())
+    lidos = {chave(r["C7_NUM"], r["C7_FILIAL"]) for r in df[["C7_NUM", "C7_FILIAL"]].to_dict(orient="records")}
+    if not lidos:
+        print("   (leitura vazia: não apaguei nenhum pedido)")
+        return
+    no_supabase, ini = [], 0
+    while True:
+        lote = sb.table("pedidos").select("C7_NUM,C7_FILIAL").order("C7_FILIAL").order("C7_NUM").range(ini, ini + 999).execute().data
+        no_supabase += lote
+        if len(lote) < 1000: break
+        ini += 1000
+    sobrando = [r for r in no_supabase if chave(r["C7_NUM"], r["C7_FILIAL"]) not in lidos]
+    if not sobrando:
+        print("   nenhum pedido excluído no Protheus para apagar")
+        return
+    if len(sobrando) > 0.02 * len(no_supabase):
+        print("   ATENÇÃO: " + str(len(sobrando)) + " pedidos do Supabase não vieram do Protheus (mais de 2%). "
+              "Não apaguei nada; confira a leitura.")
+        return
+    print("Apagando " + str(len(sobrando)) + " pedidos que não existem mais no Protheus...")
+    for r in sobrando:
+        sb.table("pedidos").delete().eq("C7_NUM", r["C7_NUM"]).eq("C7_FILIAL", r["C7_FILIAL"]).execute()
+    print("   OK: " + str(len(sobrando)) + " apagados")
 
 # ── SYNC PEDIDOS_GRUPO — valor por pedido × grupo, pelo status de cada ITEM ──
 def sync_pedidos_grupo(conn):
@@ -483,12 +586,23 @@ def main():
     except Exception as e:
         print("\n(não consegui atualizar medicoes_nota: " + str(e) + ")")
     conn.close()
-    # atualiza as tabelas prontas da tela de Compras (mv_compras_sc / mv_compras_ped)
-    try:
-        sb.rpc("atualizar_compras").execute()
-        print("\nTabelas prontas da tela de Compras atualizadas.")
-    except Exception as e:
-        print("\n(não consegui atualizar as tabelas prontas da tela de Compras: " + str(e) + ")")
+    # atualiza as tabelas prontas da tela de Compras, uma por chamada: todas juntas passavam do limite
+    # de 60 s por chamada do Supabase e a tela ficava com os dados da rodada anterior
+    print("\nAtualizando as tabelas prontas da tela de Compras...")
+    falhas = 0
+    for mv in ("mv_compras_sc", "mv_compras_ped", "mv_compras_det", "mv_compras_cmp", "mv_compras_precos",
+               "mv_compras_sla", "mv_farda_compra", "mv_farda_cons", "mv_farda_cons_cc"):
+        t0 = datetime.now()
+        try:
+            sb.rpc("atualizar_compras_mv", {"p_nome": mv}).execute()
+            print("   " + mv + " OK (" + str(round((datetime.now() - t0).total_seconds())) + " s)")
+        except Exception as e:
+            falhas += 1
+            print("   " + mv + " ERRO: " + str(e)[:200])
+    if falhas:
+        print("(não consegui atualizar " + str(falhas) + " tabela(s) prontas da tela de Compras: veja os erros acima)")
+    else:
+        print("Tabelas prontas da tela de Compras atualizadas.")
     print("\n" + "=" * 50)
     print("Finalizado!")
     print("=" * 50)
