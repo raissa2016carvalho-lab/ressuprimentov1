@@ -264,11 +264,18 @@ const nomeGrupo=g=>{let s=String(g||'').toLowerCase().replace(/(^|[\s/])\S/g,x=>
 //    mais de 80% de uso da vida útil. FARDA[chave] = {kit, pecas:[{rot,uso,pct}]}
 const ehFarda=d=>/FARDAMENTO|UNIFORME/i.test(GRUPO[String(d.produto||'').trim()]||'')||/\b(CAMISA|CAMISETA|CALCA|CALÇA|FARDA|FARDAMENTO|JAQUETA|MACAC[AÃ]O|BLUSA|JALECO|BERMUDA|CONJUNTO)\b/i.test(d.descricao||'');
 const FARDA_USO=0.8;
+// ── Itens que saem em várias unidades por retirada (⚠): N = quantas unidades a pessoa tem em uso ao mesmo tempo
+//    (a quantidade que mais sai por retirada em 2026; mínimo 2). Mesma conta do fardamento, de N em N: a unidade N+1 é a troca
+//    da 1ª, a N+2 a troca da 2ª... e o uso conta da entrega da unidade trocada. Lista tirada das entregas de 2026 (itens com
+//    20 ou mais retiradas e 30% ou mais delas com mais de 1 unidade), fardamento fora (já é de 2 em 2).
+const MULTI={'100000134':2,'100000135':2,'100000140':6,'100000143':2,'100000144':2,'100000530':2,'200000002':2,'200000004':3,'200000061':3,'200000065':2,'200000067':4,'200000068':2,'200000078':2,'200000080':3,'200000103':2,'200000104':2,'200000105':2,'200000106':2,'200000107':12,'200000109':2,'200000119':6,'200000120':2,'200000125':2,'200000167':10,'200000200':3,'200000213':3,'200000216':2,'200000217':2,'200000220':2,'200000221':3,'200000222':2,'200000224':3,'200000225':3,'200000231':2,'200000233':3,'200000250':6,'200000257':2,'200000262':2,'200000273':2,'200000302':2,'200000310':3,'200000311':2,'200002036':36,'200002065':2,'200002109':2,'300000001':2,'300000003':2,'300000022':2,'300000029':2,'300000030':2,'300000032':2,'300000034':2,'300000052':8,'300000111':2,'300000112':2,'300000133':2,'300000138':2,'300000139':2,'300000142':2,'300000315':2,'300000383':4,'300000623':2,'300000915':2,'400000148':2,'400000271':2,'400000274':2,'400000278':2,'400001377':4,'400005332':2,'400005333':2};
+const unidN=d=>ehFarda(d)?2:(MULTI[String(d.produto||'').trim()]||0);
+function multiRot(n,N){let s=(n-1)%N+1,r=Math.floor((n-1)/N);return r?`troca da ${s}ª unidade${r>1?' ('+r+'ª troca)':''}`:`${s}ª unidade (inicial)`}
 let FARDA={},FARDA_PER='';
 const _isoN=v=>{let s=String(v||'').replace(/\D/g,'');return s.length>=8?s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8):''};
 function fardaRot(n){let s=(n-1)%2+1,r=Math.floor((n-1)/2);return r?`troca do ${s}º${r>1?' ('+r+'ª troca)':''}`:`${s}º fardamento`}
 async function carregarFarda(){
-  let per=$('f-per').value,fs=DADOS.filter(ehFarda);FARDA={};FARDA_PER=per;if(!fs.length)return;
+  let per=$('f-per').value,fs=DADOS.filter(d=>unidN(d)>0);FARDA={};FARDA_PER=per;if(!fs.length)return;
   let mats=[...new Set(fs.map(d=>String(d.matricula)))],prods=[...new Set(fs.map(d=>String(d.produto)))],ent=[];
   try{for(let i=0;i<mats.length;i+=100){let ms=mats.slice(i,i+100);
     ent=ent.concat(await todas(()=>db.from('entregas_almoxarife').select('emissao,filial,num_req,quantidade,matricula,produto').in('matricula',ms).in('produto',prods).order('emissao').order('num_req')))}}
@@ -279,20 +286,21 @@ async function carregarFarda(){
     if(!rs.some(r=>String(r.num_req)===String(d.sa)&&String(r.filial)===String(d.filial))){
       rs.push({emissao:String(d.emissao||d.datinc||''),filial:d.filial,num_req:d.sa,quantidade:d.quantidade});
       rs.sort((a,b)=>_isoN(a.emissao).localeCompare(_isoN(b.emissao)))}
-    let vu=Number(d.vida_util)||0,pecas=[],minhas=[];
-    for(const r of rs){let dt=_isoN(r.emissao),q=Math.min(50,Math.max(1,Math.round(Number(r.quantidade)||1))),esta=String(r.num_req)===String(d.sa)&&String(r.filial)===String(d.filial);
-      for(let k=0;k<q;k++){let n=pecas.length+1,sub=n>2?pecas[n-3]:null,uso=sub&&sub.dt&&dt?Math.round((new Date(dt)-new Date(sub.dt))/864e5):null;
-        let pc={n,dt,rot:fardaRot(n),uso,pct:uso!=null&&vu?uso/vu:null};pecas.push(pc);if(esta)minhas.push(pc)}
+    let vu=Number(d.vida_util)||0,pecas=[],minhas=[],N=unidN(d),fa=ehFarda(d);
+    for(const r of rs){let dt=_isoN(r.emissao),q=Math.min(300,Math.max(1,Math.round(Number(r.quantidade)||1))),esta=String(r.num_req)===String(d.sa)&&String(r.filial)===String(d.filial);
+      for(let k=0;k<q;k++){let n=pecas.length+1,sub=n>N?pecas[n-N-1]:null,uso=sub&&sub.dt&&dt?Math.round((new Date(dt)-new Date(sub.dt))/864e5):null;
+        let pc={n,dt,rot:fa?fardaRot(n):multiRot(n,N),uso,pct:uso!=null&&vu?uso/vu:null};pecas.push(pc);if(esta)minhas.push(pc)}
       if(esta)break}
     if(!minhas.length)return;
-    let kit=minhas.some(pc=>pc.n<=2),alto=minhas.some(pc=>pc.pct!=null&&pc.pct>FARDA_USO);
-    FARDA[d.chave]={kit,alto,pecas:minhas,vu};
+    let kit=minhas.some(pc=>pc.n<=N),alto=minhas.some(pc=>pc.pct!=null&&pc.pct>FARDA_USO);
+    FARDA[d.chave]={kit,alto,pecas:minhas,vu,N,multi:!fa};
   });
 }
 function fardaIcone(d){let f=FARDA[d.chave];if(!f||(!f.kit&&!f.alto))return '';
   let det=f.pecas.map(pc=>pc.rot+(pc.uso!=null?` · ${pc.uso} d de uso`+(pc.pct!=null?` (${Math.round(pc.pct*100)}% de ${f.vu} d)`:''):'')).join(' | ');
-  let por=f.kit?'Peça do kit inicial (1º/2º fardamento)':'Fardamento com mais de '+Math.round(FARDA_USO*100)+'% de uso na troca';
-  return ` <span class="farda-ic" title="${esc(por+' — conta do kit: '+det)}"${isAdmin?` onclick="histItem('${esc(d.chave)}')" style="cursor:pointer"`:''}>👕</span>`}
+  let por=f.multi?(f.kit?`Item que sai de ${f.N} em ${f.N}: esta é uma das ${f.N} primeiras unidades (inicial)`:`Item que sai de ${f.N} em ${f.N}, com mais de ${Math.round(FARDA_USO*100)}% de uso na troca`)+` — o Protheus conta os dias desde a retirada anterior, sem considerar as ${f.N} unidades em uso`
+    :f.kit?'Peça do kit inicial (1º/2º fardamento)':'Fardamento com mais de '+Math.round(FARDA_USO*100)+'% de uso na troca';
+  return ` <span class="farda-ic" title="${esc(por+' — conta: '+det)}"${isAdmin?` onclick="histItem('${esc(d.chave)}')" style="cursor:pointer"`:''}>${f.multi?'⚠':'👕'}</span>`}
 async function carregarGrupos(){
   let falta=[...new Set(DADOS.map(d=>String(d.produto||'').trim()).filter(p=>p&&GRUPO[p]===undefined))];
   for(let i=0;i<falta.length;i+=200){try{let{data,error}=await db.from('itens').select('codigo,grupo').in('codigo',falta.slice(i,i+200));
@@ -1232,10 +1240,10 @@ async function histItem(chave){
   let ant=null,vu=Number(d.vida_util)||0;
   // fardamento é entregue de 2 em 2: 1ª peça = 1º fardamento, 2ª = 2º fardamento, 3ª = troca do 1º, 4ª = troca do 2º, 5ª = 2ª troca do 1º...
   // a troca é comparada com a data da peça que ela substitui (a de 2 peças antes), não com a retirada anterior
-  let farda=ehFarda(d),pecas=[];
+  let farda=ehFarda(d),pecas=[],NU=unidN(d),grp=NU>0;   // grp: fardamento (2 em 2) ou item que sai de N em N (⚠)
   const DESC_TETO=0.9;   // o Protheus desconta no máximo 90% do valor: valor × (0,9 − dias de uso ÷ vida útil), nunca menos que 0
   let pu=Number(d.valor)>0?Number(d.valor)/(Number(d.quantidade)||1):null;   // preço unitário do material (da SA deste desconto)
-  let rotPeca=fardaRot;
+  let rotPeca=farda?fardaRot:n=>multiRot(n,NU);
   let linhas=(data||[]).map(r=>{let dt=iso(r.emissao),dias=ant&&dt?Math.round((new Date(dt)-new Date(ant))/864e5):null;ant=dt||ant;
     let ds=desc[String(r.filial)+'|'+String(r.num_req)]||[],atual=String(r.num_req)===String(d.sa)&&String(r.filial)===String(d.filial);
     // decisão final (ou folha fechada) → abonado/descontado; só o gerente respondeu → mostra a resposta dele + "sem decisão"; nada → "gerado · sem decisão"
@@ -1249,12 +1257,12 @@ async function histItem(chave){
       :(dt&&dt<INI_PAINEL?'<span class="cz" title="Os descontos só vêm para o painel a partir de 21/12/2025">antes do painel</span>':'<span class="cz" title="O Protheus não gerou desconto para esta retirada">sem desconto</span>');
     let cor=dias!=null&&vu?(dias<vu?'#b91c1c':'#15803d'):'',col,pctU=x=>vu&&x!=null?` (${Math.round(x/vu*100)}%)`:'';
     let real=null;   // desconto real (só para conferência): fórmula do Protheus, preço × (90% − dias de uso ÷ vida útil), com o uso real da peça
-    if(farda){
-      let q=Math.min(50,Math.max(1,Math.round(Number(r.quantidade)||1))),ps=[];
-      for(let k=0;k<q;k++){let n=pecas.length+1,sub=n>2?pecas[n-3]:null,uso=sub&&sub.dt&&dt?Math.round((new Date(dt)-new Date(sub.dt))/864e5):null;
+    if(grp){
+      let q=Math.min(300,Math.max(1,Math.round(Number(r.quantidade)||1))),ps=[];
+      for(let k=0;k<q;k++){let n=pecas.length+1,sub=n>NU?pecas[n-NU-1]:null,uso=sub&&sub.dt&&dt?Math.round((new Date(dt)-new Date(sub.dt))/864e5):null;
         let pc={n,dt,rot:rotPeca(n),uso};pecas.push(pc);ps.push(pc)}
       // kit inicial (1º/2º) = 0; troca = preço × (vida útil − dias de uso desde a peça trocada) ÷ vida útil
-      if(pu!=null&&vu)real=ps.reduce((t,pc)=>t==null?null:pc.n<=2?t:pc.uso==null?null:t+pu*Math.max(0,DESC_TETO-pc.uso/vu),0);
+      if(pu!=null&&vu)real=ps.reduce((t,pc)=>t==null?null:pc.n<=NU?t:pc.uso==null?null:t+pu*Math.max(0,DESC_TETO-pc.uso/vu),0);
       col=ps.map(pc=>{let c=pc.uso!=null&&vu?(pc.uso<vu?'#b91c1c':'#15803d'):'';
         return `<div><b>${pc.rot}</b>${pc.uso!=null?` · <span style="${c?'color:'+c+';font-weight:700':''}" title="Dias desde a entrega da peça que esta substitui${vu?' (vida útil '+vu+' dias)':''}">${pc.uso} d de uso${pctU(pc.uso)}</span>`:''}</div>`}).join('');
     }else{if(pu!=null&&vu&&dias!=null)real=pu*(Number(r.quantidade)||1)*Math.max(0,DESC_TETO-dias/vu);
@@ -1262,13 +1270,13 @@ async function histItem(chave){
     return `<tr class="${atual?'atual':''}"><td style="white-space:nowrap">${fmtD(dt)}</td><td>SA ${esc(r.num_req)}<div class="cz">fil. ${esc(r.filial)} · item ${esc(r.item||'')}${r._daSA?' · <span title="Esta SA ainda não está nas entregas do almoxarifado: dados da própria SA do desconto">ainda não está nas entregas</span>':''}</div></td>
       <td class="n">${Number(r.quantidade||0).toLocaleString('pt-BR')}</td>
       <td style="white-space:nowrap">${col}</td>
-      <td>${esc(r.cc||'')}</td><td>${esc(r.solicitante||'')}</td><td>${dtxt}${real!=null?`<div class="dreal" title="Desconto real (só para conferência, não muda nada): fórmula do Protheus, preço unitário ${fmtR(pu)} × (90% − dias de uso ÷ vida útil), com os dias pelo uso real${farda?' da peça trocada (kit inicial = 0)':' desde a retirada anterior'}">real ${fmtR(real)}</div>`:''}</td></tr>`});
+      <td>${esc(r.cc||'')}</td><td>${esc(r.solicitante||'')}</td><td>${dtxt}${real!=null?`<div class="dreal" title="Desconto real (só para conferência, não muda nada): fórmula do Protheus, preço unitário ${fmtR(pu)} × (90% − dias de uso ÷ vida útil), com os dias pelo uso real${grp?(farda?' da peça trocada (kit inicial = 0)':' da unidade trocada, de '+NU+' em '+NU+' (unidades iniciais = 0)'):' desde a retirada anterior'}">real ${fmtR(real)}</div>`:''}</td></tr>`});
   let n=(data||[]).length,tot=(data||[]).reduce((a,r)=>a+(Number(r.quantidade)||0),0);
-  let trocas=pecas.filter(pc=>pc.n>2),cedo=trocas.filter(pc=>pc.uso!=null&&vu&&pc.uso<vu).length;
-  let resumo=farda?` · kit inicial: ${Math.min(2,pecas.length)} de 2 peças · <b>${trocas.length}</b> troca${trocas.length===1?'':'s'}${vu&&trocas.length?` (<b style="color:${cedo?'#b91c1c':'#15803d'}">${cedo}</b> antes da vida útil)`:''}`
+  let trocas=pecas.filter(pc=>pc.n>NU),cedo=trocas.filter(pc=>pc.uso!=null&&vu&&pc.uso<vu).length;
+  let resumo=grp?` · ${farda?'kit inicial':'unidades iniciais'}: ${Math.min(NU,pecas.length)} de ${NU} ${farda?'peças':'(sai de '+NU+' em '+NU+') ⚠'} · <b>${trocas.length}</b> troca${trocas.length===1?'':'s'}${vu&&trocas.length?` (<b style="color:${cedo?'#b91c1c':'#15803d'}">${cedo}</b> antes da vida útil)`:''}`
     :(vu?' · em vermelho: trocou antes da vida útil':'');
   cx.innerHTML=cab+`<div style="margin-top:10px;font-size:13px"><b>${n}</b> retirada${n===1?'':'s'} desde jan/2025${iAt>=0?' até esta SA':''} · <b>${tot.toLocaleString('pt-BR')}</b> peça${tot===1?'':'s'}${resumo}</div>`+
-    (n?`<table><thead><tr><th>Data</th><th>SA</th><th class="n">Qtd</th><th>${farda?'Qual fardamento <span class="cz" title="Fardamento é entregue de 2 em 2: a 3ª peça é a troca do 1º, a 4ª a troca do 2º... Os dias de uso contam da entrega da peça trocada.">(de 2 em 2) ⓘ</span>':'Dias desde a anterior'}</th><th>CC</th><th>Solicitante</th><th>Desconto</th></tr></thead><tbody>${linhas.join('')}</tbody></table>
+    (n?`<table><thead><tr><th>Data</th><th>SA</th><th class="n">Qtd</th><th>${farda?'Qual fardamento <span class="cz" title="Fardamento é entregue de 2 em 2: a 3ª peça é a troca do 1º, a 4ª a troca do 2º... Os dias de uso contam da entrega da peça trocada.">(de 2 em 2) ⓘ</span>':grp?'Qual unidade <span class="cz" title="Item que sai de '+NU+' em '+NU+': a unidade '+(NU+1)+' é a troca da 1ª, a '+(NU+2)+' a troca da 2ª... Os dias de uso contam da entrega da unidade trocada.">(de '+NU+' em '+NU+') ⓘ</span>':'Dias desde a anterior'}</th><th>CC</th><th>Solicitante</th><th>Desconto</th></tr></thead><tbody>${linhas.join('')}</tbody></table>
       ${depois?`<div class="cz" style="margin-top:8px">${depois} retirada${depois===1?'':'s'} depois desta SA não aparece${depois===1?'':'m'} (o histórico vai só até a linha que você está tratando).</div>`:''}
       <div class="cz" style="margin-top:8px">Linha azul: a SA deste desconto. Retiradas do almoxarifado (todas as SAs deste item para esta matrícula). Desconto: o de cada retirada, de todos os períodos; "(folha)" = período já fechado (S descontado, N abonado); "antes do painel" = retirada anterior a 21/12/2025, quando os descontos começaram a vir para o painel; "sem decisão" = desconto gerado que ainda não tem decisão final (se o gerente já respondeu, aparece embaixo); "sem desconto" = o Protheus não gerou desconto para essa retirada; "sem data no Protheus" = desconto antigo que está no Protheus sem data de inclusão (integ. S = foi para a folha, N = não foi).${farda?' Fardamento: 1ª e 2ª peças = kit inicial; 3ª = troca do 1º, 4ª = troca do 2º, e assim por diante; os dias de uso contam da entrega da peça trocada'+(vu?' (vermelho = antes dos '+vu+' dias de vida útil)':'')+'.':''}</div>`
       :'<div class="cz" style="margin-top:12px">Nenhuma retirada deste item para esta matrícula nas entregas do almoxarifado.</div>');
