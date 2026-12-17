@@ -980,12 +980,13 @@ function renderTitulos(){
       m.vp=Math.max(m.vp,Number(r.valor_pedido)||0);let v=r.dt_vencimento_real||r.dt_vencimento;if(v&&(!m.venc||v<m.venc))m.venc=v});
     let ms=Object.values(M),comV=ms.filter(m=>m.enc&&m.venc),fora=comV.filter(m=>tDias(m.enc,m.venc)<10),sv=a=>a.reduce((t,m)=>t+m.vp,0);
     let vF=sv(fora),vT=sv(comV),pct=vT?vF/vT*100:0;
-    let tm=ms.map(m=>m.cri&&m.enc?tDias(m.cri,m.enc):null).filter(d=>d!=null&&d>=0).sort((a,b)=>a-b),med=tm.length?tm.reduce((a,b)=>a+b,0)/tm.length:null,mid=tm.length?tm[Math.floor(tm.length/2)]:null;
+    ms.forEach(m=>{m.tempo=m.cri&&m.enc?tDias(m.cri,m.enc):null;if(m.tempo!=null&&m.tempo<0)m.tempo=null});
+    let tm=ms.map(m=>m.tempo).filter(d=>d!=null).sort((a,b)=>a-b),med=indPond(ms),simp=tm.length?tm.reduce((a,b)=>a+b,0)/tm.length:null,mid=tm.length?tm[Math.floor(tm.length/2)]:null;
     let n=v=>v.toLocaleString('pt-BR'),cod=c=>'<span style="font:700 11px monospace;color:#64748b;background:#f1f5f9;border-radius:4px;padding:1px 5px;margin-right:6px">'+c+'</span>';
     $('resumo').innerHTML='<div class="resumo-card alerta" title="Medição encerrada com menos de 10 dias de antecedência do vencimento do título (contas a pagar), ou depois dele. Valor = valor do pedido da medição. Vencimento: o real; sem ele, o original. Medição com mais de uma parcela: a primeira a vencer.">'+
         '<div class="val">'+fmtR0(vF)+'</div><div class="lab">'+cod('M03C15')+'Medições fora do prazo (valor)</div><div class="sub">'+n(fora.length)+' de '+n(comV.length)+' medições · '+pct.toLocaleString('pt-BR',{maximumFractionDigits:1})+'% do valor ('+fmtR0(vT)+')</div></div>'+
-      '<div class="resumo-card azul" title="Dias corridos da criação ao encerramento da medição (média das medições do filtro que têm as duas datas)">'+
-        '<div class="val">'+(med==null?'—':med.toLocaleString('pt-BR',{maximumFractionDigits:1})+' dias')+'</div><div class="lab">'+cod('M03C20')+'Tempo médio de aprovação da medição</div><div class="sub">criação → encerramento · '+n(tm.length)+' medições'+(mid!=null?' · mediana '+mid+' dias':'')+'</div></div>'}
+      '<div class="resumo-card azul" title="Dias corridos da criação ao encerramento da medição: média ponderada pelo valor da medição (soma de dias × valor ÷ soma do valor), das medições do filtro que têm as duas datas">'+
+        '<div class="val">'+(med==null?'—':med.toLocaleString('pt-BR',{maximumFractionDigits:1})+' dias')+'</div><div class="lab">'+cod('M03C20')+'Tempo médio de aprovação da medição</div><div class="sub">criação → encerramento · ponderada pelo valor · '+n(tm.length)+' medições'+(simp!=null?' · simples '+simp.toLocaleString('pt-BR',{maximumFractionDigits:1}):'')+(mid!=null?' · mediana '+mid+' dias':'')+'</div></div>'}
   let atu=TIT.reduce((m,r)=>r.atualizado_em>m?r.atualizado_em:m,'');
   let fils=[...new Set(TIT.map(r=>r.filial).filter(Boolean))].sort();
   let opt=(v,t,cur)=>'<option value="'+esc(v)+'"'+(cur===v?' selected':'')+'>'+esc(t)+'</option>';
@@ -1119,6 +1120,10 @@ const indPct=(a,b)=>b?a/b*100:null;
 const indN=(v,c)=>v==null||isNaN(v)?'—':Number(v).toLocaleString('pt-BR',{maximumFractionDigits:c==null?1:c});
 const indRmi=v=>{v=Number(v)||0;let a=Math.abs(v);return a>=1e6?'R$ '+indN(v/1e6,2)+' mi':a>=1e3?'R$ '+indN(v/1e3,0)+' mil':fmtR0(v)};
 
+// M03C20 = média dos dias (criação → encerramento) ponderada pelo valor da medição: soma(dias × valor) ÷ soma(valor).
+// Ex.: medições de 2 dias (R$ 100) e 34 dias (R$ 200) → simples 18 dias, ponderada 23,3. Sem valor nenhum, fica a média simples.
+function indPond(ms){let a=ms.filter(m=>m.tempo!=null);if(!a.length)return null;let sv=a.reduce((t,m)=>t+(Number(m.vp)||0),0);
+  return sv>0?a.reduce((t,m)=>t+m.tempo*(Number(m.vp)||0),0)/sv:a.reduce((t,m)=>t+m.tempo,0)/a.length}
 // uma linha por medição
 function indMedicoes(){
   let M={};(TIT||[]).forEach(r=>{if(!r.medicao)return;let k=r.filial+'|'+r.contrato+'|'+r.medicao;
@@ -1132,9 +1137,9 @@ function indMedicoes(){
 }
 function indAgrupa(ms){
   let tempos=ms.map(m=>m.tempo).filter(v=>v!=null).sort((a,b)=>a-b),comV=ms.filter(m=>m.ant!=null),fora=comV.filter(m=>m.fora);
-  let s=a=>a.reduce((t,m)=>t+m.vp,0);
-  return {n:ms.length,vAll:s(ms),vTm:s(ms.filter(m=>m.tempo!=null)),nV:comV.length,nF:fora.length,vT:s(comV),vF:s(fora),pct:indPct(s(fora),s(comV)),
-    tm:tempos.length?tempos.reduce((a,b)=>a+b,0)/tempos.length:null,med:tempos.length?tempos[Math.floor(tempos.length/2)]:null,nT:tempos.length,
+  let s=a=>a.reduce((t,m)=>t+m.vp,0),comT=ms.filter(m=>m.tempo!=null);
+  return {tms:tempos.length?tempos.reduce((a,b)=>a+b,0)/tempos.length:null,n:ms.length,vAll:s(ms),vTm:s(ms.filter(m=>m.tempo!=null)),nV:comV.length,nF:fora.length,vT:s(comV),vF:s(fora),pct:indPct(s(fora),s(comV)),
+    tm:indPond(comT),med:tempos.length?tempos[Math.floor(tempos.length/2)]:null,nT:tempos.length,
     p90:tempos.length?tempos[Math.floor(tempos.length*0.9)]:null,semV:ms.length-comV.length};
 }
 
@@ -1238,7 +1243,7 @@ function renderIndicadores(){
       '<div class="ind-sub">'+cur.nF+' de '+cur.nV+' medições encerradas com menos de 10 dias do vencimento</div>'+
       '<div class="ind-sub"><b>'+fmtR(cur.vF)+'</b> de <b>'+fmtR(cur.vT)+'</b> em valor</div>'+stMeta(cur.pct,mt.pct)+'</div>'+
     '<div class="ind-hero"><div class="ind-cod">M03C20</div><div class="ind-tit">Tempo médio de aprovação da medição</div><div class="ind-big" style="color:#1d4ed8">'+indN(cur.tm)+' <small>dias</small></div>'+
-      '<div class="ind-sub">criação → encerramento '+selEm+' <span class="herdado">(média por medição)</span></div>'+
+      '<div class="ind-sub">criação → encerramento '+selEm+' <span class="herdado">(média ponderada pelo valor · simples: '+indN(cur.tms)+' dias)</span></div>'+
       '<div class="ind-sub">mediana <b>'+indN(cur.med,0)+'</b> dia(s) · 90% em até <b>'+indN(cur.p90,0)+'</b> dias · '+cur.nT+' de '+cur.n+' medições</div>'+
       '<div class="ind-sub"><b>'+fmtR(cur.vTm)+'</b> de <b>'+fmtR(cur.vAll)+'</b> em valor</div>'+stMeta(cur.tm,mt.tempo)+'</div>'+
     '</div>';
@@ -1265,9 +1270,10 @@ function renderIndicadores(){
     '<div class="ind-faixa-leg">'+faixas.map(([n,f,c,ic])=>{let x=comA.filter(f),v=x.reduce((t,m)=>t+m.vp,0);return '<div><span class="ind-sw" style="background:'+c+'"></span>'+ic+' '+n+'<b>'+indN(v/vA*100)+'%</b><i>'+x.length+' med. · '+indRmi(v)+'</i></div>'}).join('')+'</div>';
 
   // rankings do período
-  let grupo=(campo)=>{let G={};doMes.forEach(m=>{let g=G[m[campo]]=G[m[campo]]||{nome:m[campo]||'—',v:0,vT:0,n:0,nT:0,t:0};if(m.ant!=null){g.vT+=m.vp;if(m.fora){g.v+=m.vp;g.n++}}if(m.tempo!=null){g.t+=m.tempo;g.nT++}});return Object.values(G)};
+  let grupo=(campo)=>{let G={};doMes.forEach(m=>{let g=G[m[campo]]=G[m[campo]]||{nome:m[campo]||'—',v:0,vT:0,n:0,nT:0,t:0,ms:[]};if(m.ant!=null){g.vT+=m.vp;if(m.fora){g.v+=m.vp;g.n++}}if(m.tempo!=null){g.t+=m.tempo;g.nT++;g.ms.push(m)}});
+    return Object.values(G).map(g=>Object.assign(g,{tp:indPond(g.ms)}))};   // tp = tempo médio ponderado pelo valor
   let gf=grupo('forn').filter(g=>g.v>0).sort((a,b)=>b.v-a.v).slice(0,10).map(g=>({nome:g.nome,v:g.v,sub:indN(indPct(g.v,g.vT))+'% do valor dele',tip:g.nome+'|Fora do prazo: '+fmtR0(g.v)+'|'+g.n+' medições fora|'+indN(indPct(g.v,g.vT))+'% do valor medido dele'}));
-  let gt=grupo('forn').filter(g=>g.nT>=(tudo?2:1)).map(g=>Object.assign(g,{tm:g.t/g.nT})).sort((a,b)=>b.tm-a.tm).slice(0,10).map(g=>({nome:g.nome,v:g.tm,sub:g.nT+' medições',tip:g.nome+'|Tempo médio: '+indN(g.tm)+' dias|'+g.nT+' medições'}));
+  let gt=grupo('forn').filter(g=>g.nT>=(tudo?2:1)).map(g=>Object.assign(g,{tm:g.tp})).sort((a,b)=>b.tm-a.tm).slice(0,10).map(g=>({nome:g.nome,v:g.tm,sub:g.nT+' medições',tip:g.nome+'|Tempo médio ponderado pelo valor: '+indN(g.tm)+' dias|Média simples: '+indN(g.t/g.nT)+' dias|'+g.nT+' medições'}));
   let gs=grupo('setor').sort((a,b)=>b.v-a.v);
 
   // mapa de calor: filial × mês (% do valor fora)
@@ -1284,9 +1290,9 @@ function renderIndicadores(){
     lentas.map(m=>'<tr><td>'+esc(m.filial+'/'+String(m.contrato||'').replace(/^0+/,'')+'/'+m.medicao)+'</td><td>'+esc(m.forn)+'</td><td class="n">'+tD(m.cri)+'</td><td class="n">'+tD(m.enc)+'</td><td class="n"><b>'+m.tempo+'</b></td><td class="n">'+(m.ant==null?'—':'<span style="color:'+(m.fora?'#c0392b':'#0a7d1c')+'">'+m.ant+' d</span>')+'</td><td class="n">'+fmtR0(m.vp)+'</td></tr>').join('')+'</tbody></table>':'<div class="herdado">Nada no mês.</div>';
 
   // tabela mês a mês (também é a "visão em tabela" dos gráficos)
-  let tab='<table class="ind-tab"><thead><tr><th>Mês</th><th class="n">Medições</th><th class="n">Valor medido</th><th class="n">Fora do prazo</th><th class="n">% fora</th><th class="n">Medições fora</th><th class="n">Tempo médio</th><th class="n">Mediana</th></tr></thead><tbody>'+
-    meses.map((m,i)=>{let d=porMes[i],dentro=m+'-01'<=sate&&indFimMes(m)>=sde;return '<tr'+(dentro?' class="sel"':'')+' style="cursor:pointer" title="Filtrar por este mês" onclick="IND_F.sde=\''+m+'-01\';IND_F.sate=\''+indFimMes(m)+'\';render()"><td>'+indMesLongo(m)+'</td><td class="n">'+d.n+'</td><td class="n">'+fmtR0(d.vT)+'</td><td class="n">'+fmtR0(d.vF)+'</td><td class="n"><b>'+indN(d.pct)+'%</b></td><td class="n">'+d.nF+'</td><td class="n">'+indN(d.tm)+'</td><td class="n">'+indN(d.med,0)+'</td></tr>'}).join('')+
-    '<tr class="tot"><td>Período</td><td class="n">'+per.n+'</td><td class="n">'+fmtR0(per.vT)+'</td><td class="n">'+fmtR0(per.vF)+'</td><td class="n"><b>'+indN(per.pct)+'%</b></td><td class="n">'+per.nF+'</td><td class="n">'+indN(per.tm)+'</td><td class="n">'+indN(per.med,0)+'</td></tr></tbody></table>';
+  let tab='<table class="ind-tab"><thead><tr><th>Mês</th><th class="n">Medições</th><th class="n">Valor medido</th><th class="n">Fora do prazo</th><th class="n">% fora</th><th class="n">Medições fora</th><th class="n" title="Média ponderada pelo valor da medição">Tempo médio (ponderado)</th><th class="n">Média simples</th><th class="n">Mediana</th></tr></thead><tbody>'+
+    meses.map((m,i)=>{let d=porMes[i],dentro=m+'-01'<=sate&&indFimMes(m)>=sde;return '<tr'+(dentro?' class="sel"':'')+' style="cursor:pointer" title="Filtrar por este mês" onclick="IND_F.sde=\''+m+'-01\';IND_F.sate=\''+indFimMes(m)+'\';render()"><td>'+indMesLongo(m)+'</td><td class="n">'+d.n+'</td><td class="n">'+fmtR0(d.vT)+'</td><td class="n">'+fmtR0(d.vF)+'</td><td class="n"><b>'+indN(d.pct)+'%</b></td><td class="n">'+d.nF+'</td><td class="n">'+indN(d.tm)+'</td><td class="n">'+indN(d.tms)+'</td><td class="n">'+indN(d.med,0)+'</td></tr>'}).join('')+
+    '<tr class="tot"><td>Período</td><td class="n">'+per.n+'</td><td class="n">'+fmtR0(per.vT)+'</td><td class="n">'+fmtR0(per.vF)+'</td><td class="n"><b>'+indN(per.pct)+'%</b></td><td class="n">'+per.nF+'</td><td class="n">'+indN(per.tm)+'</td><td class="n">'+indN(per.tms)+'</td><td class="n">'+indN(per.med,0)+'</td></tr></tbody></table>';
 
   let leg=(itens)=>'<div class="ind-leg">'+itens.map(([c,t,tr])=>'<span><i style="background:'+c+(tr?';height:2px;border-top:2px dashed '+c+';background:none':'')+'"></i>'+t+'</span>').join('')+'</div>';
   $('tabela').innerHTML='<div class="tit-lay">'+indFiltrosHtml(fils,sets,meses,sel,mt)+'<div class="tit-main ind" id="ind">'+hero+
@@ -1295,18 +1301,18 @@ function renderIndicadores(){
       '<div class="ind-card ind-w2"><div class="ind-h">M03C15 · % do valor fora do prazo <span class="herdado">(rótulo: % fora; passe o mouse para ver o valor)</span></div>'+
         leg([[IND_COR.fora,'% do valor fora · no período: <b>'+indN(per.pct)+'%</b>'],['#c2410c','Valor fora do prazo · no período: <b>'+fmtR0(per.vF)+'</b> de '+fmtR0(per.vT)],['#94a3b8','Medições fora · no período: <b>'+per.nF+'</b> de '+per.nV],...(mt.pct!=null?[[IND_COR.meta,'Meta '+indN(mt.pct)+'%',1]]:[])])+
         indSvgLinhas(meses,[{nome:'% fora',cor:IND_COR.fora,v:porMes.map(d=>d.pct),extra:porMes.map(d=>'Valor fora: '+fmtR0(d.vF)+' de '+fmtR0(d.vT)+'|'+d.nF+' de '+d.nV+' medições fora')}],v=>indN(v)+'%',mt.pct,indN(mt.pct)+'%',10)+'</div>'+
-      '<div class="ind-card ind-w2"><div class="ind-h">M03C20 · Tempo de aprovação (criação → encerramento)</div>'+leg([[IND_COR.tempo,'Média · no período: <b>'+indN(per.tm)+' d</b>'],[IND_COR.mediana,'Mediana · no período: <b>'+indN(per.med,0)+' d</b>'],...(mt.tempo!=null?[[IND_COR.meta,'Meta '+indN(mt.tempo)+' d',1]]:[])])+
-        indSvgLinhas(meses,[{nome:'Média',cor:IND_COR.tempo,v:porMes.map(d=>d.tm),extra:porMes.map(d=>d.nT+' medições')},{nome:'Mediana',cor:IND_COR.mediana,corTxt:'#0a7d5a',baixo:true,v:porMes.map(d=>d.med)}],v=>indN(v)+' d',mt.tempo,indN(mt.tempo)+' d',2)+'</div>'+
+      '<div class="ind-card ind-w2"><div class="ind-h">M03C20 · Tempo de aprovação (criação → encerramento)</div>'+leg([[IND_COR.tempo,'Média ponderada pelo valor · no período: <b>'+indN(per.tm)+' d</b> (simples '+indN(per.tms)+' d)'],[IND_COR.mediana,'Mediana · no período: <b>'+indN(per.med,0)+' d</b>'],...(mt.tempo!=null?[[IND_COR.meta,'Meta '+indN(mt.tempo)+' d',1]]:[])])+
+        indSvgLinhas(meses,[{nome:'Média ponderada',cor:IND_COR.tempo,v:porMes.map(d=>d.tm),extra:porMes.map(d=>'Média simples: '+indN(d.tms)+' d|'+d.nT+' medições')},{nome:'Mediana',cor:IND_COR.mediana,corTxt:'#0a7d5a',baixo:true,v:porMes.map(d=>d.med)}],v=>indN(v)+' d',mt.tempo,indN(mt.tempo)+' d',2)+'</div>'+
       '<div class="ind-card ind-w2"><div class="ind-h">Com quantos dias antes do vencimento as medições foram encerradas · '+selTxt+' <span class="herdado">(peso pelo valor)</span></div>'+dist+'</div>'+
       '<div class="ind-card"><div class="ind-h">🎯 Top 10 fornecedores · valor fora do prazo · '+selTxt+'</div>'+indHBarras(gf,indRmi,IND_COR.fora)+'</div>'+
       '<div class="ind-card"><div class="ind-h">🐢 Top 10 fornecedores · tempo médio de aprovação · '+selTxt+'</div>'+indHBarras(gt,v=>indN(v)+' d',IND_COR.tempo)+'</div>'+
       '<div class="ind-card ind-w2"><div class="ind-h">🗺 Mapa de calor · % do valor fora do prazo por filial e mês</div><div style="overflow-x:auto">'+calor+'</div></div>'+
       '<div class="ind-card"><div class="ind-h">Por setor · '+selTxt+'</div><table class="ind-tab"><thead><tr><th>Setor</th><th class="n">Fora do prazo</th><th class="n">% fora</th><th class="n">Tempo médio</th></tr></thead><tbody>'+
-        gs.map(g=>'<tr><td>'+esc(g.nome)+'</td><td class="n">'+fmtR0(g.v)+'</td><td class="n">'+indN(indPct(g.v,g.vT))+'%</td><td class="n">'+(g.nT?indN(g.t/g.nT)+' d':'—')+'</td></tr>').join('')+'</tbody></table></div>'+
+        gs.map(g=>'<tr><td>'+esc(g.nome)+'</td><td class="n">'+fmtR0(g.v)+'</td><td class="n">'+indN(indPct(g.v,g.vT))+'%</td><td class="n">'+(g.nT?indN(g.tp)+' d':'—')+'</td></tr>').join('')+'</tbody></table></div>'+
       '<div class="ind-card"><div class="ind-h">🐌 Medições mais demoradas · '+selTxt+'</div>'+lentasHtml+'</div>'+
       '<div class="ind-card ind-w2"><div class="ind-h">📅 Mês a mês <span class="herdado">(clique num mês para usar ele no De / Até; em azul os meses dentro do De / Até)</span></div><div style="overflow-x:auto">'+tab+'</div></div>'+
     '</div>'+
-    '<div class="herdado" style="margin:10px 2px">Regras: mês = mês do(a) <b>'+esc(indCampoTxt())+'</b> (filtro Período pela; vencimento = vencimento real, sem ele o original, a primeira parcela a vencer). <b>M03C15</b>: medição encerrada com menos de 10 dias antes do vencimento do título no contas a pagar (vencimento real; sem ele, o original; com várias parcelas, a primeira a vencer); valor = valor do pedido da medição; medição sem título/vencimento fica fora da conta. <b>M03C20</b>: dias corridos da criação ao encerramento. Metas ficam salvas neste computador.</div>'+
+    '<div class="herdado" style="margin:10px 2px">Regras: mês = mês do(a) <b>'+esc(indCampoTxt())+'</b> (filtro Período pela; vencimento = vencimento real, sem ele o original, a primeira parcela a vencer). <b>M03C15</b>: medição encerrada com menos de 10 dias antes do vencimento do título no contas a pagar (vencimento real; sem ele, o original; com várias parcelas, a primeira a vencer); valor = valor do pedido da medição; medição sem título/vencimento fica fora da conta. <b>M03C20</b>: dias corridos da criação ao encerramento, média ponderada pelo valor da medição (soma de dias × valor ÷ soma do valor); a média simples aparece para comparar. Metas ficam salvas neste computador.</div>'+
     '</div></div><div id="ind-tip" class="ind-tip"></div>';
   let box=$('ind'),tip=$('ind-tip');
   box.onmousemove=e=>{let t=e.target.closest('[data-tip]');if(!t){tip.style.display='none';return}let p=t.dataset.tip.split('|');
@@ -1338,10 +1344,10 @@ function excelIndicadores(){
   if(!l.length)return alert('Nenhuma medição com esses filtros.');
   let dt=v=>{let m=/^(\d{4})-(\d{2})-(\d{2})/.exec(v||'');return m?new Date(Date.UTC(+m[1],+m[2]-1,+m[3])):null};
   let meses=[...new Set(l.map(m=>m.mes))].sort();
-  let aoa=[['Mês ('+indCampoTxt()+')','Medições','Valor medido','Valor fora do prazo (M03C15)','% fora','Medições fora','Tempo médio dias (M03C20)','Mediana dias','Medições sem vencimento']];
-  meses.forEach(m=>{let d=indAgrupa(l.filter(x=>x.mes===m));aoa.push([indMesLongo(m),d.n,d.vT,d.vF,d.pct==null?null:d.pct/100,d.nF,d.tm,d.med,d.semV])});
-  {let d=indAgrupa(l);aoa.push(['Total',d.n,d.vT,d.vF,d.pct==null?null:d.pct/100,d.nF,d.tm,d.med,d.semV])}
-  let ws=XLSX.utils.aoa_to_sheet(aoa);for(let r=1;r<aoa.length;r++){[2,3].forEach(c=>{let x=ws[XLSX.utils.encode_cell({r,c})];if(x)x.z='#,##0.00'});let p=ws[XLSX.utils.encode_cell({r,c:4})];if(p)p.z='0.0%';let t=ws[XLSX.utils.encode_cell({r,c:6})];if(t)t.z='0.0'}
+  let aoa=[['Mês ('+indCampoTxt()+')','Medições','Valor medido','Valor fora do prazo (M03C15)','% fora','Medições fora','Tempo médio dias (M03C20, ponderado pelo valor)','Média simples dias','Mediana dias','Medições sem vencimento']];
+  meses.forEach(m=>{let d=indAgrupa(l.filter(x=>x.mes===m));aoa.push([indMesLongo(m),d.n,d.vT,d.vF,d.pct==null?null:d.pct/100,d.nF,d.tm,d.tms,d.med,d.semV])});
+  {let d=indAgrupa(l);aoa.push(['Total',d.n,d.vT,d.vF,d.pct==null?null:d.pct/100,d.nF,d.tm,d.tms,d.med,d.semV])}
+  let ws=XLSX.utils.aoa_to_sheet(aoa);for(let r=1;r<aoa.length;r++){[2,3].forEach(c=>{let x=ws[XLSX.utils.encode_cell({r,c})];if(x)x.z='#,##0.00'});let p=ws[XLSX.utils.encode_cell({r,c:4})];if(p)p.z='0.0%';[6,7].forEach(c=>{let t=ws[XLSX.utils.encode_cell({r,c})];if(t)t.z='0.0'})}
   ws['!cols']=aoa[0].map(c=>({wch:Math.max(12,c.length+2)}));
   let dcol=[['Mês ('+indCampoTxt()+')',m=>indMesLongo(m.mes)],['Data ('+indCampoTxt()+')',m=>dt(m.ref),1],['Filial',m=>m.filial],['Contrato',m=>String(m.contrato||'').replace(/^0+/,'')],['Medição',m=>m.medicao],['Pedido',m=>m.pedido],
     ['Fornecedor',m=>m.fornNome||m.forn],['Nome fantasia',m=>m.forn],['CNPJ',m=>m.cnpj],['Setor',m=>m.setor],['Nota(s)',m=>[...m.notas].join(', ')],['Título(s)',m=>[...m.tits].join(', ')],
