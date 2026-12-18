@@ -314,8 +314,15 @@ async function carregarFormularios(){
     itens.push(...await buscarTodas(()=>db.from('solicitacao_itens').select('id,solicitacao_id,codigo,qtd_sugerida,qtd_almoxarife,qtd_gerente,quantidade,situacao,justificativa,justificativa_gerente,master_alterado_em,master_alterado_por').in('solicitacao_id',lote).order('id')));
   }
   // SC gerada por formulário de uma filial mas lançada na Matriz (compra centralizada): SC → filial do formulário
+  // pedidos das SCs que os formulários da rodada geraram (para saber se o item já foi todo entregue)
+  const scNums=[...new Set(Object.values(RODADA).flatMap(r=>r.forms.map(f=>String(f.sc_numero||'').trim()).filter(Boolean)))];
+  const scRows=[];
+  for(let i=0;i<scNums.length;i+=100){
+    const lote=scNums.slice(i,i+100);
+    scRows.push(...await buscarTodas(()=>db.from('sc_pedidos_v2').select('filial,sc_numero,sc_produto,pc_numero,pc_status').in('sc_numero',lote).order('id')));
+  }
   const SCFIL={};(sols||[]).forEach(s=>{const f=filKey(s.filial);if(s.sc_numero&&f)SCFIL[String(s.sc_numero).trim()]=f});
-  return{RODADA,itens,SCFIL};
+  return{RODADA,itens,SCFIL,scRows};
 }
 
 // Monta LINHAS (uma por filial × item) a partir dos dados baixados; roda de novo quando muda o que sai do consumo
@@ -398,13 +405,19 @@ function calcular(){
       (PC[k]=PC[k]||[]).push({pc:p.pc_numero,sc:p.sc_numero,qtd:Number(p.pc_quant)||0,valor:Number(p.pc_valor)||0,entrega:ymd8(p.pc_dt_entrega),atraso,status:p.pc_status||'',forn:p.pc_fornecedor||'',comp:p.pc_comprador||''});
     });
     // formulário: por filial|código, as quantidades de cada etapa; a final do master conta como já pedida enquanto não vira SC
-    const FORM={};FORMFIL={};
+    const FORM={},FORM_ENT=new Set();FORMFIL={};
     if(forms){
       const porId={};
       Object.values(forms.RODADA).forEach(r=>{
         FORMFIL[r.fil]={...r,itens:0,alm:0,ger:0,mst:0,rec:0};
         r.forms.forEach(f=>{porId[f.id]=f});
       });
+      // item do formulário cujo pedido já chegou todo: sai da comparação com o formulário
+      const ENT={};
+      (forms.scRows||[]).forEach(r=>{const k=String(r.sc_numero).trim()+'|'+String(r.filial).trim()+'|'+String(r.sc_produto||'').trim();
+        const o=ENT[k]||(ENT[k]={n:0,rec:0});o.n++;if(r.pc_numero&&r.pc_status==='Recebido')o.rec++});
+      const entregue=(f,cod)=>{const sc=String(f.sc_numero||'').trim();if(!sc)return false;
+        const o=ENT[sc+'|'+filKey(f.filial)+'|'+cod]||ENT[sc+'|01|'+cod];return!!o&&o.n>0&&o.rec===o.n};
       forms.itens.forEach(i=>{
         const f=porId[i.solicitacao_id];if(!f)return;
         const cod=String(i.codigo||'').trim(),fil=filKey(f.filial),k=fil+'|'+cod,R=FORMFIL[fil];
@@ -415,6 +428,7 @@ function calcular(){
         const rec=/recus/i.test(i.situacao||'');
         R.itens++;if(alm!=null&&sug!=null&&alm!==sug)R.alm++;if(ger!=null&&ger!==alm)R.ger++;if(i.master_alterado_em)R.mst++;if(rec)R.rec++;
         if(!ITEM[cod])return;
+        if(entregue(f,cod)){FORM_ENT.add(k);return}
         const o=FORM[k]||(FORM[k]={sug:0,alm:0,ger:0,temGer:false,fin:0,rec:false,mst:false,pedido:0,forms:[],just:[]});
         o.sug+=sug||0;o.alm+=alm??fin;o.ger+=ger??alm??fin;o.temGer=o.temGer||ger!=null;o.fin+=rec?0:fin;o.rec=o.rec||rec;o.mst=o.mst||!!i.master_alterado_em;
         if(!rec&&!f.sc_numero)o.pedido+=fin; // ainda não virou SC: conta a final como já pedida
@@ -460,7 +474,7 @@ function calcular(){
       // veredito do último formulário (só nas filiais que têm formulário)
       const precisa=Math.max(0,Math.ceil(alvo-est-cam-scQtd)); // o que faltava sem contar o formulário
       let ver='';
-      if(FORMFIL[fil]){
+      if(FORMFIL[fil]&&!(FORM_ENT.has(k)&&!fm)){
         if(!fm)ver=status==='pedir'?'fora':status==='ok'?'fora_est':status==='solicitado'?(est+cam>=alvo?'fora_ped':'fora_sc'):'';
         else if(status==='pedir')ver=fm.rec?'recusado':fm.fin<Math.max(fm.alm,fm.ger)?'cortado':'naocobre';
         else if(fm.rec)ver='rec_ok';
