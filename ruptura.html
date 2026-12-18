@@ -192,7 +192,7 @@ const POR_PAGINA=100;
 const SC_ABERTA=['Solicitação Pendente','Solicitação Bloqueada','Solicitação em Processo de Cotação'];
 const PC_ABERTO=['Pendente','Em aprovação','Recebido parcialmente','Em recebimento (Pré-nota)','Sem status'];
 
-let LINHAS=[],NOMES_FIL={},ITEM={},DADOS=null,FORMFIL={},POP=null,SEG={},SEG_OK=false;
+let LINHAS=[],NOMES_FIL={},ITEM={},DADOS=null,FORMFIL={},POP=null,SEG={},SEG_OK=false,CCFIL={};
 let ABA='risco',PILL='pedir',SIT='vencida',PAG=1,SORT=null,DIR=1;
 let TROCAS=null,VIDA=null,FILTRADOS=[];
 let VISTA='filiais'; // cartões por filial ('filiais') ou por item ('itens') → lista ao clicar ('lista')
@@ -249,17 +249,17 @@ async function carregar(){
   try{
     const W=janela(),hoje=new Date();
     const filtroGrupo='grupo.ilike.EPI*,grupo.ilike.FARDAMENTO*';
-    const [itens,estoque,consumo,mot,scs,pcs,fils,est_ts,tps,forms,seg]=await Promise.all([
+    const [itens,estoque,consumo,mot,scs,pcs,fils,est_ts,tps,forms,seg,ccf]=await Promise.all([
       buscarTodas(()=>db.from('itens').select('codigo,descricao,grupo,preco').or(filtroGrupo).order('codigo')),
       buscarTodas(()=>db.from('estoque_sb2').select('filial,codigo,armazem,qtd_atual,saldo_pedido,custo_medio,dt_ult_movimento,atualizado_em').or(filtroGrupo).order('id')),
       buscarTodas(()=>db.from('consumo_mensal').select('filial,produto,mes,quantidade').gte('mes',W[0]).order('id')),
       // saídas de mobilização e admissional (para tirar do consumo — kits de equipe nova são compra direcionada)
       buscarTodas(()=>db.rpc('consumo_por_motivo',{p_mes_ini:W[0],p_motivos:['MOBILIZAÇÃO','ADMISSIONAL']})).catch(e=>{console.warn('consumo_por_motivo',e);return null}),
       // SCs ainda sem pedido (último ano)
-      buscarTodas(()=>db.from('sc_pedidos_v2').select('filial,sc_numero,sc_item,sc_produto,sc_quant,sc_quje,sc_emissao,sc_status,sc_solicitante').is('pc_numero',null).in('sc_status',SC_ABERTA).gte('sc_emissao',ymd(new Date(hoje.getTime()-365*864e5))).order('sc_emissao').order('id')),
+      buscarTodas(()=>db.from('sc_pedidos_v2').select('filial,sc_numero,sc_item,sc_produto,sc_quant,sc_quje,sc_emissao,sc_status,sc_solicitante,sc_cc').is('pc_numero',null).in('sc_status',SC_ABERTA).gte('sc_emissao',ymd(new Date(hoje.getTime()-365*864e5))).order('sc_emissao').order('id')),
       // pedidos ainda não recebidos (entrega a partir de 180 dias atrás)
       // (ordenar só por id fazia o banco percorrer a tabela toda pelo índice e estourar o tempo limite)
-      buscarTodas(()=>db.from('sc_pedidos_v2').select('filial,pc_filial,pc_numero,sc_numero,sc_produto,pc_quant,pc_valor,pc_status,pc_dt_entrega,pc_fornecedor,pc_comprador').not('pc_numero','is',null).in('pc_status',PC_ABERTO).gte('pc_dt_entrega',ymd(new Date(hoje.getTime()-180*864e5))).order('pc_dt_entrega').order('id')),
+      buscarTodas(()=>db.from('sc_pedidos_v2').select('filial,pc_filial,pc_numero,sc_numero,sc_produto,sc_cc,pc_quant,pc_valor,pc_status,pc_dt_entrega,pc_fornecedor,pc_comprador').not('pc_numero','is',null).in('pc_status',PC_ABERTO).gte('pc_dt_entrega',ymd(new Date(hoje.getTime()-180*864e5))).order('pc_dt_entrega').order('id')),
       limitar(async()=>await db.from('filiais').select('filial,nome_filial')),
       limitar(async()=>await db.from('estoque_sb2').select('atualizado_em').order('atualizado_em',{ascending:false}).limit(1)),
       // trocas previstas de itens pessoais dentro do prazo de cada grupo (calculado no banco: mv_trocas_pessoa)
@@ -267,8 +267,12 @@ async function carregar(){
       // último formulário de ressuprimento de cada filial (sem ele, o painel segue sem a auditoria)
       carregarFormularios().catch(e=>{console.warn('formularios',e);return null}),
       // itens marcados como estoque de segurança (tabela estoque_seguranca; sem ela a marcação fica desligada)
-      limitar(async()=>await db.from('estoque_seguranca').select('filial,codigo,qtd,observacao,atualizado_em'))
+      limitar(async()=>await db.from('estoque_seguranca').select('filial,codigo,qtd,observacao,atualizado_em')),
+      // filial de cada centro de custo (fixada em centros_custo ou pelas entregas do almoxarifado): compra da Matriz vai para a filial do CC
+      limitar(async()=>await db.rpc('cc_filial'))
     ]);
+    CCFIL={};if(ccf&&ccf.error)console.warn('cc_filial',ccf.error);
+    ((ccf&&ccf.data)||[]).forEach(r=>{if(r.cc&&r.filial)CCFIL[String(r.cc).trim()]=String(r.filial).trim()});
     NOMES_FIL={};(fils.data||[]).forEach(f=>{NOMES_FIL[String(f.filial).trim().replace(/^0+/,'')]=String(f.nome_filial||'').trim()});
     ITEM={};itens.forEach(i=>{ITEM[String(i.codigo).trim()]=i});
     DADOS={W,hoje,estoque,consumo,mot,scs,pcs,tps,forms};
@@ -385,17 +389,19 @@ function calcular(){
     (tps.data||[]).forEach(t=>{TP[String(t.filial).trim()+'|'+String(t.produto).trim()]={prev:Number(t.previstas)||0,venc:Number(t.vencidas)||0,pessoas:Number(t.pessoas)||0}});
     // SCs abertas e pedidos em aberto por filial|código
     const SCFIL=forms?.SCFIL||{};
-    const filDest=(fil,sc)=>{fil=String(fil||'').trim();const f=SCFIL[String(sc||'').trim()];return fil==='01'&&f&&f!=='01'?f:fil};
+    // compra lançada na Matriz: vale para a filial do formulário que gerou a SC ou, sem formulário, para a filial do centro de custo
+    const filDest=(fil,sc,cc)=>{fil=String(fil||'').trim();if(fil!=='01')return fil;
+      const f=SCFIL[String(sc||'').trim()]||CCFIL[String(cc||'').trim()];return f&&f!=='01'?f:fil};
     const SC={},PC={};
     scs.forEach(s=>{
       const cod=String(s.sc_produto||'').trim();if(!ITEM[cod])return;
       const qtd=Math.max(0,(Number(s.sc_quant)||0)-(Number(s.sc_quje)||0));if(!qtd)return;
-      const k=filDest(s.filial,s.sc_numero)+'|'+cod;
+      const k=filDest(s.filial,s.sc_numero,s.sc_cc)+'|'+cod;
       (SC[k]=SC[k]||[]).push({sc:s.sc_numero,qtd,emissao:ymd8(s.sc_emissao),dias:Math.floor((hoje-dataDe(s.sc_emissao))/864e5),status:String(s.sc_status||'').replace('Solicitação ',''),solic:s.sc_solicitante||''});
     });
     pcs.forEach(p=>{
       const cod=String(p.sc_produto||'').trim();if(!ITEM[cod])return;
-      const fil0=String(p.pc_filial||p.filial||'').trim(),fil=filDest(fil0,p.sc_numero),k=fil+'|'+cod;
+      const fil0=String(p.pc_filial||p.filial||'').trim(),fil=filDest(fil0,p.sc_numero,p.sc_cc),k=fil+'|'+cod;
       if(fil!==fil0&&p.pc_status!=='Recebido'){ // pedido da Matriz para outra filial: o saldo a caminho vai para a filial do formulário
         const q=Number(p.pc_quant)||0,ko=fil0+'|'+cod;
         const d=EST[k]||(EST[k]={est:0,cam:0,custo:0,ult:'',arm:{},em:''});d.cam+=q;
