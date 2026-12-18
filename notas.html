@@ -853,7 +853,7 @@ function renderMatriz(){
 }
 // ===== Títulos: medição × pedido × nota × título do contas a pagar (tabela medicoes_titulos ← sync_medicoes_titulos.py) =====
 // Uma linha por medição × pedido × nota × parcela. Período = "Emitidas de / até" da tela, aplicado na data escolhida.
-let TIT_DESC={},TIT_DESC_FALTA=0,TIT=null,TIT_CARREG=false,TIT_ERRO='',TIT_MAN_ERRO='',TIT_PAG=0,TIT_F={q:'',fil:'',sit:'',campo:''};
+let TIT_DESC={},TIT_DESC_FALTA=0,TIT=null,TIT_CARREG=false,TIT_ERRO='',TIT_MAN_ERRO='',TIT_PAG=0,TIT_F={q:'',fil:[],sit:[],stn:[],st:[],org:[],campo:''};
 const TIT_POR_PAG=100;
 async function carregarTitulos(){
   if(TIT_CARREG)return;TIT_CARREG=true;TIT_ERRO='';let out=[];
@@ -921,16 +921,28 @@ function titSetor(r){
   let n=r.nota&&_titNfIdx[r.filial+'|'+chaveCnpj(r.cnpj)+'|'+_n6(r.nota)];
   if(n){let x=setorDa(n);if(x.setor)return x.setor}
   let f=setForn[chaveCnpj(r.cnpj)];return f&&f.setor||''}
+// filtros da aba Títulos com caixinhas (várias opções ao mesmo tempo); vazio = todos
+let _tckAberto={};
+const titArr=k=>Array.isArray(TIT_F[k])?TIT_F[k]:TIT_F[k]?[TIT_F[k]]:[];
+const titIn=(k,v)=>{const a=titArr(k);return !a.length||a.includes(v)};
+function titChecks(k,ops,todos){const v=titArr(k);
+  const rot=!v.length?todos:v.length===1?((ops.find(o=>o[0]===v[0])||[,v[0]])[1]):v.length+' selecionados';
+  return '<details class="set-ck"'+(_tckAberto[k]?' open':'')+' ontoggle="_tckAberto[\''+k+'\']=this.open"><summary'+(v.length?' class="on"':'')+'>'+esc(rot)+'</summary><div>'+
+    '<label><input type="checkbox"'+(v.length?'':' checked')+' onchange="titMarcar(\''+k+'\',null)"> <b>'+esc(todos)+'</b></label>'+
+    ops.map(([val,t])=>'<label><input type="checkbox" value="'+esc(val)+'"'+(v.includes(val)?' checked':'')+' onchange="titMarcar(\''+k+'\',this)"> '+esc(t)+'</label>').join('')+'</div></details>'}
+function titMarcar(k,el){const a=new Set(titArr(k));if(!el)a.clear();else if(el.checked)a.add(el.value);else a.delete(el.value);
+  TIT_F[k]=[...a];TIT_PAG=0;render()}
+document.addEventListener('click',e=>{if(e.target.closest('.set-ck'))return;_tckAberto={}});
 function titFiltrados(){
   let de=$('f-de').value,ate=$('f-ate').value,q=TIT_F.q.trim().toLowerCase(),c=TIT_F.campo;
   return (TIT||[]).filter(r=>{
-    if(TIT_F.fil&&r.filial!==TIT_F.fil)return false;
-    if(TIT_F.sit&&titSituacao(r)!==TIT_F.sit)return false;
-    if(TIT_F.stn&&titStNota(r)!==TIT_F.stn)return false;
+    if(!titIn('fil',r.filial))return false;
+    if(!titIn('sit',titSituacao(r)))return false;
+    if(!titIn('stn',titStNota(r)))return false;
     if(!setorOk(titSetor(r)))return false;
     if(PROD_Q.trim()&&!prodBate(titProdTxt(r)))return false;
-    if(TIT_F.st&&titStatus(r)!==TIT_F.st)return false;
-    if(TIT_F.org==='com'&&!r.medicao||TIT_F.org==='sem'&&r.medicao)return false;
+    if(!titIn('st',titStatus(r)))return false;
+    if(!titIn('org',r.medicao?'com':'sem'))return false;
     if(c){let d=titDataCampo(r,c);
       if((de||ate)&&!d)return false;if(de&&d<de)return false;if(ate&&d>ate)return false}
     if(q){let t=[r.filial,r.contrato,r.medicao,r.pedido,r.produtos,r.fornecedor,r.nome_fornecedor,r.nome_fantasia,r.cnpj,r.nota,r.titulo_numero].join(' ').toLowerCase();
@@ -1016,12 +1028,12 @@ function renderTitulos(){
   let lado='<aside class="tit-side">'+
     '<label>Buscar</label><input id="tit-q" placeholder="Medição, contrato, pedido, nota, fornecedor, CNPJ, produto…" value="'+esc(TIT_F.q)+'" oninput="TIT_F.q=this.value;TIT_PAG=0;clearTimeout(window._titT);window._titT=setTimeout(()=>{render();let e=$(\'tit-q\');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},300)">'+
     '<label>Descrição do produto</label><input id="tit-prod" placeholder="ex.: escavação" value="'+esc(PROD_Q)+'" oninput="prodSet(this.value,\'tit-prod\');prodPainel(\'tit-prod\')" onfocus="prodPainel(\'tit-prod\',1)" onkeydown="prodTecla(event,\'tit-prod\')" autocomplete="off">'+
-    '<label>Filial</label><select onchange="TIT_F.fil=this.value;TIT_PAG=0;render()">'+opt('','Todas',TIT_F.fil)+fils.map(f=>opt(f,f,TIT_F.fil)).join('')+'</select>'+
-    '<label>Medição</label><select onchange="TIT_F.org=this.value;TIT_PAG=0;render()">'+[['','Com e sem medição'],['com','Só com medição'],['sem','Só pedidos sem medição']].map(([v,t])=>opt(v,t,TIT_F.org||'')).join('')+'</select>'+
+    '<label>Filial</label>'+titChecks('fil',fils.map(f=>[f,f]),'Todas')+
+    '<label>Medição</label>'+titChecks('org',[['com','Com medição'],['sem','Pedido sem medição']],'Com e sem medição')+
     '<label>Setor</label>'+setorChecks()+
-    '<label>Status do lançamento</label><select onchange="TIT_F.st=this.value;TIT_PAG=0;render()">'+opt('','Todos',TIT_F.st||'')+['Em dia','Atrasada','Vencida','Não lançada'].map(v=>opt(v,v,TIT_F.st||'')).join('')+'</select>'+
-    '<label>Status da nota</label><select onchange="TIT_F.stn=this.value;TIT_PAG=0;render()">'+opt('','Todos',TIT_F.stn||'')+['Autorizada','Cancelada','Recusada (NFS-e)','Não lançada','Denegada','Sem nota','Não está no NFe Master'].map(v=>opt(v,v,TIT_F.stn||'')).join('')+'</select>'+
-    '<label>Situação do título</label><select onchange="TIT_F.sit=this.value;TIT_PAG=0;render()">'+[['','Todas'],['baixado','Baixado'],['em aberto','Em aberto (no prazo)'],['vencido','Vencido sem baixa'],['sem título','Com nota, sem título'],['sem nota','Sem nota']].map(([v,t])=>opt(v,t,TIT_F.sit)).join('')+'</select>'+
+    '<label>Status do lançamento</label>'+titChecks('st',['Em dia','Atrasada','Vencida','Não lançada'].map(v=>[v,v]),'Todos')+
+    '<label>Status da nota</label>'+titChecks('stn',['Autorizada','Cancelada','Recusada (NFS-e)','Não lançada','Denegada','Sem nota','Não está no NFe Master'].map(v=>[v,v]),'Todos')+
+    '<label>Situação do título</label>'+titChecks('sit',[['baixado','Baixado'],['em aberto','Em aberto (no prazo)'],['vencido','Vencido sem baixa'],['sem título','Com nota, sem título'],['sem nota','Sem nota']],'Todas')+
     '<label>Período pela</label><select onchange="TIT_F.campo=this.value;TIT_PAG=0;render()">'+TIT_CAMPOS.map(([v,t])=>opt(v,t,TIT_F.campo)).join('')+'</select>'+
     '<div><div><label>De</label><input type="date" value="'+esc($('f-de').value)+'"'+(TIT_F.campo?'':' disabled title="Período pela: Tudo (sem filtro de data)"')+' onchange="$(\'f-de\').value=this.value;TIT_PAG=0;render()"></div><div><label>Até</label><input type="date" value="'+esc($('f-ate').value)+'"'+(TIT_F.campo?'':' disabled title="Período pela: Tudo (sem filtro de data)"')+' onchange="$(\'f-ate\').value=this.value;TIT_PAG=0;render()"></div></div>'+
     '<div style="display:flex;gap:6px;margin-top:6px"><button class="tit-bt" onclick="titPeriodo(30)">30 dias</button><button class="tit-bt" onclick="titPeriodo(90)">90 dias</button><button class="tit-bt" onclick="titPeriodo(0)">Tudo</button></div>'+
