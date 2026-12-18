@@ -281,7 +281,7 @@ async function carregar(){
     if(VISTA!=='lista')$('f-filial').value='';
     const ts=est_ts.data?.[0]?.atualizado_em;
     $('tag-sync').textContent=fmtN(LINHAS.length)+' filial × item';
-    $('tag-ultima').innerHTML='consumo '+fmtMes(W[0])+'–'+fmtMes(W[5])+(ts?' · estoque de <b style="color:#e2e8f0">'+new Date(ts).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'</b>':'');
+    $('tag-ultima').innerHTML='consumo '+fmtMes(W[0])+'–'+fmtMes(W[5])+(ts?' · estoque de <b style="color:#0f172a">'+new Date(ts).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'</b>':'');
     aplicar();
     carregarTrocas();
   }catch(e){
