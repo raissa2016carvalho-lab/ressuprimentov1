@@ -147,7 +147,7 @@ nav.bq-lado .aba-btn.ativo{background:#f26522;color:#fff}
   <div class="topo-right">
     <button class="btn-atualizar" onclick="carregar()">↻ Atualizar</button>
     <button class="btn-excel" onclick="exportarExcel()">⬇ Excel</button>
-    <button class="btn-excel" style="background:#1e40af" onclick="baixarSCProtheus()" title="Planilha no layout de importação de SC do Protheus, com o que falta comprar na filial escolhida">⬇ SC Protheus</button>
+    <button class="btn-excel" style="background:#1e40af" onclick="baixarSCProtheus()" title="Planilha no layout de importação de SC do Protheus: itens Pedir agora da filial escolhida, rateados pelos centros de custo da filial">⬇ SC Protheus</button>
     <a class="cab-link" href="/los.html">Menu de sistemas</a>
     <button class="cab-sair" onclick="sairRuptura()">Sair</button>
   </div>
@@ -941,24 +941,37 @@ function renderNota(){
 
 // ── EXCEL ────────────────────────────────────────────────
 // Planilha no mesmo layout de importação de SC do Protheus usado no Painel principal (C1_XTIPOSC 004)
-function baixarSCProtheus(){
+// Só os itens 🔴 Pedir agora; a quantidade é rateada entre os centros de custo da filial pelas saídas do almoxarifado (6 meses)
+async function baixarSCProtheus(){
   if(ABA!=='risco'){alert('Abra a aba Filiais ou Top itens.');return}
   const fil=$('f-filial').value;
-  if(!fil){alert('Escolha uma filial: a SC é aberta para um centro de custo de cada vez.');return}
-  const B=baseRisco(fil);
-  const ped=B.filter(l=>l.status==='pedir'&&l.comprar>0),av=B.filter(l=>l.status==='avaliar'&&l.comprar>0);
-  if(!ped.length&&!av.length){alert('Nada a comprar nesta filial com os filtros escolhidos.');return}
-  let L=ped;
-  if(av.length&&confirm(`${ped.length} item(ns) 🔴 Pedir agora.\n\nIncluir também os ${av.length} item(ns) 🟠 Avaliar (saída de vez em quando)?\n\nOK = incluir · Cancelar = só Pedir agora`))L=ped.concat(av);
-  if(!L.length){alert('Nenhum item 🔴 Pedir agora nesta filial.');return}
-  const chave='rup_sc_'+fil,ult=JSON.parse(localStorage.getItem(chave)||'{}');
-  const ccs=Object.entries(CCFIL).filter(([,f])=>f===fil).map(([c])=>c);
-  let cc=prompt('Centro de custo (C1_CC) da SC — '+nomeFil(fil)+(ccs.length?'\nCCs desta filial: '+ccs.join(', '):''),ult.cc||ccs[0]||'');if(cc===null)return;cc=cc.trim();
-  if(!cc){alert('Informe o centro de custo.');return}
+  if(!fil){alert('Escolha uma filial: a SC sai com o rateio pelos centros de custo dela.');return}
+  const L=baseRisco(fil).filter(l=>l.status==='pedir'&&l.comprar>0).sort((a,b)=>b.valor-a.valor);
+  if(!L.length){alert('Nenhum item 🔴 Pedir agora nesta filial com os filtros escolhidos.');return}
+  let rat;
+  try{rat=await buscarTodas(()=>db.rpc('rateio_cc',{p_filial:fil}))}catch(e){alert('Não foi possível buscar o rateio por CC: '+(e.message||e));return}
+  const porItem={},porCC={};
+  rat.forEach(r=>{const cc=String(r.cc).trim(),cod=String(r.produto).trim(),q=Number(r.qtd)||0;if(q<=0)return;
+    (porItem[cod]=porItem[cod]||{})[cc]=(porItem[cod][cc]||0)+q;porCC[cc]=(porCC[cc]||0)+q});
+  let ccPadrao='';
+  if(!Object.keys(porCC).length){
+    const ult=JSON.parse(localStorage.getItem('rup_sc_'+fil)||'{}');
+    ccPadrao=prompt('Sem saídas por centro de custo nesta filial para fazer o rateio.\nCentro de custo (C1_CC) para toda a SC — '+nomeFil(fil)+':',ult.cc||'');
+    if(ccPadrao===null)return;ccPadrao=ccPadrao.trim();if(!ccPadrao){alert('Informe o centro de custo.');return}
+  }
+  const ult=JSON.parse(localStorage.getItem('rup_sc_'+fil)||'{}');
   let obs=prompt('Observação (C1_OBS):',ult.obs||('RESSUPRIMENTO RISCO DE RUPTURA '+nomeFil(fil)));if(obs===null)return;obs=obs.trim();
-  localStorage.setItem(chave,JSON.stringify({cc,obs}));
-  L=L.slice().sort((a,b)=>a.ordem-b.ordem||b.valor-a.valor);
-  const linhas=L.map((l,i)=>({C1_XTIPOSC:'004',C1_ITEM:String(i+1).padStart(2,'0'),C1_PRODUTO:l.cod,C1_DESCRI:l.desc,C1_QUANT:l.comprar,C1_CC:cc,C1_OBS:obs,C1_ESTOQUE:'S'}));
+  localStorage.setItem('rup_sc_'+fil,JSON.stringify({cc:ccPadrao||ult.cc||'',obs}));
+  // divide a quantidade inteira pelos pesos (maior resto), sem perder nem sobrar unidade
+  const ratear=(q,pesos)=>{const ent=Object.entries(pesos).filter(([,p])=>p>0);const tot=ent.reduce((s,[,p])=>s+p,0);
+    const v=ent.map(([cc,p])=>{const x=q*p/tot;return{cc,n:Math.floor(x),r:x-Math.floor(x)}});
+    let falta=q-v.reduce((s,o)=>s+o.n,0);v.sort((a,b)=>b.r-a.r).forEach(o=>{if(falta>0){o.n++;falta--}});
+    return v.filter(o=>o.n>0).sort((a,b)=>b.n-a.n||a.cc.localeCompare(b.cc))};
+  const linhas=[];
+  L.forEach(l=>{
+    const partes=ccPadrao?[{cc:ccPadrao,n:l.comprar}]:ratear(l.comprar,porItem[l.cod]||porCC);
+    partes.forEach(p=>linhas.push({C1_XTIPOSC:'004',C1_ITEM:String(linhas.length+1).padStart(2,'0'),C1_PRODUTO:l.cod,C1_DESCRI:l.desc,C1_QUANT:p.n,C1_CC:p.cc,C1_OBS:obs,C1_ESTOQUE:'S'}));
+  });
   const ws=XLSX.utils.json_to_sheet(linhas),wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,'SC');
   XLSX.writeFile(wb,'SC_ruptura_'+fil+'_'+new Date().toLocaleDateString('pt-BR').replace(/\//g,'-')+'.xlsx');
