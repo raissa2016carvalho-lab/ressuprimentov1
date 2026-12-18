@@ -361,6 +361,17 @@ window.irPara=irPara;
   if(box)box.style.display='none';if(bt)bt.classList.remove('ativo');
   return _ir.apply(this,arguments);
 };})();
+/* Aba Fardamento só aparece para quem tem acesso ao painel de fardamento (18/12) */
+(function(){
+  function confere(){
+    var bt=document.getElementById('aba-btn-fardamento');if(!bt||!window.BQ_ACESSO)return;
+    bt.style.display='none';
+    window.BQ_ACESSO.cli.rpc('acesso_nivel',{p_painel:'fardamento'}).then(function(r){
+      if(!r.error&&(r.data==='editar'||r.data==='ver'))bt.style.display='';
+    });
+  }
+  if(window.BQ_ACESSO)confere();else document.addEventListener('bq-acesso-ok',confere);
+})();
 /* Aba Indicador de Ruptura (17/12): abre ruptura-registro.html dentro do painel, mesmo jeito da aba Fardamento */
 (function(){var _ir=window.irPara;window.irPara=function(aba){
   var box=document.getElementById('aba-ruptura'),bt=document.getElementById('aba-btn-ruptura');
