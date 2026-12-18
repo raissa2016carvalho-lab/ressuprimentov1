@@ -430,11 +430,11 @@ function calcular(){
       const tipo=c.n>=5?'regular':c.n>=3?'intermitente':c.n>=1?'pontual':tp.prev>0?'trocas':'sem';
       const alvoCons=Math.ceil(c.med*prazo); // meta pelo mês típico (mediana dos 6 meses); o pico vira só aviso (abaixoPico)
       const alvoTr=Math.ceil(tp.prev);
-      const alvo=Math.max(alvoCons,alvoTr),porTrocas=alvoTr>alvoCons;
+      const alvo=alvoCons,porTrocas=false; // a meta é só pelo consumo; as trocas previstas ficam como informação
       const est=Math.max(0,e.est),cam=e.cam;
       const fm=FORM[k]||null,fq=fm?fm.pedido:0;
       if(!est&&!cam&&!alvo&&!c.n&&!scl.length&&!pcl.length&&!fm)return;
-      const ritmo=Math.max(c.media,tp.prev/prazo); // saída por mês: consumo ou trocas, o que for maior
+      const ritmo=c.media; // saída por mês pelo consumo
       const scQtd=scl.reduce((s,x)=>s+x.qtd,0);
       let status;
       if(alvo<=0)status='sem';
@@ -892,7 +892,7 @@ function renderNota(){
   $('nota').innerHTML=ABA==='risco'?
     `<b>Como funciona:</b> consumo = <b>mês típico</b> dos últimos 6 meses (a mediana: um mês grande, de obra, não puxa a meta; meses sem saída contam zero); o maior pico do mês (sem mobilização) vira só o aviso <b>⚠ Abaixo do pico</b>, sem entrar na compra. <b>🛡️ Estoque de segurança</b>: clique no escudo para guardar o item com a quantidade de segurança; a pílula lista esses itens e quanto comprar a mais para ter a segurança.
     <b>Prazo do grupo</b> = tempo da SC até a chegada em 8 de cada 10 compras de 2026 (EPI ≈ 2,3 meses; fardamento ≈ 3,3 meses); a <b>meta</b> é o consumo desse prazo.
-    <b>Trocas prev.</b> = trocas de itens pessoais que vencem dentro do prazo, pela vida útil de cada item e pelo tamanho que cada pessoa recebeu por último; em azul quando a meta veio das trocas.
+    <b>Trocas prev.</b> = trocas de itens pessoais que vencem dentro do prazo, pela vida útil de cada item e pelo tamanho que cada pessoa recebeu por último — <b>só informação</b>, não entra na meta.
     <b>Pedido (a caminho)</b> = saldo em pedido de compra do Protheus (SB2) e os pedidos em aberto (passe o mouse para ver todos).
     <b>SC aberta</b> = solicitação ainda sem pedido (pendente, bloqueada ou em cotação, último ano).
     Situação: <b>🔴 Pedir agora</b> = estoque + pedido + SC aberta não chegam à meta, em item que sai em 5–6 dos 6 meses (a troca prevista sozinha não deixa vermelho); <b>🟠 Avaliar</b> = o mesmo, mas o item sai em 3–4 meses: conferir antes de pedir (fora do total Pedir agora); <b>⚪ Sob demanda</b> = sai em 1–2 meses, sem compra automática; item <b>sem saída nos últimos 3 meses</b> baixa um nível; <b>Já solicitado</b> = o estoque sozinho não chega, mas pedido a caminho, SC aberta ou formulário cobre;
