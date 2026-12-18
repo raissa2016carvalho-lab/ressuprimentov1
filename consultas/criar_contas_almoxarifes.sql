@@ -1,9 +1,8 @@
 -- Cria os logins dos almoxarifes direto no Supabase (rodar no SQL Editor do Supabase).
--- * cada um ganha uma senha provisória aleatória (aparece no resultado: copie e entregue a cada um);
+-- * todos ganham a mesma senha provisória: 12345678;
 -- * a conta já nasce confirmada; no 1º acesso pelo Painel principal o sistema obriga a trocar a senha;
 -- * quem já tem conta é pulado (não muda a senha de ninguém);
 -- * os acessos aos sistemas já foram liberados, isto só cria o login.
--- O resultado é a única vez em que as senhas aparecem: exporte/copie antes de fechar.
 
 with l(email) as (values
   ('allef.rodrigues@beq.com.br'),('antonio.felipe@beq.com.br'),('augusto.gamma@beq.com.br'),
@@ -16,7 +15,7 @@ with l(email) as (values
 ),
 n as (
   select lower(trim(l.email)) as email, gen_random_uuid() as id,
-         'Bq' || substr(md5(random()::text || clock_timestamp()::text), 1, 6) as senha
+         '12345678'::text as senha
   from l
   where not exists (select 1 from auth.users u where lower(u.email) = lower(trim(l.email)))
 ),
