@@ -332,6 +332,74 @@ def sync_pedidos(conn):
     df["C7_CONTRA"] = df.apply(lambda r: contratos.get((str(r.get("C7_NUM") or "").strip(), str(r.get("C7_FILIAL") or "").strip())), axis=1)
     print("   " + str(int(df["C7_CONTRA"].notna().sum())) + " pedidos de contrato (medição)")
     df["APROV_ALCADA_SC"] = df.apply(lambda r: alc.get((str(r.get("C7_FILIAL") or "").strip(), str(r.get("C7_NUMSC") or "").strip())), axis=1)
+
+    # Início do lead time POR PEDIDO, olhando TODAS as SCs do pedido (a PEDIDOS_SCS só guarda a maior SC):
+    #  - de cada SC, os níveis exigidos são os que têm aprovação (03/05) ou pendência (01/02); nível só rejeitado não conta;
+    #  - de cada nível, vale a última aprovação ATÉ a data de emissão do pedido (reaprovação depois do pedido fica de fora,
+    #    ex.: SC 003377 da filial 14, nível 01 reaprovado em 13/11 depois dos pedidos de outubro);
+    #  - a SC só entra se todos os níveis exigidos foram aprovados até o pedido; o início da SC é a maior dessas datas;
+    #  - o início do pedido é a maior data entre as SCs que entraram (SC de regularização aberta depois do pedido fica de fora,
+    #    ex.: pedido 284808 da filial 01, com SCs aprovadas em 04/11 e a REH631 de 09/11).
+    #  Se nenhuma SC entrar, fica a data de antes (e o pedido continua sem lead time se for depois do pedido).
+    try:
+        itens_sc = pd.read_sql("""
+            SELECT DISTINCT LTRIM(RTRIM(C7_FILIAL)) AS fil, LTRIM(RTRIM(C7_NUM)) AS num, LTRIM(RTRIM(C7_NUMSC)) AS sc
+            FROM BEQ_LWH.dbo.LWHSC7010
+            WHERE ISNULL(LTRIM(RTRIM(C7_NUMSC)),'') <> ''
+        """, conn)
+        niveis_sc = pd.read_sql("""
+            SELECT DISTINCT LTRIM(RTRIM(C1_FILIAL)) AS fil, LTRIM(RTRIM(C1_NUM)) AS num,
+                   LTRIM(RTRIM(CR_NIVEL)) AS nivel, LTRIM(RTRIM(CR_STATUS)) AS st,
+                   NULLIF(LTRIM(RTRIM(CR_DATALIB)),'') AS dt
+            FROM BEQ_LWH.dbo.LWHSOLCOMPRAS
+            WHERE ISNULL(D_E_L_E_T_,'') <> '*'
+        """, conn)
+        scs_do_pedido = {}
+        for r in itens_sc.itertuples():
+            scs_do_pedido.setdefault((str(r.fil).strip(), str(r.num).strip()), set()).add(str(r.sc).strip())
+        exigidos = {}   # (fil, sc) -> níveis exigidos
+        aprovs   = {}   # (fil, sc, nivel) -> datas de aprovação (AAAA-MM-DD)
+        for r in niveis_sc.itertuples():
+            k = (str(r.fil).strip(), str(r.num).strip())
+            st = str(r.st or "").strip()
+            nv = str(r.nivel or "").strip()
+            if st in ("01", "02", "03", "05"):
+                exigidos.setdefault(k, set()).add(nv)
+            if st in ("03", "05"):
+                d = fmt_date(r.dt)
+                if d: aprovs.setdefault(k + (nv,), []).append(d)
+
+        def inicio_pedido(fil, num, emissao):
+            if not emissao: return None
+            ini = None
+            for sc in scs_do_pedido.get((fil, num), ()):
+                nivs = exigidos.get((fil, sc))
+                if not nivs: continue
+                data_sc = None
+                for nv in nivs:
+                    ok = [d for d in aprovs.get((fil, sc, nv), []) if d <= emissao]
+                    if not ok:
+                        data_sc = None; break
+                    m = max(ok)
+                    data_sc = m if data_sc is None or m > data_sc else data_sc
+                if data_sc and (ini is None or data_sc > ini):
+                    ini = data_sc
+            return ini
+
+        mudou = 0
+        for i in df.index:
+            fil = str(df.at[i, "C7_FILIAL"] or "").strip()
+            num = str(df.at[i, "C7_NUM"] or "").strip()
+            em  = df.at[i, "EMISSAO_PEDIDO"]
+            em  = str(em)[:10] if em is not None and not (isinstance(em, float) and em != em) else None
+            ini = inicio_pedido(fil, num, em)
+            if ini:
+                if ini != df.at[i, "APROV_ALCADA_SC"]: mudou += 1
+                df.at[i, "APROV_ALCADA_SC"] = ini
+        print("   aprovação na alçada por pedido (todas as SCs, até a emissão): " + str(mudou) + " pedidos ajustados")
+    except Exception as e:
+        print("   (não consegui calcular a aprovação por pedido, fica a regra anterior: " + str(e) + ")")
+
     try:
         feriados = [str(x["dia"])[:10] for x in sb.table("feriados").select("dia").execute().data]
     except Exception as e:

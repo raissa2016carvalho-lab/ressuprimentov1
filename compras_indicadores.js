@@ -8,12 +8,14 @@
 // Mesmo modelo da aba Indicadores de contratos (notas.html): filtros no menu lateral, cards, gráficos mês a mês, rankings, mapa de calor.
 (function(){
   const MI={dados:null,desde:null,erro:null,carregando:false,
-    f:{fil:'',setor:'',comp:'',tipo:'',grp:'',st:[],meses:12,sde:'',sate:''}};
+    f:{fil:'',setor:'',comp:'',tipo:'',grpFora:[],st:[],meses:12,sde:'',sate:''}};
+  // grupos desmarcados no filtro (fica salvo no navegador)
+  try{MI.f.grpFora=JSON.parse(localStorage.getItem('compras_ind_grp_fora')||'[]')||[]}catch(e){MI.f.grpFora=[]}
   window.MI=MI;
   const $=id=>document.getElementById(id);
   // setor do comprador (compras.html carrega a tabela compras_setor_usuario; quem não está lá = OUTROS)
   const setor=c=>window.setorDe?window.setorDe(c):'OUTROS';
-  const passa=(p,F)=>(!F.fil||p.fil===F.fil)&&(!F.setor||setor(p.comp)===F.setor)&&(!F.comp||p.comp===F.comp)&&(!F.tipo||p.tipo===F.tipo)&&(!F.grp||p.grp===F.grp)&&(!F.st||!F.st.length||F.st.includes(p.status||'Sem status'));
+  const passa=(p,F)=>(!F.fil||p.fil===F.fil)&&(!F.setor||setor(p.comp)===F.setor)&&(!F.comp||p.comp===F.comp)&&(!F.tipo||p.tipo===F.tipo)&&!(F.grpFora||[]).includes(p.grp)&&(!F.st||!F.st.length||F.st.includes(p.status||'Sem status'));
   const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const iso=d=>{let x=new Date(d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
   const dt=s=>new Date(String(s).slice(0,10)+'T12:00');
@@ -270,7 +272,7 @@
       '<label>Comprador'+sel('comp',comps,'Todos')+'</label>'+
       '<label>Status do pedido'+ckHtml(stats)+'</label>'+
       '<label>Tipo SC'+sel('tipo',tipos,'Todos')+'</label>'+
-      '<label>Grupo'+sel('grp',grps,'Todos')+'</label>'+
+      '<label>Grupo'+grpHtml(grps)+'</label>'+
       '<label title="Quantos meses aparecem nos gráficos de evolução mês a mês">Histórico (gráficos)<select onchange="miSet(\'meses\',+this.value)">'+[[6,'Últimos 6 meses'],[12,'Últimos 12 meses'],[24,'Últimos 24 meses'],[0,'Tudo (desde 3 anos)']].map(([v,t])=>o(v,t,F.meses)).join('')+'</select></label>'+
       '<label title="Filtra os cards, rankings e listas (os gráficos mês a mês seguem o Histórico)">De<input type="date" value="'+esc(F.sde==='hist'?'':F.sde)+'" onchange="miSet(\'sde\',this.value)"></label>'+
       '<label>Até<input type="date" value="'+esc(F.sate)+'" onchange="miSet(\'sate\',this.value)"></label>'+
@@ -289,6 +291,20 @@
       (F.st.length?'<label style="color:#1e40af!important;font-weight:700!important" onclick="miStLimpa(event)">Limpar (todos)</label>':'')+'</div></details>';
   }
   window.miCkAberto=v=>{ckAberto=v};
+  // grupo com caixinhas: todos marcados = todos os grupos; desmarcar tira o grupo da conta
+  let grpAberto=false;
+  function grpHtml(lista){
+    let fora=MI.f.grpFora.filter(x=>lista.includes(x)),n=lista.length-fora.length;
+    let txt=!fora.length?'Todos':n===0?'Nenhum':n===1?lista.find(x=>!fora.includes(x)):n+' de '+lista.length+' grupos';
+    return '<details class="set-ck"'+(grpAberto?' open':'')+' ontoggle="miGrpAberto(this.open)"><summary class="'+(fora.length?'on':'')+'" title="'+esc(fora.length?'Fora: '+fora.join(', '):'Todos os grupos')+'">'+esc(txt)+'</summary><div>'+
+      '<label style="color:#1e40af!important;font-weight:700!important" onclick="miGrpTodos(event,true)">Marcar todos</label>'+
+      '<label style="color:#1e40af!important;font-weight:700!important" onclick="miGrpTodos(event,false)">Desmarcar todos</label>'+
+      lista.map(x=>'<label><input type="checkbox"'+(fora.includes(x)?'':' checked')+' onchange="miGrp(\''+esc(x).replace(/'/g,"\\'")+'\',this.checked)">'+esc(x)+'</label>').join('')+'</div></details>';
+  }
+  const grpSalva=()=>{try{localStorage.setItem('compras_ind_grp_fora',JSON.stringify(MI.f.grpFora))}catch(e){}};
+  window.miGrpAberto=v=>{grpAberto=v};
+  window.miGrp=(x,on)=>{let a=MI.f.grpFora.filter(y=>y!==x);if(!on)a.push(x);MI.f.grpFora=a;grpSalva();render()};
+  window.miGrpTodos=(e,on)=>{e.preventDefault();MI.f.grpFora=on?[]:[...new Set((MI.dados||[]).map(p=>p.grp))];grpSalva();render()};
   window.miSt=(x,on)=>{let a=MI.f.st.filter(y=>y!==x);if(on)a.push(x);MI.f.st=a;render()};
   window.miStLimpa=e=>{e.preventDefault();MI.f.st=[];render()};
   window.miStSo=e=>{e.preventDefault();MI.f.st=[...new Set((MI.dados||[]).map(p=>p.status||'Sem status'))].filter(x=>!/rejeit|elimin/i.test(x)).sort();render()};
