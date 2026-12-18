@@ -84,12 +84,10 @@
     for(let k=0;k<ch.length;k+=200){let{data}=await db.from('descontos_decisao').select('*').in('chave',ch.slice(k,k+200));(data||[]).forEach(x=>DGD[x.chave]=x)}
     dgDesenhar();
   };
-  // pop-up do histórico do item (mesmo do painel de Descontos, arquivo descontos_hist.js); o "real R$" só para administrador
-  let ADM=null;
+  // pop-up do histórico do item (mesmo do painel de Descontos, arquivo descontos_hist.js); nesta tela ninguém vê o "real R$"
   window.dgHist=async function(chave){
     let d=DG.find(x=>x.chave===chave);if(!d||!window.descHistAbrir)return;
-    if(ADM===null){ADM=false;try{let{data}=await db.from('perfis_usuario').select('role').eq('email',String(userEmail||'').toLowerCase().trim()).maybeSingle();ADM=!!(data&&data.role==='admin')}catch(e){}}
-    await descHistAbrir(d,{db,admin:ADM,dec:DGD,ultFechado:ULT,dados:DG});
+    await descHistAbrir(d,{db,admin:false,dec:DGD,ultFechado:ULT,dados:DG});
   };
   const SOVER=()=>!!(window.BQ_ACESSO&&window.BQ_ACESSO.nivel==='ver');
   const resp=d=>FECH?(d.integrado==='S'?'descontar':'abonar'):((DGD[d.chave]||{}).gerente_decisao||'');
