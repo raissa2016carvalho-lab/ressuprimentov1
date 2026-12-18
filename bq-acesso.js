@@ -15,7 +15,7 @@
   var URL = 'https://eugefrjckrxisfpizkjb.supabase.co';
   var KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV1Z2Vmcmpja3J4aXNmcGl6a2piIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg0MzEzNjksImV4cCI6MjEwNDAwNzM2OX0.sNQjKjlUm1TWeiDGG2SDeER7GGaf4PucofJWNKxqygI';
   var NOMES = {
-    'index': 'Painel de Ressuprimento', 'gerente': 'Painel do Gerente', 'formulario': 'Solicitação de Ressuprimento',
+    'index': 'Painel de Ressuprimento', 'mobilizacao': 'Painel de Ressuprimento — só Mobilização', 'gerente': 'Painel do Gerente', 'formulario': 'Solicitação de Ressuprimento',
     'ruptura': 'Risco de Ruptura', 'estoque': 'Posição de Estoque', 'compras': 'Compras', 'fechamento': 'Fechamento de Consumo',
     'notas': 'Notas Fiscais / Recebimento', 'separacao': 'Separação', 'descontos': 'Descontos de EPI',
     'estoque-central': 'Estoque Central', 'fardamento': 'Fardamento', 'abrir-sc': 'Abrir SC',
