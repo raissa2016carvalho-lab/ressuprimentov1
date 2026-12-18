@@ -302,7 +302,7 @@ function fardaIcone(d){let f=FARDA[d.chave];if(!f||(!f.kit&&!f.alto))return '';
   let det=f.pecas.map(pc=>pc.rot+(pc.uso!=null?` · ${pc.uso} d de uso`+(pc.pct!=null?` (${Math.round(pc.pct*100)}% de ${f.vu} d)`:''):'')).join(' | ');
   let por=f.multi?(f.kit?`Item que sai de ${f.N} em ${f.N}: esta é uma das ${f.N} primeiras unidades (inicial)`:`Item que sai de ${f.N} em ${f.N}, com mais de ${Math.round(FARDA_USO*100)}% de uso na troca`)+` — o Protheus conta os dias desde a retirada anterior, sem considerar as ${f.N} unidades em uso`
     :f.kit?'Peça do kit inicial (1º/2º fardamento)':'Fardamento com mais de '+Math.round(FARDA_USO*100)+'% de uso na troca';
-  return ` <span class="farda-ic" title="${esc(por+' — conta: '+det)}"${isAdmin?` onclick="histItem('${esc(d.chave)}')" style="cursor:pointer"`:''}>${f.multi?'⚠':'👕'}</span>`}
+  return ` <span class="farda-ic" title="${esc(por+' — conta: '+det)}" onclick="histItem('${esc(d.chave)}')" style="cursor:pointer">${f.multi?'⚠':'👕'}</span>`}
 async function carregarGrupos(){
   let falta=[...new Set(DADOS.map(d=>String(d.produto||'').trim()).filter(p=>p&&GRUPO[p]===undefined))];
   for(let i=0;i<falta.length;i+=200){try{let{data,error}=await db.from('itens').select('codigo,grupo').in('codigo',falta.slice(i,i+200));
@@ -534,7 +534,7 @@ function desenharLista(L){
       <td style="white-space:nowrap">${fmtD(d.emissao)}<div class="cz">SA ${esc(d.sa)} · fil. ${esc(d.filial)}</div></td>
       <td style="max-width:150px"><span style="font-family:ui-monospace,monospace">${esc(d.cc||'')}</span><div class="cz">${esc(NOME_CC[d.cc]||d.desc_cc||'')}</div>${d.solicitante?`<div style="font-size:11.5px;color:#475569;margin-top:2px">👤 ${esc(d.solicitante)}</div>`:''}</td>
       <td><div style="font-weight:600">${esc(d.nome||'(sem nome)')}${fardaIcone(d)}</div><div class="cz">${esc(d.matricula)}${d.funcao?' · '+esc(d.funcao):''}</div></td>
-      <td><div>${isAdmin?`<a class="lk-hist" onclick="histItem('${esc(d.chave)}')" title="Ver todas as retiradas deste item por esta pessoa">${esc(d.descricao||'')} 🕘</a>`:esc(d.descricao||'')}</div><div class="cz">${esc(d.produto)}${Number(d.quantidade)>1?' · qtd '+Number(d.quantidade).toLocaleString('pt-BR'):''}</div></td>
+      <td><div><a class="lk-hist" onclick="histItem('${esc(d.chave)}')" title="Ver todas as retiradas deste item por esta pessoa">${esc(d.descricao||'')} 🕘</a></div><div class="cz">${esc(d.produto)}${Number(d.quantidade)>1?' · qtd '+Number(d.quantidade).toLocaleString('pt-BR'):''}</div></td>
       <td class="n" style="white-space:nowrap">${(()=>{let u=usoPct(d),vu=Number(d.vida_util);
         if(u==null)return (d.vida_util!=null?vu.toLocaleString('pt-BR')+' d':'–')+`<div class="cz">${falta!=null?'faltava '+falta+' d':''}</div>`;
         let up=Math.round(u*100),fd=Math.max(0,Math.round(vu-Number(d.qtd_dias))),cor=up<50?'#b91c1c':up<100?'#c2410c':'#15803d';
@@ -1202,10 +1202,9 @@ async function copiarEmail(){
 
 
 // ── Foto do EPI enviada pelo gerente (pasta privada "descontos-fotos"): abre com link temporário de 10 min ──
-// ── Histórico do item para a pessoa (só administrador): todas as retiradas do mesmo produto pela mesma matrícula
+// ── Histórico do item para a pessoa (administrador e gerente; o desconto real só o administrador vê): todas as retiradas do mesmo produto pela mesma matrícula
 // (entregas_almoxarife, desde jan/2025), com os dias entre uma e outra e o desconto/decisão de cada SA ──
 async function histItem(chave){
-  if(!isAdmin)return;
   let d=DADOS.find(x=>x.chave===chave);if(!d)return;
   let cx=$('hist-caixa'),fd=$('hist-fundo');
   let cab=`<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><div style="font-size:16px;font-weight:800">${esc(d.descricao||d.produto)}</div>
@@ -1272,7 +1271,7 @@ async function histItem(chave){
     return `<tr class="${atual?'atual':''}"><td style="white-space:nowrap">${fmtD(dt)}</td><td>SA ${esc(r.num_req)}<div class="cz">fil. ${esc(r.filial)} · item ${esc(r.item||'')}${r._daSA?' · <span title="Esta SA ainda não está nas entregas do almoxarifado: dados da própria SA do desconto">ainda não está nas entregas</span>':''}</div></td>
       <td class="n">${Number(r.quantidade||0).toLocaleString('pt-BR')}</td>
       <td style="white-space:nowrap">${col}</td>
-      <td>${esc(r.cc||'')}</td><td>${esc(r.solicitante||'')}</td><td>${dtxt}${real!=null?`<div class="dreal" title="Desconto real (só para conferência, não muda nada): fórmula do Protheus, preço unitário ${fmtR(pu)} × (90% − dias de uso ÷ vida útil), com os dias pelo uso real${grp?(farda?' da peça trocada (kit inicial = 0)':' da unidade trocada, de '+NU+' em '+NU+' (unidades iniciais = 0)'):' desde a retirada anterior'}">real ${fmtR(real)}</div>`:''}</td></tr>`});
+      <td>${esc(r.cc||'')}</td><td>${esc(r.solicitante||'')}</td><td>${dtxt}${real!=null&&isAdmin?`<div class="dreal" title="Desconto real (só para conferência, não muda nada): fórmula do Protheus, preço unitário ${fmtR(pu)} × (90% − dias de uso ÷ vida útil), com os dias pelo uso real${grp?(farda?' da peça trocada (kit inicial = 0)':' da unidade trocada, de '+NU+' em '+NU+' (unidades iniciais = 0)'):' desde a retirada anterior'}">real ${fmtR(real)}</div>`:''}</td></tr>`});
   let n=(data||[]).length,tot=(data||[]).reduce((a,r)=>a+(Number(r.quantidade)||0),0);
   let trocas=pecas.filter(pc=>pc.n>NU),cedo=trocas.filter(pc=>pc.uso!=null&&vu&&pc.uso<vu).length;
   let resumo=grp?` · ${farda?'kit inicial':'unidades iniciais'}: ${Math.min(NU,pecas.length)} de ${NU} ${farda?'peças':'(sai de '+NU+' em '+NU+') ⚠'} · <b>${trocas.length}</b> troca${trocas.length===1?'':'s'}${vu&&trocas.length?` (<b style="color:${cedo?'#b91c1c':'#15803d'}">${cedo}</b> antes da vida útil)`:''}`
