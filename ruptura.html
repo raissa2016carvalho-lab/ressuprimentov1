@@ -313,7 +313,9 @@ async function carregarFormularios(){
     const lote=ids.slice(i,i+50);
     itens.push(...await buscarTodas(()=>db.from('solicitacao_itens').select('id,solicitacao_id,codigo,qtd_sugerida,qtd_almoxarife,qtd_gerente,quantidade,situacao,justificativa,justificativa_gerente,master_alterado_em,master_alterado_por').in('solicitacao_id',lote).order('id')));
   }
-  return{RODADA,itens};
+  // SC gerada por formulário de uma filial mas lançada na Matriz (compra centralizada): SC → filial do formulário
+  const SCFIL={};(sols||[]).forEach(s=>{const f=filKey(s.filial);if(s.sc_numero&&f)SCFIL[String(s.sc_numero).trim()]=f});
+  return{RODADA,itens,SCFIL};
 }
 
 // Monta LINHAS (uma por filial × item) a partir dos dados baixados; roda de novo quando muda o que sai do consumo
@@ -375,16 +377,23 @@ function calcular(){
     if(tps.error)console.warn('trocas_previstas',tps.error);
     (tps.data||[]).forEach(t=>{TP[String(t.filial).trim()+'|'+String(t.produto).trim()]={prev:Number(t.previstas)||0,venc:Number(t.vencidas)||0,pessoas:Number(t.pessoas)||0}});
     // SCs abertas e pedidos em aberto por filial|código
+    const SCFIL=forms?.SCFIL||{};
+    const filDest=(fil,sc)=>{fil=String(fil||'').trim();const f=SCFIL[String(sc||'').trim()];return fil==='01'&&f&&f!=='01'?f:fil};
     const SC={},PC={};
     scs.forEach(s=>{
       const cod=String(s.sc_produto||'').trim();if(!ITEM[cod])return;
       const qtd=Math.max(0,(Number(s.sc_quant)||0)-(Number(s.sc_quje)||0));if(!qtd)return;
-      const k=String(s.filial).trim()+'|'+cod;
+      const k=filDest(s.filial,s.sc_numero)+'|'+cod;
       (SC[k]=SC[k]||[]).push({sc:s.sc_numero,qtd,emissao:ymd8(s.sc_emissao),dias:Math.floor((hoje-dataDe(s.sc_emissao))/864e5),status:String(s.sc_status||'').replace('Solicitação ',''),solic:s.sc_solicitante||''});
     });
     pcs.forEach(p=>{
       const cod=String(p.sc_produto||'').trim();if(!ITEM[cod])return;
-      const fil=String(p.pc_filial||p.filial||'').trim(),k=fil+'|'+cod;
+      const fil0=String(p.pc_filial||p.filial||'').trim(),fil=filDest(fil0,p.sc_numero),k=fil+'|'+cod;
+      if(fil!==fil0&&p.pc_status!=='Recebido'){ // pedido da Matriz para outra filial: o saldo a caminho vai para a filial do formulário
+        const q=Number(p.pc_quant)||0,ko=fil0+'|'+cod;
+        const d=EST[k]||(EST[k]={est:0,cam:0,custo:0,ult:'',arm:{},em:''});d.cam+=q;
+        if(EST[ko])EST[ko].cam=Math.max(0,EST[ko].cam-q);
+      }
       const atraso=Math.floor((hoje-dataDe(p.pc_dt_entrega))/864e5);
       (PC[k]=PC[k]||[]).push({pc:p.pc_numero,sc:p.sc_numero,qtd:Number(p.pc_quant)||0,valor:Number(p.pc_valor)||0,entrega:ymd8(p.pc_dt_entrega),atraso,status:p.pc_status||'',forn:p.pc_fornecedor||'',comp:p.pc_comprador||''});
     });
