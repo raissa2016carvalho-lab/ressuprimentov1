@@ -99,6 +99,20 @@ body.bq-trancado>*:not(#tela-login){display:none!important}
 .lg-lbl{display:block;color:#64748b;font-size:12px;font-weight:600;margin:0 0 5px}
 .lg-inp{width:100%;box-sizing:border-box;border:1px solid #e2e8f0;border-radius:9px;padding:10px 12px;font-size:14px;margin-bottom:14px;font-family:inherit;outline:none}
 .lg-inp:focus{border-color:#1e40af}
+.rup-app{display:flex;min-height:100vh}
+nav.bq-lado{width:104px;flex-shrink:0;background:#0f1d4a;display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 0;position:sticky;top:0;height:100vh;overflow-y:auto;scrollbar-width:none}
+nav.bq-lado .bq-marca{width:64px;height:30px;padding:0;margin:0 0 12px;border:0;background-position:center}
+nav.bq-lado .aba-btn{display:flex;flex-direction:column;align-items:center;gap:5px;width:96px;padding:10px 0;border:none;border-radius:12px;background:none;color:#c7d2fe;font-size:10.5px;font-weight:600;line-height:1.2;text-align:center}
+nav.bq-lado .aba-btn:hover{background:#1b2c66;color:#fff}
+nav.bq-lado .aba-btn.ativo{background:#f26522;color:#fff}
+.lado-sep{width:48px;height:1px;background:#2c3f7d;margin:8px 0;flex-shrink:0}
+.bq-direita{flex:1;min-width:0;display:flex;flex-direction:column}
+.bq-cab{min-height:60px;background:#fff;border-bottom:1px solid #e2e8f0;display:flex;align-items:center;gap:12px;padding:8px 24px;flex-wrap:wrap}
+.cab-tit{font-size:15px;color:#0f172a;white-space:nowrap}.cab-tit b{font-weight:700}.cab-tit span{color:#64748b}
+.bq-cab .tag{background:#f1f5f9;border-color:#e2e8f0;color:#475569}
+.cab-link{font-size:13px;font-weight:600;color:#475569;text-decoration:none;white-space:nowrap}.cab-link:hover{color:#0f172a}
+.cab-sair{cursor:pointer;font:inherit;font-size:13px;font-weight:700;color:#1e40af;background:none;border:none;padding:6px 2px}
+@media(max-width:760px){.rup-app{flex-direction:column}nav.bq-lado{width:auto;height:auto;flex-direction:row;padding:8px;gap:4px;overflow-x:auto;z-index:60}nav.bq-lado .bq-marca{width:56px;margin:0 6px;flex-shrink:0}nav.bq-lado .aba-btn{width:78px;flex-shrink:0;font-size:10px}.lado-sep{width:1px;height:40px;margin:0 4px}.cab-tit span{display:none}.bq-cab{padding:8px 14px}}
 </style>
 <body class="bq-trancado">
 
@@ -116,27 +130,27 @@ body.bq-trancado>*:not(#tela-login){display:none!important}
   </div>
 </div>
 
-<div class="topo">
-  <a class="bq-marca" href="/los.html" title="Voltar ao menu">B<b>&amp;</b>Q</a>
-  <div>
-    <h1>Risco de Ruptura</h1>
-    <span>EPI / EPC / Ferramentas e Fardamento</span>
-  </div>
+<div class="rup-app">
+<nav class="bq-lado">
+  <a class="bq-marca" href="/los.html" title="Voltar ao menu de sistemas">B<b>&amp;</b>Q</a>
+  <button class="aba-btn ativo" id="aba-risco" onclick="setAba('risco')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5l8-3 8 3v16M9 21v-4h6v4M8 9h2M14 9h2M8 13h2M14 13h2"/></svg><span>Filiais</span></button>
+  <button class="aba-btn" id="aba-itens" onclick="setAba('itens')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5V8zM3 8l9 5 9-5M12 13v8"/></svg><span>Top itens</span></button>
+  <button class="aba-btn" id="aba-trocas" onclick="setAba('trocas')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3 4 6v4h3v11h10V10h3V6l-4-3c-.7 1.5-2.2 2.5-4 2.5S8.7 4.5 8 3z"/></svg><span>Vida útil e trocas</span></button>
+  <div class="lado-sep"></div>
+  <button class="aba-btn" onclick="$('nota').classList.toggle('aberta')" title="Como o painel calcula"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg><span>Como funciona</span></button>
+</nav>
+<div class="bq-direita">
+<header class="bq-cab">
+  <div class="cab-tit"><b>Risco de Ruptura</b><span> · EPI / EPC / Ferramentas e Fardamento</span></div>
   <div class="tag" id="tag-sync">Carregando...</div>
-  <div id="tag-ultima" style="font-size:11px;color:#94a3b8"></div>
-  <div style="display:flex;gap:6px">
-    <button class="aba-btn ativo" id="aba-risco" onclick="setAba('risco')">🏢 Filiais</button>
-    <button class="aba-btn" id="aba-itens" onclick="setAba('itens')">📦 Top itens</button>
-    <button class="aba-btn" id="aba-trocas" onclick="setAba('trocas')">👕 Vida útil e trocas</button>
-  </div>
+  <div id="tag-ultima" style="font-size:11px;color:#64748b"></div>
   <div class="topo-right">
-    <button class="btn-atualizar" onclick="$('nota').classList.toggle('aberta')" title="Como o painel calcula">ℹ️</button>
     <button class="btn-atualizar" onclick="carregar()">↻ Atualizar</button>
     <button class="btn-excel" onclick="exportarExcel()">⬇ Excel</button>
-    <button class="btn-atualizar" onclick="sairRuptura()" title="Sair">Sair</button>
+    <a class="cab-link" href="/los.html">Menu de sistemas</a>
+    <button class="cab-sair" onclick="sairRuptura()">Sair</button>
   </div>
-</div>
-
+</header>
 <div class="filtros-wrap">
   <div class="f-group"><label>Filial</label><select id="f-filial" onchange="aoMudarFilial()"><option value="">Todas as filiais</option></select></div>
   <div class="f-group"><label>Grupo</label><select id="f-grupo" onchange="aplicar()">
@@ -158,6 +172,7 @@ body.bq-trancado>*:not(#tela-login){display:none!important}
 <div class="tabela-wrap"><div id="tabela"><div class="loading">Conectando ao banco...</div></div></div>
 <div class="paginador" id="paginador" style="display:none"><span id="pag-info"></span><div class="pag-btns" id="pag-btns"></div></div>
 <div class="nota" id="nota"></div>
+</div></div>
 <div id="popup-consumo"></div>
 
 <script>
@@ -427,8 +442,8 @@ function calcular(){
       else if(est+cam+scQtd+fq>=alvo)status='solicitado';
       else status='pedir';
       // nível de alerta: vermelho só para quem sai quase todo mês (ou pelas trocas); parado nos últimos 3 meses baixa um nível
-      let nivel=porTrocas?3:tipo==='regular'?3:tipo==='intermitente'?2:tipo==='pontual'?1:0;
-      if(!porTrocas&&c.n>0&&c.rec3<=0)nivel=Math.max(1,nivel-1);
+      let nivel=tipo==='regular'?3:tipo==='intermitente'?2:1; // só a frequência de saída decide a cor (troca prevista sozinha não deixa vermelho)
+      if(c.n>0&&c.rec3<=0)nivel=Math.max(1,nivel-1);
       if(status==='pedir'&&nivel===2)status='avaliar';
       else if(status==='pedir'&&nivel<=1)status='demanda';
       else if(status==='sem'&&c.n>0)status='demanda';
@@ -613,7 +628,7 @@ function renderResumo(){
       <div class="resumo-card"><div class="val">${fmtN(p90.length)}</div><div class="lab">Trocas nos próximos 90 dias</div><div class="sub">${fmtN(p90.reduce((s,t)=>s+t.qtd,0))} unidades</div></div>
       <div class="resumo-card azul"><div class="val">${VIDA?fmtN(VIDA.length):'—'}</div><div class="lab">Itens pessoais com vida útil</div><div class="sub">tamanhos juntos</div></div>`;
   }
-  $('resumo').innerHTML=(ABA==='risco'?cartaoFormulario():'')+c;
+  $('resumo').innerHTML=c;
 }
 
 const VEREDITO={coberto:['✅ Coberto','badge-ok'],cortado:['✂️ Cortado e pode faltar','badge-alerta'],recusado:['🚫 Recusado e pode faltar','badge-alerta'],
@@ -880,7 +895,7 @@ function renderNota(){
     <b>Trocas prev.</b> = trocas de itens pessoais que vencem dentro do prazo, pela vida útil de cada item e pelo tamanho que cada pessoa recebeu por último; em azul quando a meta veio das trocas.
     <b>Pedido (a caminho)</b> = saldo em pedido de compra do Protheus (SB2) e os pedidos em aberto (passe o mouse para ver todos).
     <b>SC aberta</b> = solicitação ainda sem pedido (pendente, bloqueada ou em cotação, último ano).
-    Situação: <b>🔴 Pedir agora</b> = estoque + pedido + SC aberta não chegam à meta, em item que sai em 5–6 dos 6 meses (ou pelas trocas); <b>🟠 Avaliar</b> = o mesmo, mas o item sai em 3–4 meses: conferir antes de pedir (fora do total Pedir agora); <b>⚪ Sob demanda</b> = sai em 1–2 meses, sem compra automática; item <b>sem saída nos últimos 3 meses</b> baixa um nível; <b>Já solicitado</b> = o estoque sozinho não chega, mas pedido a caminho, SC aberta ou formulário cobre;
+    Situação: <b>🔴 Pedir agora</b> = estoque + pedido + SC aberta não chegam à meta, em item que sai em 5–6 dos 6 meses (a troca prevista sozinha não deixa vermelho); <b>🟠 Avaliar</b> = o mesmo, mas o item sai em 3–4 meses: conferir antes de pedir (fora do total Pedir agora); <b>⚪ Sob demanda</b> = sai em 1–2 meses, sem compra automática; item <b>sem saída nos últimos 3 meses</b> baixa um nível; <b>Já solicitado</b> = o estoque sozinho não chega, mas pedido a caminho, SC aberta ou formulário cobre;
 
     <b>➕ Incluir no formulário</b>: nos itens que ficaram de fora, foram cortados ou não cobrem, coloca a quantidade final no último formulário (sem SC), já aprovada para virar SC — aparece no Painel principal como alterada pelo master ("painel ruptura").
     <b>Último formulário</b>: rodada mais recente de cada filial (formulários até ${DIAS_RODADA} dias antes do último, todos os CCs; recusados inteiros não contam). Mostra almoxarife → gerente → final do master (roxo = mudou);
