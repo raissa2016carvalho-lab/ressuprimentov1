@@ -65,12 +65,12 @@
     if(!forcar&&MI.dados&&MI.desde&&MI.desde<=desde)return;
     MI.carregando=true;MI.erro=null;
     try{
-      let cols='C7_NUM,C7_FILIAL,DESC_FILIAL,EMISSAO_PEDIDO,APROVACAO_PEDIDO,APROV_ALCADA_SC,COND_PAG,C7_TOTAL,leadtime_dias,Comp,TIPO_PEDIDO,FORNECEDOR,STATUS_PEDIDO,DESC_GRPPROD';
+      let cols='C7_NUM,C7_FILIAL,DESC_FILIAL,EMISSAO_PEDIDO,APROVACAO_PEDIDO,APROV_ALCADA_SC,COND_PAG,C7_TOTAL,leadtime_dias,Comp,TIPO_PEDIDO,FORNECEDOR,STATUS_PEDIDO,DESC_GRPPROD,C7_CONTRA,C7_NUMSC';
       let rows=await sbGet('pedidos',cols,n=>{let el=$('mi-prog');if(el)el.textContent=n.toLocaleString('pt-BR')+' pedidos…'},'EMISSAO_PEDIDO=gte.'+desde,'C7_NUM,C7_FILIAL');
       MI.dados=rows.map(r=>{let cp=String(r.COND_PAG||'').trim();return {num:String(r.C7_NUM||'').trim(),fil:String(r.C7_FILIAL||'').trim(),
         filNome:String(r.DESC_FILIAL||'').replace(/^FILIAL\s+/i,'').trim(),emi:String(r.EMISSAO_PEDIDO||'').slice(0,10),aprSC:r.APROV_ALCADA_SC?String(r.APROV_ALCADA_SC).slice(0,10):'',fimL:String(r.EMISSAO_PEDIDO||'').slice(0,10),
         cond:cp,prazo:condDias(cp),valor:Number(r.C7_TOTAL)||0,lead:r.leadtime_dias==null?null:Number(r.leadtime_dias),comp:String(r.Comp||'').trim()||'NAO IDENTIFICADO',
-        tipo:String(r.TIPO_PEDIDO||'').trim()||'—',forn:String(r.FORNECEDOR||'').trim(),status:String(r.STATUS_PEDIDO||'').trim(),grp:String(r.DESC_GRPPROD||'').trim()||'Sem grupo'}})
+        tipo:String(r.TIPO_PEDIDO||'').trim()||'—',forn:String(r.FORNECEDOR||'').trim(),status:String(r.STATUS_PEDIDO||'').trim(),grp:String(r.DESC_GRPPROD||'').trim()||'Sem grupo',contra:String(r.C7_CONTRA||'').trim(),sc:String(r.C7_NUMSC||'').trim()}})
         .filter(p=>p.emi);
       MI.desde=desde;
     }catch(e){MI.erro=e.message||String(e)}
@@ -308,6 +308,15 @@
   window.miSt=(x,on)=>{let a=MI.f.st.filter(y=>y!==x);if(on)a.push(x);MI.f.st=a;render()};
   window.miStLimpa=e=>{e.preventDefault();MI.f.st=[];render()};
   window.miStSo=e=>{e.preventDefault();MI.f.st=[...new Set((MI.dados||[]).map(p=>p.status||'Sem status'))].filter(x=>!/rejeit|elimin/i.test(x)).sort();render()};
+  // por que o lead time ficou em branco (mesma regra do upload_compras.py)
+  function motivoLead(p){
+    if(p.lead!=null)return null;
+    if(p.contra)return 'Contrato (medição)';
+    if(!p.sc)return 'Sem SC';
+    if(!p.aprSC)return 'Alçada da SC pendente / sem aprovação';
+    if(p.aprSC>p.emi)return 'Alçada aprovada depois do pedido';
+    return 'Sem data';
+  }
   window.miExcel=function(){
     if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
     let F=MI.f,base=(MI.dados||[]).filter(p=>passa(p,F));
@@ -316,9 +325,9 @@
     ms.forEach(m=>{let d=agrupa(base.filter(p=>p.emi.slice(0,7)===m));aoa.push([mesLongo(m),d.n,d.v,d.lm,d.med,d.nL,d.pmp,d.pms,d.p30==null?null:d.p30/100])});
     let ws=XLSX.utils.aoa_to_sheet(aoa);for(let r=1;r<aoa.length;r++){let c=(cc,z)=>{let x=ws[XLSX.utils.encode_cell({r,c:cc})];if(x)x.z=z};c(2,'#,##0.00');c(3,'0.0');c(6,'0.0');c(7,'0.0');c(8,'0.0%')}
     ws['!cols']=aoa[0].map(c=>({wch:Math.max(12,c.length+2)}));
-    let det=[['Filial','Nome filial','Pedido','Pedido emitido em','SC aprovada (alçada)','Lead time (dias úteis)','Condição de pagamento','Prazo (dias)','Valor','Comprador','Tipo SC','Grupo','Fornecedor','Status']];
-    base.filter(p=>ms.includes(p.emi.slice(0,7))).sort((a,b)=>a.emi<b.emi?-1:1).forEach(p=>det.push([p.fil,p.filNome,p.num,dt(p.emi),p.aprSC?dt(p.aprSC):null,p.lead,p.cond,p.prazo,p.valor,p.comp,p.tipo,p.grp,p.forn,p.status]));
-    let wd=XLSX.utils.aoa_to_sheet(det,{cellDates:true});for(let r=1;r<det.length;r++){[3,4].forEach(c=>{let x=wd[XLSX.utils.encode_cell({r,c})];if(x)x.z='dd/mm/yyyy'});let v=wd[XLSX.utils.encode_cell({r,c:8})];if(v)v.z='#,##0.00'}
+    let det=[['Filial','Nome filial','Pedido','Pedido emitido em','SC aprovada (alçada)','Lead time (dias úteis)','Motivo (lead time em branco)','Condição de pagamento','Prazo (dias)','Valor','Comprador','Tipo SC','Grupo','Fornecedor','Status','SC']];
+    base.filter(p=>ms.includes(p.emi.slice(0,7))).sort((a,b)=>a.emi<b.emi?-1:1).forEach(p=>det.push([p.fil,p.filNome,p.num,dt(p.emi),p.aprSC?dt(p.aprSC):null,p.lead,motivoLead(p),p.cond,p.prazo,p.valor,p.comp,p.tipo,p.grp,p.forn,p.status,p.sc||null]));
+    let wd=XLSX.utils.aoa_to_sheet(det,{cellDates:true});for(let r=1;r<det.length;r++){[3,4].forEach(c=>{let x=wd[XLSX.utils.encode_cell({r,c})];if(x)x.z='dd/mm/yyyy'});let v=wd[XLSX.utils.encode_cell({r,c:9})];if(v)v.z='#,##0.00'}
     wd['!autofilter']={ref:wd['!ref']};wd['!cols']=det[0].map(c=>({wch:Math.max(11,c.length+2)}));
     let wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Mês a mês');XLSX.utils.book_append_sheet(wb,wd,'Pedidos');
     XLSX.writeFile(wb,'indicadores_compras_'+iso(new Date())+'.xlsx');
