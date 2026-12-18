@@ -50,7 +50,8 @@
 #tab-descontos .dg-gleg{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:#475569;margin-bottom:6px}
 #tab-descontos .dg-gleg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 #tab-descontos .dg-h{font-size:14px;font-weight:700;margin:4px 0 8px;color:#0f172a}
-#tab-descontos input[type=checkbox]{width:auto;margin:0}`;document.head.appendChild(st)})();
+#tab-descontos input[type=checkbox]{width:auto;margin:0}
+#tab-descontos a.dg-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}`;document.head.appendChild(st)})();
 
   // períodos da folha: até 20/10/2026 do dia 21 ao 20; transição 21/10 a 14/12/2026; depois do dia 15 ao dia 14
   function pers(){let h=new Date(),y=h.getFullYear(),m=h.getMonth();if(h.getDate()>14){m++;if(m>11){m=0;y++}}let f=[];
@@ -83,6 +84,13 @@
     for(let k=0;k<ch.length;k+=200){let{data}=await db.from('descontos_decisao').select('*').in('chave',ch.slice(k,k+200));(data||[]).forEach(x=>DGD[x.chave]=x)}
     dgDesenhar();
   };
+  // pop-up do histórico do item (mesmo do painel de Descontos, arquivo descontos_hist.js); o "real R$" só para administrador
+  let ADM=null;
+  window.dgHist=async function(chave){
+    let d=DG.find(x=>x.chave===chave);if(!d||!window.descHistAbrir)return;
+    if(ADM===null){ADM=false;try{let{data}=await db.from('perfis_usuario').select('role').eq('email',String(userEmail||'').toLowerCase().trim()).maybeSingle();ADM=!!(data&&data.role==='admin')}catch(e){}}
+    await descHistAbrir(d,{db,admin:ADM,dec:DGD,ultFechado:ULT,dados:DG});
+  };
   const SOVER=()=>!!(window.BQ_ACESSO&&window.BQ_ACESSO.nivel==='ver');
   const resp=d=>FECH?(d.integrado==='S'?'descontar':'abonar'):((DGD[d.chave]||{}).gerente_decisao||'');
   window.dgDesenhar=function(){
@@ -102,7 +110,7 @@
           <td style="white-space:nowrap">${D(d.emissao)}<div class="cz">SA ${E(d.sa)}</div></td>
           <td style="max-width:150px">${E(d.cc||'')}<div class="cz">${E(d.desc_cc||'')}</div>${d.solicitante?`<div style="font-size:11.5px;color:#475569;margin-top:2px">👤 ${E(d.solicitante)}</div>`:''}</td>
           <td><div style="font-weight:600">${E(d.nome||'(sem nome)')}</div><div class="cz">${E(d.matricula)}${d.funcao?' · '+E(d.funcao):''}</div></td>
-          <td>${E(d.descricao||'')}<div class="cz">${E(d.produto)}${Number(d.quantidade)>1?' · qtd '+Number(d.quantidade):''}</div></td>
+          <td><a class="dg-hist" onclick="dgHist('${k}')" title="Ver todas as retiradas deste item por esta pessoa">${E(d.descricao||'')} 🕘</a><div class="cz">${E(d.produto)}${Number(d.quantidade)>1?' · qtd '+Number(d.quantidade):''}</div></td>
           <td class="n">${d.vida_util!=null?Number(d.vida_util)+' d':'–'}<div class="cz">${fal!=null?'faltava '+fal+' d ('+Math.round(p*100)+'%)':''}</div></td>
           <td class="n">${R(d.valor)}</td><td class="n" style="font-weight:700">${R(d.valor_desconto)}</td>
           <td style="max-width:220px;font-size:11.5px">${E(MOT[d.motivo]||d.motivo||'')}<div style="color:#475569">${E(d.observacao||'')}</div></td>
