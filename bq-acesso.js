@@ -24,23 +24,23 @@
   };
   window.BQ_PAINEIS = NOMES;
 
-  var css = '#bqa{position:fixed;inset:0;z-index:2147483000;background:linear-gradient(135deg,#0b1f4d,#1e40af);display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}' +
-    '#bqa .bqa-card{background:#fff;border-radius:14px;width:100%;max-width:370px;padding:30px;box-shadow:0 20px 50px #00000066;color:#0f172a}' +
-    '#bqa h2{margin:0 0 4px;font-size:19px}#bqa p{color:#64748b;margin:0 0 16px;font-size:13px;line-height:1.45}' +
+  var css = '#bqa{position:fixed;inset:0;z-index:2147483000;background:linear-gradient(180deg,#ffffff 0,#eef2f7 100%);display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}' +
+    '#bqa .bqa-card{background:#fff;border:1px solid #e2e8f0;border-radius:16px;width:100%;max-width:380px;padding:34px 32px;box-shadow:0 14px 40px rgba(15,23,42,.10);color:#0f172a}' +
+    '#bqa h2{margin:0 0 4px;font-size:21px;font-weight:800;letter-spacing:-.3px}#bqa p{color:#475569;margin:0 0 20px;font-size:13px;line-height:1.45}' +
     '#bqa label{display:block;font-size:12px;font-weight:600;color:#475569;margin:10px 0 5px}' +
-    '#bqa input{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:9px;padding:11px 12px;font-size:14px;font-family:inherit;outline:none}#bqa input:focus{border-color:#1e40af}' +
+    '#bqa input{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:10px;padding:11px 12px;font-size:14px;font-family:inherit;outline:none}#bqa input:focus{border-color:#1e40af}' +
     '#bqa button{width:100%;margin-top:16px;background:#1e40af;color:#fff;border:none;border-radius:9px;padding:12px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit}#bqa button:disabled{background:#94a3b8;cursor:wait}' +
     '#bqa button.bqa-sec{background:#fff;color:#475569;border:1px solid #cbd5e1;margin-top:10px}' +
     '#bqa .bqa-msg{display:none;margin-top:12px;background:#fee2e2;color:#991b1b;border-radius:8px;padding:9px 12px;font-size:12.5px}' +
-    '#bqa .bqa-marca{font-weight:900;font-size:22px;color:#1e40af;margin-bottom:12px}#bqa .bqa-marca b{color:#f26522}' +
-    '#bqa a{display:block;text-align:center;margin-top:14px;color:#64748b;font-size:12.5px;text-decoration:none}' +
+    '#bqa .bqa-marca{display:block;width:140px;height:44px;background:url(/logo-bq.png) left center/contain no-repeat;margin-bottom:22px}' +
+    '#bqa a{display:block;text-align:center;margin-top:16px;color:#475569;font-size:12.5px;text-decoration:none}' +
     '#bqa .bqa-spin{width:34px;height:34px;border:4px solid #dbeafe;border-top-color:#1e40af;border-radius:50%;animation:bqa-g 1s linear infinite;margin:6px auto 14px}@keyframes bqa-g{to{transform:rotate(360deg)}}';
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
   var ov = document.createElement('div'); ov.id = 'bqa';
   var nome = NOMES[PAINEL] || PAINEL;
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function tela(html) { ov.innerHTML = '<div class="bqa-card"><div class="bqa-marca">B<b>&amp;</b>Q</div>' + html + '</div>'; if (!ov.parentNode) document.body.appendChild(ov); }
+  function tela(html) { ov.innerHTML = '<div class="bqa-card"><span class="bqa-marca" role="img" aria-label="B&amp;Q"></span>' + html + '</div>'; if (!ov.parentNode) document.body.appendChild(ov); }
   function soltar() { if (ov.parentNode) ov.parentNode.removeChild(ov); }
   function verificando() { tela('<div class="bqa-spin"></div><p style="text-align:center;margin:0">Conferindo seu acesso a <b>' + esc(nome) + '</b>…</p>'); }
 

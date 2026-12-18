@@ -4,153 +4,276 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>B&Q — Sistemas</title>
+<script src="vendor/supabase-2.118.0.js"></script>
 <link rel="stylesheet" href="/padrao.css">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:#f1f5f9;color:#0f172a;min-height:100vh;display:flex;flex-direction:column}
+body{font-family:var(--bq-fonte);background:#fff;color:#0f172a;min-height:100vh;display:flex;flex-direction:column}
 a{color:inherit;text-decoration:none}
+button{font-family:inherit;cursor:pointer}
 
-.topo{background:#0f172a;color:#fff;padding:14px 28px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-.marca{font-size:20px;font-weight:800;font-style:italic;letter-spacing:-.3px}
-.marca b{color:#f26522}
-.topo .sep{width:1px;height:26px;background:#334155}
-.topo h1{font-size:14px;font-weight:600;color:#cbd5e1}
-.topo .data{margin-left:auto;font-size:12px;color:#94a3b8}
+.topo{height:68px;padding:0 40px;display:flex;align-items:center;gap:16px;border-bottom:1px solid #e2e8f0;background:#fff}
+.topo .logo{height:36px;width:auto;display:block}
+.topo .sep{width:1px;height:26px;background:#e2e8f0}
+.topo .nome-sis{font-size:14px;font-weight:600;color:#475569}
+.topo .quem{margin-left:auto;display:flex;align-items:center;gap:14px;font-size:13px;color:#475569}
+.topo .sair{color:#1e40af;font-weight:600;background:none;border:none;font-size:13px;padding:8px 4px}
 
-.main{flex:1;width:100%;max-width:1120px;margin:0 auto;padding:28px 28px 12px}
-.ola{font-size:22px;font-weight:800;letter-spacing:-.3px}
-.ola-sub{font-size:13px;color:#64748b;margin-top:4px;margin-bottom:26px}
+.corpo{flex:1;width:100%;max-width:1240px;margin:0 auto;padding:36px 40px 28px;display:flex;gap:32px;align-items:flex-start}
+.principal{flex:1;min-width:0;display:flex;flex-direction:column;gap:22px}
+.lado{width:320px;flex-shrink:0;display:flex;flex-direction:column;gap:16px}
+.ola{font-size:14px;color:#c2410c;font-weight:700}
+.pergunta{font-size:34px;font-weight:800;letter-spacing:-.8px;margin-top:6px;line-height:1.15}
 
-.secao{margin-bottom:26px}
-.secao-tit{font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.tarefas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.tarefa{display:flex;align-items:center;gap:16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:16px;padding:20px 22px;transition:border-color .15s,box-shadow .15s,transform .15s}
+.tarefa:hover{border-color:#94a3b8;box-shadow:0 8px 22px rgba(15,23,42,.08);transform:translateY(-2px)}
+.tarefa .ic{width:50px;height:50px;border-radius:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.tarefa .tx{flex:1;min-width:0}
+.tarefa .t1{font-size:18px;font-weight:700}
+.tarefa .t2{font-size:13px;color:#475569;margin-top:3px}
+.tarefa .seta{color:#475569;flex-shrink:0}
+.tarefa.destaque{background:#0f172a;border-color:#0f172a;color:#fff}
+.tarefa.destaque .t2{color:#cbd5e1}.tarefa.destaque .seta{color:#fff}
+
+.secao-tit{font-size:12px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.8px;margin-top:8px;display:flex;align-items:center;gap:10px}
 .secao-tit::after{content:'';flex:1;height:1px;background:#e2e8f0}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.sistemas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.sis{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;min-height:60px;transition:border-color .15s}
+.sis:hover{border-color:#1e40af}
+.sis .ic{width:36px;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.sis .t1{font-size:14px;font-weight:600}
+.sis .t2{font-size:12px;color:#475569;margin-top:1px}
+.sis .ver{font-size:10.5px;font-weight:700;color:#92400e;background:#fef3c7;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:1px;white-space:nowrap;display:inline-block}
 
-.card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px 38px 16px 18px;display:flex;gap:14px;align-items:flex-start;transition:border-color .15s,box-shadow .15s,transform .15s;position:relative}
-.card:hover{border-color:var(--c);box-shadow:0 6px 18px rgba(15,23,42,.08);transform:translateY(-2px)}
-.ico{width:42px;height:42px;border-radius:10px;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
-.tit{font-size:14.5px;font-weight:700;margin-bottom:3px}
-.desc{font-size:12.5px;color:#64748b;line-height:1.45}
-.ir{position:absolute;right:14px;top:14px;color:#cbd5e1;font-size:16px;transition:color .15s}
-.card:hover .ir{color:var(--c)}
-.novo{display:inline-block;font-size:10px;font-weight:700;color:#fff;background:#b91c1c;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:2px}
+.cx{border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:10px}
+.cx-novo{background:#fff7ed;border:1px solid #fed7aa}
+.cx-cinza{background:#f8fafc;border:1px solid #e2e8f0}
+.cx .rot{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.8px}
+.cx .tt{font-size:15px;font-weight:700}
+.cx .dd{font-size:13px;color:#475569;line-height:1.5}
+.cx a.lk{font-size:13px;font-weight:600;color:#1e40af}
+.trava{font-size:13px;color:#475569;line-height:1.5}
+.rodape{text-align:center;padding:18px;font-size:11.5px;color:#64748b}
 
-.rodape{text-align:center;padding:18px;font-size:11px;color:#94a3b8}
-@media(max-width:600px){.topo,.main{padding-left:16px;padding-right:16px}.topo .data{display:none}.ola{font-size:19px}}
+/* login e troca de senha (mesmo padrão das outras telas) */
+.bq-login-fundo{min-height:100vh;display:flex;padding:20px}
+.login-card{width:100%;max-width:380px}
+.login-card label{display:block;font-size:12px;font-weight:600;color:#475569;margin:0 0 5px}
+.login-card input{width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:11px 12px;font-size:14px;font-family:inherit;outline:none;margin-bottom:14px}
+.login-card input:focus{border-color:#1e40af}
+.login-card .btn{width:100%;background:#1e40af;color:#fff;border:none;border-radius:10px;padding:12px;font-size:14px;font-weight:700}
+.login-card .btn:disabled{background:#94a3b8;cursor:wait}
+.login-card .msg{display:none;margin-bottom:12px;border-radius:8px;padding:9px 11px;font-size:13px;background:#fee2e2;color:#991b1b}
+.login-card .msg.ok{background:#d1fae5;color:#065f46}
+.login-card .dica{font-size:12.5px;color:#475569;text-align:center;margin-top:14px;line-height:1.5}
+
+.carregando{flex:1;display:flex;align-items:center;justify-content:center;color:#475569;font-size:14px}
+
+@media(max-width:980px){.corpo{flex-direction:column}.lado{width:100%}.sistemas{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){
+  .topo{padding:0 16px}.topo .sep,.topo .nome-sis,.topo .email{display:none}
+  .corpo{padding:22px 16px}.pergunta{font-size:26px}
+  .tarefas,.sistemas{grid-template-columns:1fr}
+  .tarefa{padding:16px}.tarefa .t1{font-size:16px}
+}
 </style>
 </head>
 <body>
 
-<div class="topo">
-  <a class="bq-marca" href="/los.html" title="B&amp;Q">B<b>&amp;</b>Q</a>
-  <h1>Sistemas internos</h1>
-  <div class="data" id="data"></div>
-</div>
-
-<div class="main">
-  <div class="ola" id="ola">Olá!</div>
-  <div class="ola-sub">Escolha o painel que você quer abrir.</div>
-
-  <div class="secao">
-    <div class="secao-tit">Ressuprimento</div>
-    <div class="grid">
-      <a href="/formulario.html" class="card" style="--c:#16a34a;--bg:#f0fdf4">
-        <div class="ico">📝</div>
-        <div><div class="tit">Formulário de solicitação</div><div class="desc">O almoxarife pede o material com base no consumo dos centros de custo.</div></div>
-        <span class="ir">→</span>
-      </a>
-      <a href="/gerente.html" class="card" style="--c:#7c3aed;--bg:#f5f3ff">
-        <div class="ico">✅</div>
-        <div><div class="tit">Aprovação do gerente</div><div class="desc">O gerente avalia as solicitações dos seus centros de custo.</div></div>
-        <span class="ir">→</span>
-      </a>
-      <a href="/index.html" class="card" style="--c:#1e40af;--bg:#eff6ff">
-        <div class="ico">🗂️</div>
-        <div><div class="tit">Painel principal</div><div class="desc">Solicitações, acompanhamento de SCs e pedidos, mobilizações e consolidados.</div></div>
-        <span class="ir">→</span>
-      </a>
-    </div>
-  </div>
-
-  <div class="secao">
-    <div class="secao-tit">Estoque</div>
-    <div class="grid">
-      <a href="/ruptura.html" class="card" style="--c:#b91c1c;--bg:#fef2f2">
-        <div class="ico">🚨</div>
-        <div><div class="tit">Risco de ruptura <span class="novo">NOVO</span></div><div class="desc">EPI e fardamento por filial: o que pedir, o que pode faltar, formulário, SCs, pedidos e trocas.</div></div>
-        <span class="ir">→</span>
-      </a>
-      <a href="/estoque.html" class="card" style="--c:#0891b2;--bg:#ecfeff">
-        <div class="ico">📦</div>
-        <div><div class="tit">Posição de estoque</div><div class="desc">Saldo atual por filial e armazém, cobertura e comparativo de movimentos.</div></div>
-        <span class="ir">→</span>
-      </a>
-    </div>
-  </div>
-
-  <div class="secao">
-    <div class="secao-tit">Compras e consumo</div>
-    <div class="grid">
-      <a href="/compras.html" class="card" style="--c:#f26522;--bg:#fff7ed">
-        <div class="ico">🛒</div>
-        <div><div class="tit">Painel de compras</div><div class="desc">SCs, pedidos, indicadores e comparativo mensal.</div></div>
-        <span class="ir">→</span>
-      </a>
-      <a href="/fechamento.html" class="card" style="--c:#dc2626;--bg:#fef2f2">
-        <div class="ico">📅</div>
-        <div><div class="tit">Fechamento de consumo</div><div class="desc">Consumo do mês com devoluções, justificativas e relatórios.</div></div>
-        <span class="ir">→</span>
-      </a>
-      <a href="/notas.html" class="card" style="--c:#0f766e;--bg:#f0fdfa">
-        <div class="ico">🧾</div>
-        <div><div class="tit">Notas fiscais <span class="novo">NOVO</span></div><div class="desc">NF-e do NFe Master: notas, recebimento do almoxarifado, SLA de lançamento e conferência com a SD1.</div></div>
-        <span class="ir">→</span>
-      </a>
-      <a href="/separacao.html" class="card" style="--c:#7c3aed;--bg:#f5f3ff">
-        <div class="ico">🦺</div>
-        <div><div class="tit">Separação <span class="novo">NOVO</span></div><div class="desc">Equipe operacional: separa o material das mobilizações e o que sai do estoque central para os ressuprimentos.</div></div>
-        <span class="ir">→</span>
-      </a>
-      <a href="/inventario.html" class="card" style="--c:#0f766e;--bg:#f0fdfa">
-        <div class="ico">📋</div>
-        <div><div class="tit">Inventário Rotativo <span class="novo">NOVO</span></div><div class="desc">Contagem cega dos itens de maior valor, recontagem, justificativa e aprovação do coordenador; exporta para o Protheus.</div></div>
-        <span class="ir">→</span>
-      </a>
-      <a href="/descontos.html" class="card" style="--c:#ea580c;--bg:#fff7ed">
-        <div class="ico">🦺</div>
-        <div><div class="tit">Descontos de EPI <span class="novo">NOVO</span></div><div class="desc">Material trocado antes do fim da vida útil: abonar ou descontar por período da folha (21 a 20).</div></div>
-        <span class="ir">→</span>
-      </a>
-      <a href="/hospedagem.html" class="card" style="--c:#0369a1;--bg:#f0f9ff">
-        <div class="ico">🏨</div>
-        <div><div class="tit">Hospedagem e passagem <span class="novo">NOVO</span></div><div class="desc">Acompanhamento do setor de contratos: pedidos, pagamento no contas a pagar e chamados do GLPI.</div></div>
-        <span class="ir">→</span>
-      </a>
-    </div>
-  </div>
-  <div class="secao">
-    <div class="secao-tit">Outros sistemas</div>
-    <div class="grid">
-      <a href="https://consulta-bens.vercel.app/" target="_blank" rel="noopener" class="card" style="--c:#475569;--bg:#f1f5f9">
-        <div class="ico">🔎</div>
-        <div><div class="tit">Consulta de bens</div><div class="desc">Sistema externo (abre em outra aba).</div></div>
-        <span class="ir">↗</span>
-      </a>
-      <a href="/acessos.html" class="card" style="--c:#b45309;--bg:#fffbeb">
-        <div class="ico">🔐</div>
-        <div><div class="tit">Acessos <span class="novo">ADMIN</span></div><div class="desc">Somente administradores: define quem pode abrir cada painel.</div></div>
-        <span class="ir">→</span>
-      </a>
-    </div>
+<!-- login -->
+<div class="bq-login-fundo" id="tela-login" style="display:none">
+  <div class="login-card">
+    <span class="bq-login-logo" role="img" aria-label="B&amp;Q"></span>
+    <h1>Sistemas internos</h1>
+    <p>Entre com seu e-mail e senha da B&amp;Q.</p>
+    <form id="form-login" autocomplete="on">
+      <label for="lg-email">E-mail</label><input id="lg-email" type="email" autocomplete="username" required>
+      <label for="lg-senha">Senha</label><input id="lg-senha" type="password" autocomplete="current-password" required>
+      <div class="msg" id="lg-msg"></div>
+      <button class="btn" id="lg-btn" type="submit">Entrar</button>
+    </form>
+    <div class="dica">Esqueceu a senha ou ainda não tem acesso?<br>Fale com o administrador do sistema.</div>
   </div>
 </div>
 
-<div class="rodape">B&amp;Q Energia · Sistemas internos</div>
+<!-- primeiro acesso: troca de senha -->
+<div class="bq-login-fundo" id="tela-senha" style="display:none">
+  <div class="login-card">
+    <span class="bq-login-logo" role="img" aria-label="B&amp;Q"></span>
+    <h1>Crie sua senha</h1>
+    <p>É o seu primeiro acesso. Troque a senha provisória por uma só sua.</p>
+    <form id="form-senha">
+      <label for="ts-atual">Senha atual (a provisória)</label><input id="ts-atual" type="password" autocomplete="current-password" required>
+      <label for="ts-nova">Nova senha</label><input id="ts-nova" type="password" autocomplete="new-password" placeholder="Mínimo 6 caracteres" required>
+      <label for="ts-conf">Confirme a nova senha</label><input id="ts-conf" type="password" autocomplete="new-password" required>
+      <div class="msg" id="ts-msg"></div>
+      <button class="btn" id="ts-btn" type="submit">Salvar e entrar</button>
+    </form>
+  </div>
+</div>
+
+<!-- menu -->
+<div id="app" style="display:none;flex:1;flex-direction:column">
+  <header class="topo">
+    <a href="/los.html" title="Menu de sistemas"><img class="logo" src="/logo-bq.png" alt="B&amp;Q"></a>
+    <div class="sep"></div>
+    <div class="nome-sis">Sistemas internos</div>
+    <div class="quem"><span class="email" id="u-email"></span><button class="sair" id="btn-sair" type="button">Sair</button></div>
+  </header>
+  <div class="corpo">
+    <main class="principal">
+      <div>
+        <div class="ola" id="ola">Olá!</div>
+        <h1 class="pergunta">O que você precisa fazer hoje?</h1>
+      </div>
+      <div class="tarefas" id="tarefas"></div>
+      <div class="secao-tit">Todos os seus sistemas</div>
+      <div class="sistemas" id="sistemas"></div>
+    </main>
+    <aside class="lado" id="lado"></aside>
+  </div>
+  <div class="rodape">B&amp;Q Energia · Sistemas internos</div>
+</div>
+
+<div class="carregando" id="carregando">Carregando…</div>
 
 <script>
-const d=new Date(),h=d.getHours();
-document.getElementById('ola').textContent=(h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+'!';
-document.getElementById('data').textContent=d.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long'});
+const $=id=>document.getElementById(id);
+const db=window.supabase.createClient('https://eugefrjckrxisfpizkjb.supabase.co','eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV1Z2Vmcmpja3J4aXNmcGl6a2piIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg0MzEzNjksImV4cCI6MjEwNDAwNzM2OX0.sNQjKjlUm1TWeiDGG2SDeER7GGaf4PucofJWNKxqygI');
+const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// ícones (traço)
+const I={
+  mais:'<path d="M12 5v14M5 12h14"/>',
+  alerta:'<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',
+  pulso:'<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  relogio:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  caixa:'<path d="m12 3 9 5v8l-9 5-9-5V8z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+  pessoas:'<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 20c0-2 1-4 3-4.5"/>',
+  check:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+  form:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  grade:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  carrinho:'<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h2l2.5 11h11L21 8H6.5"/>',
+  calendario:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  nota:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  lista:'<path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/>',
+  escudo:'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>',
+  aviao:'<path d="M3 13 21 5l-5 15-4-6z"/><path d="m12 14 4-4"/>',
+  lupa:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  cadeado:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  seta:'<path d="M5 12h14M13 6l6 6-6 6"/>',
+  fora:'<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>'
+};
+const svg=(n,cor,t=22)=>`<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="${cor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
+
+// tarefas (aparecem só para quem tem acesso ao painel)
+const TAREFAS=[
+  {p:'formulario',t:'Pedir material',s:'abre o Formulário de solicitação',h:'/formulario.html',i:'mais',cor:'#fff',bg:'#f26522',destaque:true},
+  {p:'gerente',t:'Aprovar solicitações',s:'abre a Aprovação do gerente',h:'/gerente.html',i:'check',cor:'#6d28d9',bg:'#ede9fe'},
+  {p:'ruptura-registro',t:'Registrar uma ruptura',s:'Painel principal › Indicador de Ruptura',h:'/index.html#ruptura',i:'alerta',cor:'#b91c1c',bg:'#fee2e2'},
+  {p:'index',t:'Acompanhar SCs e pedidos',s:'Painel principal › Acompanhamento',h:'/index.html#acompanhamento',i:'pulso',cor:'#1e40af',bg:'#dbeafe'},
+  {p:'ruptura',t:'Ver o que pode faltar',s:'abre o Risco de ruptura',h:'/ruptura.html',i:'relogio',cor:'#c2410c',bg:'#ffedd5'},
+  {p:'estoque',t:'Consultar saldo',s:'abre a Posição de estoque',h:'/estoque.html',i:'caixa',cor:'#0e7490',bg:'#cffafe'},
+  {p:'index',t:'Ver mobilizações',s:'Painel principal › Mobilização',h:'/index.html#mobilizacao',i:'pessoas',cor:'#6d28d9',bg:'#ede9fe'}
+];
+// todos os sistemas, pelo nome
+const SISTEMAS=[
+  {p:'formulario',t:'Formulário de solicitação',s:'Pedido de material',h:'/formulario.html',i:'form',cor:'#15803d',bg:'#f0fdf4'},
+  {p:'gerente',t:'Aprovação do gerente',s:'Solicitações dos seus CCs',h:'/gerente.html',i:'check',cor:'#6d28d9',bg:'#f5f3ff'},
+  {p:'index',t:'Painel principal',s:'SCs, pedidos, mobilização, ruptura',h:'/index.html',i:'grade',cor:'#1e40af',bg:'#eff6ff'},
+  {p:'ruptura',t:'Risco de ruptura',s:'EPI e fardamento por filial',h:'/ruptura.html',i:'alerta',cor:'#b91c1c',bg:'#fef2f2'},
+  {p:'estoque',t:'Posição de estoque',s:'Saldo por filial e armazém',h:'/estoque.html',i:'caixa',cor:'#0e7490',bg:'#ecfeff'},
+  {p:'compras',t:'Painel de compras',s:'SCs, pedidos e indicadores',h:'/compras.html',i:'carrinho',cor:'#c2410c',bg:'#fff7ed'},
+  {p:'fechamento',t:'Fechamento de consumo',s:'Consumo do mês e relatórios',h:'/fechamento.html',i:'calendario',cor:'#b91c1c',bg:'#fef2f2'},
+  {p:'notas',t:'Notas fiscais',s:'NF-e, recebimento e SLA',h:'/notas.html',i:'nota',cor:'#0f766e',bg:'#f0fdfa'},
+  {p:'separacao',t:'Separação',s:'Material das mobilizações',h:'/separacao.html',i:'caixa',cor:'#6d28d9',bg:'#f5f3ff'},
+  {p:'inventario',t:'Inventário rotativo',s:'Contagem e aprovação',h:'/inventario.html',i:'lista',cor:'#0f766e',bg:'#f0fdfa'},
+  {p:'descontos',t:'Descontos de EPI',s:'Abonar ou descontar na folha',h:'/descontos.html',i:'escudo',cor:'#c2410c',bg:'#fff7ed'},
+  {p:'hospedagem',t:'Hospedagem e passagem',s:'Pedidos, pagamento e GLPI',h:'/hospedagem.html',i:'aviao',cor:'#0369a1',bg:'#f0f9ff'},
+  {p:'acessos',t:'Acessos',s:'Quem pode abrir cada painel',h:'/acessos.html',i:'cadeado',cor:'#b45309',bg:'#fffbeb'},
+  {p:null,t:'Consulta de bens',s:'Sistema externo (outra aba)',h:'https://consulta-bens.vercel.app/',i:'lupa',cor:'#475569',bg:'#f1f5f9',fora:true}
+];
+
+function mostrar(qual){
+  $('carregando').style.display='none';
+  ['tela-login','tela-senha'].forEach(id=>$(id).style.display=id===qual?'flex':'none');
+  $('app').style.display=qual==='app'?'flex':'none';
+}
+function aviso(el,t,ok){el.textContent=t;el.className='msg'+(ok?' ok':'');el.style.display=t?'block':'none'}
+function primeiroNome(email){let n=String(email||'').split('@')[0].split(/[._-]/)[0];return n?n.charAt(0).toUpperCase()+n.slice(1).toLowerCase():''}
+
+async function iniciar(){
+  const{data:{session}}=await db.auth.getSession();
+  if(!session){mostrar('tela-login');$('lg-email').focus();return}
+  const{data:{user},error}=await db.auth.getUser();
+  if(error||!user){try{await db.auth.signOut({scope:'local'})}catch(e){}mostrar('tela-login');return}
+  // só quem recebeu senha provisória (marcado senha_trocada=false) é obrigado a trocar aqui
+  if(user.user_metadata?.senha_trocada===false){mostrar('tela-senha');$('ts-atual').focus();return}
+  await montar(user.email);
+}
+
+async function montar(email){
+  const paineis=[...new Set(SISTEMAS.map(s=>s.p).concat(TAREFAS.map(t=>t.p)).filter(Boolean))];
+  const{data:niv,error}=await db.rpc('meus_paineis',{p_paineis:paineis});
+  const N=error?{}:(niv||{});
+  const tem=p=>!p||N[p]==='editar'||N[p]==='ver';
+  const h=new Date().getHours();
+  $('ola').textContent=(h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+(primeiroNome(email)?', '+primeiroNome(email):'')+'!';
+  $('u-email').textContent=email;
+
+  const tar=TAREFAS.filter(t=>tem(t.p));
+  $('tarefas').innerHTML=tar.length?tar.map(t=>`<a class="tarefa${t.destaque?' destaque':''}" href="${t.h}">
+      <div class="ic" style="background:${t.bg}">${svg(t.i,t.cor,26)}</div>
+      <div class="tx"><div class="t1">${esc(t.t)}</div><div class="t2">${esc(t.s)}</div></div>
+      <span class="seta">${svg('seta','currentColor',22)}</span></a>`).join('')
+    :'<div class="trava">Você ainda não tem acesso a nenhum sistema. Fale com o administrador.</div>';
+
+  const meus=SISTEMAS.filter(s=>tem(s.p)),fora=SISTEMAS.filter(s=>!tem(s.p));
+  $('sistemas').innerHTML=meus.map(s=>`<a class="sis" href="${s.h}"${s.fora?' target="_blank" rel="noopener"':''}>
+      <div class="ic" style="background:${s.bg}">${svg(s.i,s.cor,18)}</div>
+      <div style="min-width:0"><div class="t1">${esc(s.t)}${N[s.p]==='ver'?'<span class="ver">só consulta</span>':''}</div><div class="t2">${esc(s.s)}</div></div>
+      ${s.fora?`<span style="margin-left:auto;color:#64748b">${svg('fora','currentColor',16)}</span>`:''}</a>`).join('');
+
+  let lado='';
+  if(tem('ruptura-registro'))lado+=`<div class="cx cx-novo"><div class="rot" style="color:#9a3412">Novidade</div>
+      <div class="tt">Indicador de Ruptura</div>
+      <div class="dd">Faltou um item? Registre no Painel principal. O sistema já mostra se tem SC ou pedido a caminho.</div>
+      <a class="lk" href="/index.html#ruptura">Registrar agora</a></div>`;
+  lado+=`<div class="cx cx-cinza"><div class="rot" style="color:#475569">Precisa de outro sistema?</div>
+      <div class="dd">${fora.length?`Há ${fora.length} sistema${fora.length>1?'s':''} da B&amp;Q que não ${fora.length>1?'estão liberados':'está liberado'} para você. `:''}Peça ao administrador para liberar o acesso.</div></div>`;
+  $('lado').innerHTML=lado;
+  mostrar('app');
+}
+
+$('form-login').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  const b=$('lg-btn'),m=$('lg-msg');aviso(m,'');b.disabled=true;b.textContent='Entrando…';
+  const{error}=await db.auth.signInWithPassword({email:$('lg-email').value.trim(),password:$('lg-senha').value});
+  b.disabled=false;b.textContent='Entrar';
+  if(error){aviso(m,error.message==='Invalid login credentials'?'E-mail ou senha incorretos.':error.message);return}
+  iniciar();
+});
+
+$('form-senha').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  const atual=$('ts-atual').value,nova=$('ts-nova').value,conf=$('ts-conf').value,m=$('ts-msg'),b=$('ts-btn');
+  if(nova.length<6)return aviso(m,'A nova senha precisa ter pelo menos 6 caracteres.');
+  if(nova!==conf)return aviso(m,'As senhas não coincidem.');
+  if(nova===atual)return aviso(m,'A nova senha precisa ser diferente da provisória.');
+  b.disabled=true;b.textContent='Salvando…';aviso(m,'');
+  const{data:{user}}=await db.auth.getUser();
+  const{error:eAt}=user?await db.auth.signInWithPassword({email:user.email,password:atual}):{error:1};
+  if(eAt){b.disabled=false;b.textContent='Salvar e entrar';return aviso(m,'Senha atual incorreta.')}
+  const{error}=await db.auth.updateUser({password:nova,data:{senha_trocada:true}});
+  b.disabled=false;b.textContent='Salvar e entrar';
+  if(error)return aviso(m,error.message);
+  aviso(m,'Senha alterada! Entrando…',true);
+  setTimeout(iniciar,700);
+});
+
+$('btn-sair').addEventListener('click',async()=>{try{await db.auth.signOut({scope:'local'})}catch(e){}location.reload()});
+iniciar();
 </script>
 </body>
 </html>
