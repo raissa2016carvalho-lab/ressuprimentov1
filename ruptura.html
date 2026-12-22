@@ -166,6 +166,10 @@ nav.bq-lado .aba-btn.ativo{background:#f26522;color:#fff}
     <span id="aviso-mot" class="red" style="font-size:11px"></span></div>
   <div class="f-group"><label>Tipo de saída</label><select id="f-tipo" onchange="aplicar()">
     <option value="">Todos</option><option value="regular">Regular</option><option value="intermitente">Intermitente</option><option value="pontual">Pontual</option><option value="trocas">Só trocas</option><option value="sem">Sem saída</option></select></div>
+  <div class="f-group"><label>Planejar por</label><select id="f-plano" onchange="mudarPlano()" title="Prazo do grupo: meta = consumo do prazo de chegada (EPI ≈ 71 d, fardamento ≈ 99 d), olhando o estoque de hoje. Ciclo: escolha a data da SC e o período que a compra vai cobrir.">
+    <option value="">Prazo do grupo (hoje)</option><option value="ciclo">📅 Ciclo de ressuprimento</option></select></div>
+  <div class="f-group" id="ciclo-datas" style="display:none"><label>SC até · cobre de → até</label>
+    <div style="display:flex;gap:4px;align-items:center"><input type="date" id="c-sc" onchange="mudarPlano()" title="Data em que a SC do ciclo vai ser aberta"><input type="date" id="c-ini" onchange="mudarPlano()" title="Início da cobertura (o material do ciclo já chegou)"><span class="mini">→</span><input type="date" id="c-fim" onchange="mudarPlano()" title="Fim da cobertura"></div></div>
 </div>
 
 <div class="pills" id="pills"></div>
@@ -193,6 +197,37 @@ const POR_PAGINA=100;
 const SC_ABERTA=['Solicitação Pendente','Solicitação Bloqueada','Solicitação em Processo de Cotação'];
 const PC_ABERTO=['Pendente','Em aprovação','Recebido parcialmente','Em recebimento (Pré-nota)','Sem status'];
 
+// Modo ciclo: SC numa data, compra cobre um período (ex.: SC 14/01, cobre 01/03 a 31/05).
+// Estoque em mãos + pedido + SC + formulário é consumido até o início; o que faltar até lá é "compra ponte".
+const CICLO_PADRAO={sc:'2027-01-14',ini:'2027-03-01',fim:'2027-05-31'};
+let CICLO=null;
+function lerCiclo(){
+  try{const c=JSON.parse(localStorage.getItem('ruptura_ciclo')||'null');if(c&&c.ini)return c}catch(e){}
+  return null;
+}
+function cicloAtivo(){
+  if(!CICLO)return null;
+  const hoje=new Date();hoje.setHours(12,0,0,0);
+  const d=s=>new Date(s+'T12:00:00'),m=(a,b)=>Math.max(0,(b-a)/864e5/30.44);
+  const sc=d(CICLO.sc||CICLO.ini),ini=d(CICLO.ini),fim=d(CICLO.fim);
+  if(!(fim>ini))return null;
+  return{...CICLO,mesesAteSC:m(hoje,sc),mesesAteIni:m(hoje,ini),mesesCob:m(ini,fim),mesesAteFim:m(hoje,fim)};
+}
+function mudarPlano(){
+  const on=$('f-plano').value==='ciclo';
+  $('ciclo-datas').style.display=on?'':'none';
+  if(on){
+    if(!$('c-ini').value){const c=lerCiclo()||CICLO_PADRAO;$('c-sc').value=c.sc;$('c-ini').value=c.ini;$('c-fim').value=c.fim}
+    CICLO={sc:$('c-sc').value,ini:$('c-ini').value,fim:$('c-fim').value,on:true};
+    try{localStorage.setItem('ruptura_ciclo',JSON.stringify(CICLO))}catch(e){}
+  }else{CICLO=null;try{const c=lerCiclo();if(c){c.on=false;localStorage.setItem('ruptura_ciclo',JSON.stringify(c))}}catch(e){}}
+  if(on&&!cicloAtivo()){alert('O fim da cobertura precisa ser depois do início.');return}
+  if(PILL&&/^(ponte|antesc)$/.test(PILL)&&!on)PILL='pedir';
+  recalcular();
+}
+const fmtD=s=>s?s.slice(8,10)+'/'+s.slice(5,7):'';
+// volta no modo ciclo se ele estava ligado na última visita
+document.addEventListener('DOMContentLoaded',()=>{const c=lerCiclo();if(c&&c.on){$('f-plano').value='ciclo';$('ciclo-datas').style.display='';$('c-sc').value=c.sc;$('c-ini').value=c.ini;$('c-fim').value=c.fim;CICLO=c}});
 let LINHAS=[],NOMES_FIL={},ITEM={},DADOS=null,FORMFIL={},POP=null,SEG={},SEG_OK=false,CCFIL={};
 let ABA='risco',PILL='pedir',SIT='vencida',PAG=1,SORT=null,DIR=1;
 let TROCAS=null,VIDA=null,FILTRADOS=[];
@@ -464,7 +499,7 @@ function calcular(){
       const [fil,cod]=k.split('|');const it=ITEM[cod];if(!it)return;
       const e=EST[k]||{est:0,cam:0,custo:0,ult:'',arm:{},em:''},c=MEDIA[k]||{media:0,med:0,rec3:0,n:0,pico:0,mp:''},tp=TP[k]||{prev:0,venc:0,pessoas:0};
       const scl=SC[k]||[],pcl=PC[k]||[];
-      const gk=grupoKey(it.grupo),prazo=PRAZO[gk];
+      const gk=grupoKey(it.grupo),cic=cicloAtivo(),prazo=cic?cic.mesesAteFim:PRAZO[gk];
       const tipo=c.n>=5?'regular':c.n>=3?'intermitente':c.n>=1?'pontual':tp.prev>0?'trocas':'sem';
       const alvoCons=Math.ceil(c.med*prazo); // meta pelo mês típico (mediana dos 6 meses); o pico vira só aviso (abaixoPico)
       const alvoTr=Math.ceil(tp.prev);
@@ -474,6 +509,16 @@ function calcular(){
       if(!est&&!cam&&!alvo&&!c.n&&!scl.length&&!pcl.length&&!fm)return;
       const ritmo=c.media; // saída por mês pelo consumo
       const scQtd=scl.reduce((s,x)=>s+x.qtd,0);
+      // modo ciclo: o que há (estoque + pedido + SC + formulário) vai sendo consumido até o início da cobertura
+      let ponte=0,cicloQ=0,projIni=null,acabaSC=false,duraDias=null;
+      if(cic&&c.med>0){
+        const disp=est+cam+scQtd+fq,consIni=c.med*cic.mesesAteIni;
+        projIni=Math.max(0,disp-consIni);
+        ponte=Math.max(0,Math.ceil(consIni-disp));
+        cicloQ=Math.max(0,Math.ceil(c.med*cic.mesesCob-projIni));
+        acabaSC=disp<c.med*cic.mesesAteSC;
+        duraDias=Math.round(disp/c.med*30.44);
+      }
       let status;
       if(alvo<=0)status='sem';
       else if(est>=alvo)status='ok';
@@ -503,7 +548,7 @@ function calcular(){
       LINHAS.push({fil,filNome:nomeFil(fil),cod,desc:it.descricao||'',gk,tipo,media:c.media,tirado:TIRADO[k]||null,mob:MOB[k]?.q||0,pctMob:MOB[k]?.pct||0,tot6:TOT6[k]||0,pico:c.pico,mp:c.mp,est,cam,ult:e.ult,arm:e.arm,estEm:e.em,
         cob:ritmo>0?est/ritmo:null,prazo,alvo,alvoCons,trocas:alvoTr,venc:tp.venc,pessoas:tp.pessoas,porTrocas,
         fm,fq,precisa,ver,abaixoPico:tipo==='pontual'&&c.pico>0&&est+cam+scQtd+fq<c.pico,fSug:fm?fm.sug:-1,fAlm:fm?fm.alm:-1,fGer:fm&&fm.temGer?fm.ger:-1,fFin:fm?(fm.rec?0:fm.fin):-1,scs:scl,scQtd,pcs:pcl,atrasados,atrasoMax:atrasados.reduce((m,p)=>Math.max(m,p.atraso),0),proxEntrega,
-        comprar,custo,valor:comprar*custo,status,med:c.med,nSaida:c.n,parado:c.n>0&&c.rec3<=0,nivel,ordem:{pedir:0,solicitado:1,avaliar:2,ok:3,demanda:4,sem:5}[status],trf,zerado:est<=0&&alvo>0});
+        comprar,custo,valor:comprar*custo,status,ponte,cicloQ,projIni,acabaSC,duraDias,med:c.med,nSaida:c.n,parado:c.n>0&&c.rec3<=0,nivel,ordem:{pedir:0,solicitado:1,avaliar:2,ok:3,demanda:4,sem:5}[status],trf,zerado:est<=0&&alvo>0});
     });
 }
 
@@ -550,10 +595,12 @@ function base(lista,fil=$('f-filial').value){
   return lista.filter(l=>(!fil||l.fil===fil)&&grupoOk(l.gk,l.desc,gr)&&(!tp||!l.tipo||l.tipo===tp)&&
     (!q||l.cod.includes(q)||String(l.desc).toLowerCase().includes(q)||(l.mat&&l.mat.includes(q))));
 }
+const PILLS_CICLO=[['ponte','🚨 Compra ponte (não chega ao início da cobertura)',l=>l.ponte>0&&(l.status==='pedir'||l.status==='avaliar')],['antesc','⏳ Acaba antes da SC do ciclo',l=>l.acabaSC&&(l.status==='pedir'||l.status==='avaliar')]];
 const PILLS_RISCO=[['todos','Todos',()=>true],['pedir','🔴 Pedir agora',l=>l.status==='pedir'],['solicitado','📝 Já solicitado (pedido, SC ou formulário cobre)',l=>l.status==='solicitado'],['avaliar','🟠 Avaliar (intermitente)',l=>l.status==='avaliar'],['demanda','⚪ Sob demanda',l=>l.status==='demanda'],
   ['zerado','✕ Zerados com saída',l=>l.zerado],['atrasado','⏰ Pedido atrasado',l=>l.atrasados.length>0],
   ['sc','SC aberta',l=>l.scs.length>0],['ff','📋 No formulário',l=>!!l.fm],['cortado','✂️ Cortado/recusado e pode faltar',l=>l.ver==='cortado'||l.ver==='recusado'],
   ['fora','❗ Ficou de fora e pode faltar',l=>l.ver==='fora'],['foraok','➖ Fora do formulário · já coberto',l=>/^fora_/.test(l.ver)],['amais','➕ Pediu a mais',l=>l.ver==='amais'],['pico','⚠ Abaixo do pico',l=>l.abaixoPico],['seg','🛡️ Estoque de segurança',l=>!!segDe(l)],['mob','🟣 Mobilização pesa',l=>l.pctMob>=PESO_MOB]];
+const pillsRisco=()=>cicloAtivo()?[...PILLS_RISCO.slice(0,2),...PILLS_CICLO,...PILLS_RISCO.slice(2)]:PILLS_RISCO;
 const PILLS_TROCAS=[['vencida','Vencidas',t=>t.dias<0],['30','Próximos 30 dias',t=>t.dias>=0&&t.dias<=30],['90','Próximos 90 dias',t=>t.dias>=0],['todas','Todas',()=>true]];
 
 function trocasFiltradas(sit=SIT){
@@ -574,7 +621,7 @@ function vidaFiltrada(){
 function aplicar(){
   if(ABA==='risco'&&VISTA!=='lista')FILTRADOS=[];
   else if(ABA==='risco'){
-    const f=PILLS_RISCO.find(p=>p[0]===PILL)||PILLS_RISCO[0];
+    const f=pillsRisco().find(p=>p[0]===PILL)||PILLS_RISCO[0];
     FILTRADOS=baseRisco().filter(f[2]);
   }else FILTRADOS=SIT==='vida'?vidaFiltrada():trocasFiltradas();
   ordenar();PAG=1;render();
@@ -614,7 +661,7 @@ function renderPills(){
     const titulo=(ITEM_SEL?ITEM_SEL+' — '+(ITEM[ITEM_SEL]?.descricao||''):'')+(ITEM_SEL&&f?' · ':'')+(f?f+' — '+nomeFil(f):ITEM_SEL?'':'Todas as filiais');
     h=`<button class="pill-btn pill-voltar" onclick="voltar()">← ${ORIGEM==='itens'?'Itens':'Filiais'}</button><span style="align-self:center;font-weight:800;font-size:13px;margin:0 6px">${esc(titulo)}</span><span class="pill-sep"></span>
       <label style="align-self:center;font-size:11px;font-weight:600;color:#64748b">Mostrar</label>
-      <select class="sel-sit" onchange="setPill(this.value)">${PILLS_RISCO.map(([k,t,f])=>`<option value="${k}" ${PILL===k?'selected':''}>${t} (${fmtN(B.filter(f).length)})</option>`).join('')}</select>`;
+      <select class="sel-sit" onchange="setPill(this.value)">${pillsRisco().map(([k,t,f])=>`<option value="${k}" ${PILL===k?'selected':''}>${t} (${fmtN(B.filter(f).length)})</option>`).join('')}</select>`;
   }else{
     const n=k=>TROCAS&&!TROCAS.erro?' ('+fmtN(trocasFiltradas(k).length)+')':'';
     h=PILLS_TROCAS.map(([k,t])=>`<button class="pill-btn ${SIT===k?'ativo':''}" onclick="setPill('${k}')">${t}${n(k)}</button>`).join('')+
@@ -658,7 +705,7 @@ function renderResumo(){
       <div class="resumo-card alerta"><div class="val">${fmtN(pedir.length)}</div><div class="lab">Pedir agora</div><div class="sub">≈ ${fmtCurto(pedir.reduce((s,l)=>s+l.valor,0))} para cobrir até a próxima chegada</div></div>
       <div class="resumo-card"><div class="val" style="color:#c2410c">${fmtN(av.length)}</div><div class="lab">Avaliar</div><div class="sub">saída de vez em quando — conferir antes de pedir</div></div>
       <div class="resumo-card azul"><div class="val">${fmtN(sol.length)}</div><div class="lab">Já solicitado</div><div class="sub">pedido, SC ou formulário cobre — acompanhar</div></div>
-      <div class="resumo-card alerta"><div class="val">${fmtN(nAtr)}</div><div class="lab">Pedidos atrasados</div><div class="sub">${fmtCurto(atr.reduce((s,p)=>s+p.valor,0))} com entrega vencida</div></div>`;
+      <div class="resumo-card alerta"><div class="val">${fmtN(nAtr)}</div><div class="lab">Pedidos atrasados</div><div class="sub">${fmtCurto(atr.reduce((s,p)=>s+p.valor,0))} com entrega vencida</div></div>`+cardsCiclo(B);
   }else{
     const v=trocasFiltradas('vencida'),p30=trocasFiltradas('30'),p90=trocasFiltradas('90');
     c=`<div class="resumo-card alerta"><div class="val">${fmtN(v.length)}</div><div class="lab">Trocas vencidas</div><div class="sub">${fmtN(new Set(v.map(t=>t.mat)).size)} pessoas</div></div>
@@ -669,6 +716,16 @@ function renderResumo(){
   $('resumo').innerHTML=c;
 }
 
+function cardsCiclo(B){
+  const c=cicloAtivo();if(!c)return'';
+  const P=B.filter(l=>l.status==='pedir'||l.status==='avaliar');
+  const pt=P.filter(l=>l.ponte>0),antes=pt.filter(l=>l.acabaSC),ci=P.filter(l=>l.cicloQ>0);
+  return`<div class="resumo-card" style="flex-basis:100%;border-left:4px solid #1e40af;background:#eff6ff">
+    <b>📅 Ciclo:</b> SC até <b>${fmtD(c.sc)}</b> · cobre <b>${fmtD(c.ini)} → ${fmtD(c.fim)}</b> (${fmtN(c.mesesCob,1)} meses). Até ${fmtD(c.ini)} o que há hoje (estoque + pedido + SC + formulário) vai sendo consumido; o que não chegar lá é <b>compra ponte</b>.</div>
+    <div class="resumo-card alerta"><div class="val">${fmtN(pt.length)}</div><div class="lab">🚨 Compra ponte</div><div class="sub">não chegam a ${fmtD(c.ini)} · ≈ ${fmtCurto(pt.reduce((s,l)=>s+l.ponte*l.custo,0))}</div></div>
+    <div class="resumo-card alerta"><div class="val">${fmtN(antes.length)}</div><div class="lab">⏳ Acabam antes da SC</div><div class="sub">antes de ${fmtD(c.sc)} — não dá para esperar a rodada</div></div>
+    <div class="resumo-card azul"><div class="val">${fmtN(ci.length)}</div><div class="lab">Pedir na SC do ciclo</div><div class="sub">≈ ${fmtCurto(ci.reduce((s,l)=>s+l.cicloQ*l.custo,0))} para ${fmtD(c.ini)} → ${fmtD(c.fim)}</div></div>`;
+}
 const VEREDITO={coberto:['✅ Coberto','badge-ok'],cortado:['✂️ Cortado e pode faltar','badge-alerta'],recusado:['🚫 Recusado e pode faltar','badge-alerta'],
   naocobre:['⚠ Pedido não cobre','badge-bloq'],amais:['➕ Pediu a mais','badge-azul'],fora:['❗ Ficou de fora e pode faltar','badge-alerta'],
   fora_est:['➖ Fora do formulário · estoque cobre','badge-zero'],fora_ped:['➖ Fora do formulário · pedido cobre','badge-zero'],fora_sc:['➖ Fora do formulário · SC cobre','badge-zero'],
@@ -747,12 +804,22 @@ function badgeSit(l){
   return badgeSit0(l)+pico;
 }
 function badgeSit0(l){
-  if(l.status==='pedir')return`<span class="badge-alerta">🔴 Pedir ${fmtN(l.comprar)}</span>`;
+  if(l.status==='pedir')return`<span class="badge-alerta">🔴 Pedir ${fmtN(l.comprar)}</span>`+dividaCiclo(l);
   if(l.status==='solicitado')return`<span class="badge-azul">📝 ${l.fq>0&&l.est+l.cam+l.scQtd<l.alvo?'No formulário':'Já solicitado'}</span>`;
   if(l.status==='ok')return`<span class="badge-ok">✓ Normal</span>`;
-  if(l.status==='avaliar')return`<span class="badge-laranja" title="Saída em ${l.nSaida} dos 6 meses${l.parado?' e nada nos últimos 3 meses':''}: confira antes de pedir. Sugestão de compra: ${fmtN(l.comprar)}.">🟠 Avaliar ${fmtN(l.comprar)}</span>`;
+  if(l.status==='avaliar')return dividaCiclo(l,`<span class="badge-laranja" title="Saída em ${l.nSaida} dos 6 meses${l.parado?' e nada nos últimos 3 meses':''}: confira antes de pedir. Sugestão de compra: ${fmtN(l.comprar)}.">🟠 Avaliar ${fmtN(l.comprar)}</span>`);
   if(l.status==='demanda')return`<span class="badge-zero" title="Saída em ${l.nSaida} dos 6 meses${l.parado?' e nada nos últimos 3 meses':''}: pede quando aparecer a necessidade, sem compra automática.">⚪ Sob demanda</span>`;
   return`<span class="badge-zero">Sem saída</span>`;
+}
+// no modo ciclo: separa a compra em ponte (até o início da cobertura) e ciclo (o período coberto)
+function dividaCiclo(l,antes){
+  const c=cicloAtivo();let h='';
+  if(c&&l.med>0){
+    const ate=new Date();ate.setDate(ate.getDate()+(l.duraDias||0));
+    const tip=`Hoje: estoque ${fmtN(l.est)} + pedido ${fmtN(l.cam)} + SC ${fmtN(l.scQtd)}${l.fq?' + formulário '+fmtN(l.fq):''} dura ≈ ${fmtN(l.duraDias)} dias (até ${ate.toLocaleDateString('pt-BR')}).\nConsumo até ${fmtD(c.ini)}: ${fmtN(l.med*c.mesesAteIni,1)} · sobra em ${fmtD(c.ini)}: ${fmtN(l.projIni,1)}\nCiclo ${fmtD(c.ini)}→${fmtD(c.fim)}: consumo ${fmtN(l.med*c.mesesCob,1)} − sobra = ${fmtN(l.cicloQ)}`;
+    h=`<div class="mini" style="margin-top:3px;cursor:help" title="${esc(tip)}">${l.ponte?`<b class="red">🚨 ponte ${fmtN(l.ponte)}</b>${l.acabaSC?' <span class="red">(acaba antes da SC)</span>':''} · `:''}ciclo <b>${fmtN(l.cicloQ)}</b></div>`;
+  }
+  return antes===undefined?h:antes+h;
 }
 function estTip(l){
   const a=Object.entries(l.arm||{}).sort();
@@ -931,6 +998,7 @@ function irPag(p){PAG=p;render();window.scrollTo({top:$('resumo').offsetTop,beha
 function renderNota(){
   $('nota').innerHTML=ABA==='risco'?
     `<b>Como funciona:</b> consumo = <b>mês típico</b> dos últimos 6 meses (a mediana: um mês grande, de obra, não puxa a meta; meses sem saída contam zero); o maior pico do mês (sem mobilização) vira só o aviso <b>⚠ Abaixo do pico</b>, sem entrar na compra. <b>🛡️ Estoque de segurança</b>: clique no escudo para guardar o item com a quantidade de segurança; a pílula lista esses itens e quanto comprar a mais para ter a segurança.
+    <b>📅 Planejar por ciclo</b>: escolha a data da SC e o período que a compra cobre (ex.: SC 14/01, cobre 01/03 → 31/05). A meta passa a ser o consumo de hoje até o fim da cobertura; o que há hoje (estoque + pedido + SC + formulário) vai sendo consumido até o início — se não chegar lá, o item mostra <b>🚨 ponte</b> (comprar já) e, se acabar antes da data da SC, <b>acaba antes da SC</b>. <b>Ciclo</b> = consumo do período coberto − o que sobrar no início.
     <b>Prazo do grupo</b> = tempo da SC até a chegada em 8 de cada 10 compras de 2026 (EPI ≈ 2,3 meses; fardamento ≈ 3,3 meses); a <b>meta</b> é o consumo desse prazo.
     <b>Trocas prev.</b> = trocas de itens pessoais que vencem dentro do prazo, pela vida útil de cada item e pelo tamanho que cada pessoa recebeu por último — <b>só informação</b>, não entra na meta.
     <b>Pedido (a caminho)</b> = saldo em pedido de compra do Protheus (SB2) e os pedidos em aberto (passe o mouse para ver todos).
@@ -999,7 +1067,8 @@ function exportarExcel(){
       'Form. almoxarife':l.fm?l.fm.alm:'','Form. gerente':l.fm&&l.fm.temGer?l.fm.ger:'','Form. final (master)':l.fm?(l.fm.rec?'recusado':l.fm.fin):'',
       'Form. conta como pedido':l.fq||'','Veredito do formulário':l.ver?VEREDITO[l.ver][0].replace(/^\S+\s/,''):'','Faltava sem o formulário':l.precisa,
       'SC aberta (qtd)':l.scQtd,'SCs':l.scs.map(s=>s.sc).join(', '),'A caminho':l.cam,'Pedidos':l.pcs.map(p=>p.pc+' ('+fmtData(p.entrega)+')').join(', '),
-      'Maior atraso (dias)':l.atrasoMax||'',Comprar:l.comprar,'Custo unit.':l.custo,'Valor a comprar':Math.round(l.valor)}));
+      'Maior atraso (dias)':l.atrasoMax||'',Comprar:l.comprar,'Custo unit.':l.custo,'Valor a comprar':Math.round(l.valor),
+      ...(cicloAtivo()?{'Dura (dias, com pedido e SC)':l.duraDias??'','Acaba antes da SC do ciclo':l.acabaSC?'sim':'','Sobra no início da cobertura':l.projIni==null?'':Math.round(l.projIni),'Compra ponte':l.ponte||'','Pedir na SC do ciclo':l.cicloQ||''}:{})}));
   }else if(SIT==='vida'){
     nome='vida_util';
     rows=FILTRADOS.map(v=>({Item:v.fam,Grupo:v.gk==='FARD'?'Fardamento':'EPI','Vida útil (dias)':v.vida,'25% das trocas até (dias)':v.p25,'75% das trocas até (dias)':v.p75,
