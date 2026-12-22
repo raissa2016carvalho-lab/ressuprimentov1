@@ -110,26 +110,49 @@ function status(r){const e=Number(r.qtd_entregue)||0,s=Number(r.qtd_solicitada)|
 const ST_TXT={pendente:'Pendente',parcial:'Parcial',atendido:'Atendido'};
 
 // ── SC e pedido pendente para chegar (sc_pedidos_v2): SC sem pedido ainda e pedido em aberto ──
+// Compra centralizada (mesma regra do Risco de Ruptura):
+//  • SC/PC lançado na Matriz (01) conta para a filial do formulário que gerou a SC ou, sem formulário, para a filial do centro de custo (cc_filial);
+//  • Bahia: o que é aberto em Ribeira do Pombal (14) também serve para Alagoinhas (13) e Paulo Afonso (15).
+const BAHIA_ORIG='14',BAHIA_DEST=['13','15'];
+let CCFIL=null;
+async function carregaCCFIL(){if(CCFIL)return;CCFIL={};
+  try{const {data,error}=await db.rpc('cc_filial');if(error)throw error;(data||[]).forEach(r=>{if(r.cc&&r.filial)CCFIL[String(r.cc).trim()]=String(r.filial).trim()})}catch(e){console.warn('cc_filial: '+(e.message||e))}}
+const fk=f=>{f=String(f||'').trim();return f.length===1?'0'+f:f};
 async function buscaPend(pares){
+  await carregaCCFIL();
   const cods=[...new Set(pares.map(p=>p[1]))],fils=[...new Set(pares.map(p=>p[0]))];
+  const busca=new Set(fils);busca.add('01');if(fils.some(f=>BAHIA_DEST.includes(f)))busca.add(BAHIA_ORIG);
   const novo={};pares.forEach(([f,c])=>novo[f+'|'+c]={scs:[],pcs:[]});
   const filtro='pc_status.in.('+ST_PC.map(s=>'"'+s+'"').join(',')+'),and(pc_numero.is.null,sc_status.in.('+ST_SC.map(s=>'"'+s+'"').join(',')+'))';
+  let linhas=[];
   for(let i=0;i<cods.length;i+=80){
-    const {data,error}=await db.from('sc_pedidos_v2').select('filial,sc_numero,sc_produto,sc_quant,sc_emissao,sc_status,pc_numero,pc_quant,pc_status,pc_dt_entrega')
-      .in('sc_produto',cods.slice(i,i+80)).in('filial',fils).or(filtro).limit(5000);
+    const {data,error}=await db.from('sc_pedidos_v2').select('filial,sc_numero,sc_produto,sc_quant,sc_emissao,sc_status,sc_cc,pc_numero,pc_quant,pc_status,pc_dt_entrega')
+      .in('sc_produto',cods.slice(i,i+80)).in('filial',[...busca]).or(filtro).limit(5000);
     if(error){console.warn('pendências: '+error.message);continue}
-    (data||[]).forEach(x=>{const k=x.filial+'|'+x.sc_produto,p=novo[k];if(!p)return;
-      if(x.pc_numero){let a=p.pcs.find(y=>y.num===x.pc_numero);if(!a)p.pcs.push(a={num:x.pc_numero,qtd:0,entrega:x.pc_dt_entrega,st:x.pc_status});a.qtd+=Number(x.pc_quant)||0}
-      else p.scs.push({num:x.sc_numero,qtd:Number(x.sc_quant)||0,emissao:x.sc_emissao,st:x.sc_status})});
+    linhas=linhas.concat(data||[]);
   }
+  // SC da Matriz gerada por formulário de outra filial → filial do formulário
+  const scMat=[...new Set(linhas.filter(x=>fk(x.filial)==='01'&&x.sc_numero).map(x=>String(x.sc_numero).trim()))],SCFIL={};
+  for(let i=0;i<scMat.length;i+=100){
+    try{const {data}=await db.from('solicitacoes').select('sc_numero,filial').in('sc_numero',scMat.slice(i,i+100));
+      (data||[]).forEach(r=>{const f=fk(r.filial);if(r.sc_numero&&f)SCFIL[String(r.sc_numero).trim()]=f})}catch(e){}
+  }
+  // para quais filiais a linha conta, e de onde ela veio (para mostrar no chip)
+  const destinos=x=>{const f=fk(x.filial);
+    if(f==='01'){const d=SCFIL[String(x.sc_numero||'').trim()]||CCFIL[String(x.sc_cc||'').trim()];return d&&d!=='01'?[[d,'aberta na Matriz']]:[['01','']]}
+    if(f===BAHIA_ORIG)return [[f,'']].concat(BAHIA_DEST.map(d=>[d,'aberta em Ribeira do Pombal']));
+    return [[f,'']]};
+  linhas.forEach(x=>destinos(x).forEach(([f,orig])=>{const p=novo[f+'|'+x.sc_produto];if(!p)return;
+    if(x.pc_numero){let a=p.pcs.find(y=>y.num===x.pc_numero&&y.fil===fk(x.filial));if(!a)p.pcs.push(a={num:x.pc_numero,fil:fk(x.filial),orig,qtd:0,entrega:x.pc_dt_entrega,st:x.pc_status});a.qtd+=Number(x.pc_quant)||0}
+    else p.scs.push({num:x.sc_numero,fil:fk(x.filial),orig,qtd:Number(x.sc_quant)||0,emissao:x.sc_emissao,st:x.sc_status})}));
   Object.assign(PEND,novo);
   return novo;
 }
 function pendHtml(p,curto){
   if(!p)return '<span style="color:var(--muted)">…</span>';
   if(!p.pcs.length&&!p.scs.length)return '<span class="chip nada">Nada pendente — sem SC nem pedido</span>';
-  return p.pcs.map(x=>'<span class="chip pc" title="'+esc(x.st)+'">PC '+esc(x.num)+' · '+num(x.qtd)+' · entrega '+esc(brP(x.entrega)||'?')+(curto?'':' ('+esc(x.st)+')')+'</span>').join('')+
-         p.scs.map(x=>'<span class="chip sc" title="'+esc(x.st)+'">SC '+esc(x.num)+' · '+num(x.qtd)+' · '+esc(brP(x.emissao))+(curto?' · sem pedido':' ('+esc(x.st)+', sem pedido)')+'</span>').join('');
+  return p.pcs.map(x=>'<span class="chip pc" title="'+esc(x.st)+(x.orig?' · '+esc(x.orig)+' (filial '+esc(x.fil)+')':'')+'">PC '+esc(x.num)+(x.orig?' <small>('+esc(x.orig)+')</small>':'')+' · '+num(x.qtd)+' · entrega '+esc(brP(x.entrega)||'?')+(curto?'':' ('+esc(x.st)+')')+'</span>').join('')+
+         p.scs.map(x=>'<span class="chip sc" title="'+esc(x.st)+(x.orig?' · '+esc(x.orig)+' (filial '+esc(x.fil)+')':'')+'">SC '+esc(x.num)+(x.orig?' <small>('+esc(x.orig)+')</small>':'')+' · '+num(x.qtd)+' · '+esc(brP(x.emissao))+(curto?' · sem pedido':' ('+esc(x.st)+', sem pedido)')+'</span>').join('');
 }
 
 // ── formulário ──
