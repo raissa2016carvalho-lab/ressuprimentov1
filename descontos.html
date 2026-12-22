@@ -134,7 +134,7 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
     <span style="flex:1"></span>
     <button class="btn so-admin" onclick="abrirEmail()" title="Texto pronto para mandar aos gerentes: linhas de desconto e quanto já foi tratado, por gerente">📧 E-mail de acompanhamento</button>
     <button class="btn" onclick="excelCompleto(this)" title="Excel com TODOS os descontos (todos os períodos): todas as colunas, todas as datas, respostas, decisões, última alteração e o histórico de alterações">⬇ Excel base completa</button>
-    <button class="btn so-admin" onclick="exportar()" title="Arquivo para importar no Protheus: um CSV por centro de custo (com um CC escolhido no filtro, baixa só o dele)">⬇ Arquivo para o Protheus</button>
+    <button class="btn so-admin" onclick="exportar()" title="Arquivo para importar no Protheus: um CSV por centro de custo (com um CC escolhido no filtro, baixa só o dele), com as colunas na ordem da Listagem do Browse e Abonado (S/N) no fim">⬇ Arquivo para o Protheus</button>
   </div>
   <div id="uso" class="so-admin" style="display:none"></div>
   <div id="aviso"></div>
@@ -862,16 +862,19 @@ async function desenharEvolucao(){
   barras('g-evol',pers.map(p=>p.rot.split(' a ')[1].replace(/^\d+ /,'')+(ULT_FECHADO&&p.fim<=ULT_FECHADO?'':' *')),[{label:'Descontado',data:de,cor:C_DE},{label:'Abonado',data:ab,cor:C_AB},{label:'Sem decisão',data:pe,cor:C_PE}],
     {hor:false,titulos:pers.map(p=>p.rot+(ULT_FECHADO&&p.fim<=ULT_FECHADO?' · fechado':' · em aberto'))});
 }
-// ── Arquivo para o Protheus: igual ao CSV de exemplo (141010101_20260921.csv) ──
+// ── Arquivo para o Protheus: um CSV por CC, colunas na ordem da Listagem do Browse do Protheus (beqer01.xlsx) ──
 const _corta=(v,n)=>String(v==null?'':v).replace(/[;\r\n]/g,' ').slice(0,n);
 const _num=v=>(Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:false});
 const _qtd=v=>(Number(v)||0).toLocaleString('pt-BR',{maximumFractionDigits:2,useGrouping:false});
+const _semAc=v=>String(v==null?'':v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+const STATUS_PROT={'1':'CONFIRMADO'};
 function csvDe(lista){
-  let L=['DESCONTOS'+';'.repeat(20),'C. Custo    ;Filial      ;Matricula   ;Nome        ;Requisic.   ;Item        ;Produto     ;Descricao   ;Motivo      ;Qtd Dias    ;Vida Util   ;Quantidade  ;Desconto    ;Dt. Inclusao;Abonado;;;;;;'];
+  // colunas na ordem da "Listagem do Browse" do Protheus (beqer01.xlsx) e, no fim, Abonado (S/N) com a decisão do painel
+  let L=['DESCONTOS'+';'.repeat(20),'C. Custo;Codigo;Filial;Matricula;Nome;Requisic.;Item;Produto;Descricao;Motivo;Qtd Dias;Vida Util;Quantidade;Desconto;Status;Dt. Inclusao;Complemento;Usuario;Dt. Folha;Integrado;Abonado'];
   lista.forEach(d=>{let de=decDe(d);
-    L.push([_corta(NOME_CC[d.cc]||d.desc_cc||d.cc,40),d.filial,d.matricula,_corta(d.nome,30),d.sa,d.item||'',d.produto,_corta(d.descricao,30),
-      _corta(MOTIVO[d.motivo]||d.motivo||'',12),d.qtd_dias!=null?Math.round(d.qtd_dias):'',_qtd(d.vida_util),_qtd(d.quantidade),_num(d.valor_desconto),
-      fmtD(d.datinc),de==='abonar'?'S':'N'].join(';')+';;;;;;')});
+    L.push([_corta(String(NOME_CC[String(d.cc||'').trim()]||d.desc_cc||d.cc||'').replace(/\s+/g,' ').trim(),40),String(d.cc||'').trim(),d.filial,d.matricula,_corta(d.nome,30),d.sa,d.item||'',d.produto,_corta(d.descricao,30),
+      _corta(_semAc(MOTIVO[d.motivo]||d.motivo||''),12),d.qtd_dias!=null?Math.round(d.qtd_dias):'',_qtd(d.vida_util),_qtd(d.quantidade),_num(d.valor_desconto),
+      STATUS_PROT[String(d.status||'')]||_corta(d.status,12),fmtD(d.datinc),_corta(d.observacao,100),'','',d.integrado||'',de==='abonar'?'S':'N'].join(';'))});
   return '\ufeff'+L.join('\r\n')+'\r\n';
 }
 async function exportar(){
