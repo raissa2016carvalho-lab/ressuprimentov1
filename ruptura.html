@@ -721,7 +721,8 @@ function cardsCiclo(B){
   const P=B.filter(l=>l.status==='pedir'||l.status==='avaliar');
   const pt=P.filter(l=>l.ponte>0),antes=pt.filter(l=>l.acabaSC),ci=P.filter(l=>l.cicloQ>0);
   return`<div class="resumo-card" style="flex-basis:100%;border-left:4px solid #1e40af;background:#eff6ff">
-    <b>📅 Ciclo:</b> SC até <b>${fmtD(c.sc)}</b> · cobre <b>${fmtD(c.ini)} → ${fmtD(c.fim)}</b> (${fmtN(c.mesesCob,1)} meses). Até ${fmtD(c.ini)} o que há hoje (estoque + pedido + SC + formulário) vai sendo consumido; o que não chegar lá é <b>compra ponte</b>.</div>
+    <b>📅 Ciclo:</b> SC até <b>${fmtD(c.sc)}</b> · cobre <b>${fmtD(c.ini)} → ${fmtD(c.fim)}</b> (${fmtN(c.mesesCob,1)} meses). Até ${fmtD(c.ini)} o que há hoje (estoque + pedido + SC + formulário) vai sendo consumido; o que não chegar lá é <b>compra ponte</b>.
+    <div class="mini" style="margin-top:4px;color:#1e3a8a">Passo a passo: <b>1)</b> agora, <b>⬇ SC Protheus → 1 Ponte</b> (só o que falta até ${fmtD(c.ini)}). <b>2)</b> em ${fmtD(c.sc)}, <b>⬇ SC Protheus → 2 Ciclo</b>: a SC/pedido da ponte já entra como "a caminho" e é consumida até ${fmtD(c.ini)}, então o ciclo pede só ${fmtD(c.ini)} → ${fmtD(c.fim)} — sem pedir em dobro. Não tire a ponte da conta.</div></div>
     <div class="resumo-card alerta"><div class="val">${fmtN(pt.length)}</div><div class="lab">🚨 Compra ponte</div><div class="sub">não chegam a ${fmtD(c.ini)} · ≈ ${fmtCurto(pt.reduce((s,l)=>s+l.ponte*l.custo,0))}</div></div>
     <div class="resumo-card alerta"><div class="val">${fmtN(antes.length)}</div><div class="lab">⏳ Acabam antes da SC</div><div class="sub">antes de ${fmtD(c.sc)} — não dá para esperar a rodada</div></div>
     <div class="resumo-card azul"><div class="val">${fmtN(ci.length)}</div><div class="lab">Pedir na SC do ciclo</div><div class="sub">≈ ${fmtCurto(ci.reduce((s,l)=>s+l.cicloQ*l.custo,0))} para ${fmtD(c.ini)} → ${fmtD(c.fim)}</div></div>`;
@@ -1024,8 +1025,15 @@ async function baixarSCProtheus(){
   if(ABA!=='risco'){alert('Abra a aba Filiais ou Top itens.');return}
   const fil=$('f-filial').value;
   if(!fil){alert('Escolha uma filial: a SC sai com o rateio pelos centros de custo dela.');return}
-  const L=baseRisco(fil).filter(l=>l.status==='pedir'&&l.comprar>0).sort((a,b)=>b.valor-a.valor);
-  if(!L.length){alert('Nenhum item 🔴 Pedir agora nesta filial com os filtros escolhidos.');return}
+  // modo ciclo: escolhe se a SC é só a ponte (até o início da cobertura) ou a SC do ciclo
+  const cic=cicloAtivo();let tipoSC='',qtd=l=>l.comprar;
+  if(cic){
+    const r=prompt(`📅 Modo ciclo — que SC você vai abrir?\n\n1 — Compra PONTE: só o que falta para chegar a ${fmtD(cic.ini)}\n2 — SC do CICLO: o que falta até ${fmtD(cic.fim)} (o que já foi pedido, inclusive a ponte, já está descontado)`,'1');
+    if(r===null)return;
+    if(String(r).trim()==='1'){tipoSC='PONTE';qtd=l=>l.ponte}else if(String(r).trim()==='2')tipoSC='CICLO';else{alert('Opção inválida.');return}
+  }
+  const L=baseRisco(fil).filter(l=>l.status==='pedir'&&qtd(l)>0).sort((a,b)=>b.valor-a.valor);
+  if(!L.length){alert('Nenhum item 🔴 Pedir agora'+(tipoSC?' ('+tipoSC.toLowerCase()+')':'')+' nesta filial com os filtros escolhidos.');return}
   let rat;
   try{rat=await buscarTodas(()=>db.rpc('rateio_cc',{p_filial:fil}))}catch(e){alert('Não foi possível buscar o rateio por CC: '+(e.message||e));return}
   const porItem={},porCC={};
@@ -1038,7 +1046,7 @@ async function baixarSCProtheus(){
     if(ccPadrao===null)return;ccPadrao=ccPadrao.trim();if(!ccPadrao){alert('Informe o centro de custo.');return}
   }
   const ult=JSON.parse(localStorage.getItem('rup_sc_'+fil)||'{}');
-  let obs=prompt('Observação (C1_OBS):',ult.obs||('RESSUPRIMENTO RISCO DE RUPTURA '+nomeFil(fil)));if(obs===null)return;obs=obs.trim();
+  let obs=prompt('Observação (C1_OBS):',tipoSC==='PONTE'?'COMPRA PONTE ATE '+fmtD(cic.ini)+' '+nomeFil(fil):tipoSC==='CICLO'?'RESSUPRIMENTO '+fmtD(cic.ini)+' A '+fmtD(cic.fim)+' '+nomeFil(fil):ult.obs||('RESSUPRIMENTO RISCO DE RUPTURA '+nomeFil(fil)));if(obs===null)return;obs=obs.trim();
   localStorage.setItem('rup_sc_'+fil,JSON.stringify({cc:ccPadrao||ult.cc||'',obs}));
   // divide a quantidade inteira pelos pesos (maior resto), sem perder nem sobrar unidade
   const ratear=(q,pesos)=>{const ent=Object.entries(pesos).filter(([,p])=>p>0);const tot=ent.reduce((s,[,p])=>s+p,0);
@@ -1047,12 +1055,12 @@ async function baixarSCProtheus(){
     return v.filter(o=>o.n>0).sort((a,b)=>b.n-a.n||a.cc.localeCompare(b.cc))};
   const linhas=[];
   L.forEach(l=>{
-    const partes=ccPadrao?[{cc:ccPadrao,n:l.comprar}]:ratear(l.comprar,porItem[l.cod]||porCC);
+    const partes=ccPadrao?[{cc:ccPadrao,n:qtd(l)}]:ratear(qtd(l),porItem[l.cod]||porCC);
     partes.forEach(p=>linhas.push({C1_XTIPOSC:'004',C1_ITEM:String(linhas.length+1).padStart(2,'0'),C1_PRODUTO:l.cod,C1_DESCRI:l.desc,C1_QUANT:p.n,C1_CC:p.cc,C1_OBS:obs,C1_ESTOQUE:'S'}));
   });
   const ws=XLSX.utils.json_to_sheet(linhas),wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,'SC');
-  XLSX.writeFile(wb,'SC_ruptura_'+fil+'_'+new Date().toLocaleDateString('pt-BR').replace(/\//g,'-')+'.xlsx');
+  XLSX.writeFile(wb,'SC_'+(tipoSC?tipoSC.toLowerCase():'ruptura')+'_'+fil+'_'+new Date().toLocaleDateString('pt-BR').replace(/\//g,'-')+'.xlsx');
 }
 
 function exportarExcel(){
