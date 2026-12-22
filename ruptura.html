@@ -393,12 +393,17 @@ function calcular(){
     // compra lançada na Matriz: vale para a filial do formulário que gerou a SC ou, sem formulário, para a filial do centro de custo
     const filDest=(fil,sc,cc)=>{fil=String(fil||'').trim();if(fil!=='01')return fil;
       const f=SCFIL[String(sc||'').trim()]||CCFIL[String(cc||'').trim()];return f&&f!=='01'?f:fil};
+    // Bahia: o que é aberto em Ribeira do Pombal (14) também serve para Alagoinhas (13) e Paulo Afonso (15)
+    const BAHIA_ORIG='14',BAHIA_DEST=['13','15'];
+    const alemDe=fil=>fil===BAHIA_ORIG?BAHIA_DEST:[];
     const SC={},PC={};
     scs.forEach(s=>{
       const cod=String(s.sc_produto||'').trim();if(!ITEM[cod])return;
       const qtd=Math.max(0,(Number(s.sc_quant)||0)-(Number(s.sc_quje)||0));if(!qtd)return;
-      const k=filDest(s.filial,s.sc_numero,s.sc_cc)+'|'+cod;
-      (SC[k]=SC[k]||[]).push({sc:s.sc_numero,qtd,emissao:ymd8(s.sc_emissao),dias:Math.floor((hoje-dataDe(s.sc_emissao))/864e5),status:String(s.sc_status||'').replace('Solicitação ',''),solic:s.sc_solicitante||''});
+      const fil0=String(s.filial||'').trim(),fil=filDest(fil0,s.sc_numero,s.sc_cc),k=fil+'|'+cod;
+      const reg={sc:s.sc_numero,qtd,emissao:ymd8(s.sc_emissao),dias:Math.floor((hoje-dataDe(s.sc_emissao))/864e5),status:String(s.sc_status||'').replace('Solicitação ',''),solic:s.sc_solicitante||'',orig:fil!==fil0?'aberta na Matriz':''};
+      (SC[k]=SC[k]||[]).push(reg);
+      alemDe(fil).forEach(f=>{const k2=f+'|'+cod;(SC[k2]=SC[k2]||[]).push({...reg,orig:'aberta em Ribeira do Pombal'})});
     });
     pcs.forEach(p=>{
       const cod=String(p.sc_produto||'').trim();if(!ITEM[cod])return;
@@ -409,7 +414,10 @@ function calcular(){
         if(EST[ko])EST[ko].cam=Math.max(0,EST[ko].cam-q);
       }
       const atraso=Math.floor((hoje-dataDe(p.pc_dt_entrega))/864e5);
-      (PC[k]=PC[k]||[]).push({pc:p.pc_numero,sc:p.sc_numero,qtd:Number(p.pc_quant)||0,valor:Number(p.pc_valor)||0,entrega:ymd8(p.pc_dt_entrega),atraso,status:p.pc_status||'',forn:p.pc_fornecedor||'',comp:p.pc_comprador||''});
+      const reg={pc:p.pc_numero,sc:p.sc_numero,qtd:Number(p.pc_quant)||0,valor:Number(p.pc_valor)||0,entrega:ymd8(p.pc_dt_entrega),atraso,status:p.pc_status||'',forn:p.pc_fornecedor||'',comp:p.pc_comprador||'',orig:fil!==fil0?'aberto na Matriz':''};
+      (PC[k]=PC[k]||[]).push(reg);
+      alemDe(fil).forEach(f=>{const k2=f+'|'+cod;(PC[k2]=PC[k2]||[]).push({...reg,orig:'aberto em Ribeira do Pombal'});
+        if(p.pc_status!=='Recebido'){const d=EST[k2]||(EST[k2]={est:0,cam:0,custo:0,ult:'',arm:{},em:''});d.cam+=reg.qtd}});
     });
     // formulário: por filial|código, as quantidades de cada etapa; a final do master conta como já pedida enquanto não vira SC
     const FORM={},FORM_ENT=new Set();FORMFIL={};
@@ -762,17 +770,19 @@ function tipoTxt(l){
 }
 function celSC(l){
   if(!l.scs.length)return'<span class="cinza">—</span>';
-  const tip=l.scs.map(s=>`SC ${s.sc} · ${fmtN(s.qtd)} un · ${fmtData(s.emissao)} · ${s.status}${s.solic?' · '+s.solic:''}`).join('\n');
+  const tip=l.scs.map(s=>`SC ${s.sc} · ${fmtN(s.qtd)} un · ${fmtData(s.emissao)} · ${s.status}${s.solic?' · '+s.solic:''}${s.orig?' · '+s.orig:''}`).join('\n');
   const velha=l.scs.reduce((m,s)=>Math.max(m,s.dias),0);
   const st=[...new Set(l.scs.map(s=>s.status))].join(' / ');
-  return`<span title="${esc(tip)}" style="cursor:help"><b>${fmtN(l.scQtd)}</b> <span class="mini">${l.scs.length>1?l.scs.length+' SCs':'SC '+esc(l.scs[0].sc)}<br><span class="${/bloq/i.test(st)?'amb':''}">${esc(st)}</span> · <span class="${velha>30?'amb':''}">há ${fmtN(velha)} d</span></span></span>`;
+  return`<span title="${esc(tip)}" style="cursor:help"><b>${fmtN(l.scQtd)}</b> <span class="mini">${l.scs.length>1?l.scs.length+' SCs':'SC '+esc(l.scs[0].sc)}${origTag(l.scs)}<br><span class="${/bloq/i.test(st)?'amb':''}">${esc(st)}</span> · <span class="${velha>30?'amb':''}">há ${fmtN(velha)} d</span></span></span>`;
 }
+// de onde veio a SC/PC quando não foi aberta na própria filial
+function origTag(a){const o=[...new Set(a.map(x=>x.orig).filter(Boolean))].map(x=>/Ribeira/.test(x)?'Ribeira':'Matriz');return o.length?' <span class="cinza">('+o.join('/')+')</span>':''}
 function celPC(l){
   if(!l.pcs.length)return l.cam>0?`<b>${fmtN(l.cam)}</b>`:'<span class="cinza">—</span>';
-  const tip=l.pcs.map(p=>`PC ${p.pc} · ${fmtN(p.qtd)} un · entrega ${fmtData(p.entrega)}${p.atraso>0?' (atrasado '+p.atraso+' d)':''} · ${p.status} · ${p.forn}${p.comp?' · comprador '+p.comp:''}`).join('\n');
+  const tip=l.pcs.map(p=>`PC ${p.pc} · ${fmtN(p.qtd)} un · entrega ${fmtData(p.entrega)}${p.atraso>0?' (atrasado '+p.atraso+' d)':''} · ${p.status} · ${p.forn}${p.comp?' · comprador '+p.comp:''}${p.orig?' · '+p.orig:''}`).join('\n');
   const det=l.atrasados.length?`<span class="red">atrasado ${fmtN(l.atrasoMax)} d</span>`:`entrega ${fmtData(l.proxEntrega)}`;
   const st=[...new Set(l.pcs.map(p=>p.status))].join(' / ');
-  return`<span title="${esc(tip)}" style="cursor:help"><b>${fmtN(l.cam)}</b> <span class="mini">${l.pcs.length>1?l.pcs.length+' PCs':'PC '+esc(l.pcs[0].pc)}<br>${esc(st)} · ${det}</span></span>`;
+  return`<span title="${esc(tip)}" style="cursor:help"><b>${fmtN(l.cam)}</b> <span class="mini">${l.pcs.length>1?l.pcs.length+' PCs':'PC '+esc(l.pcs[0].pc)}${origTag(l.pcs)}<br>${esc(st)} · ${det}</span></span>`;
 }
 
 // Popup do consumo: mês a mês dos 6 meses (total, mobilização, admissional, o que entrou na média)
