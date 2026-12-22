@@ -28,7 +28,8 @@ input[readonly]{background:#f8fafc;color:#334155}
 .dica.erro{color:var(--red)}.dica.ok{color:var(--green)}
 #pend{margin-top:12px;border-top:1px dashed var(--border);padding-top:10px;font-size:12.5px}
 .chip{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:700;margin:2px 4px 2px 0;white-space:nowrap}
-.chip.pc{background:#dbeafe;color:#1e3a8a}.chip.sc{background:#fef3c7;color:#92400e}.chip.nada{background:#fee2e2;color:#991b1b}
+.chip.pc{background:#dbeafe;color:#1e3a8a}.chip.sc{background:#fef3c7;color:#92400e}.chip.nada{background:#fee2e2;color:#991b1b}.chip.rec{background:#dcfce7;color:#166534}
+tr.ok td{background:#f0fdf4}
 .kpis{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .kpi{background:#fff;border:1px solid var(--border);border-radius:10px;padding:10px 14px;min-width:150px}
 .kpi b{display:block;font-size:20px}.kpi span{font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
@@ -110,26 +111,54 @@ function status(r){const e=Number(r.qtd_entregue)||0,s=Number(r.qtd_solicitada)|
 const ST_TXT={pendente:'Pendente',parcial:'Parcial',atendido:'Atendido'};
 
 // ── SC e pedido pendente para chegar (sc_pedidos_v2): SC sem pedido ainda e pedido em aberto ──
-async function buscaPend(pares){
+// Compra centralizada (mesma regra do Risco de Ruptura):
+//  • SC/PC lançado na Matriz (01) conta para a filial do formulário que gerou a SC ou, sem formulário, para a filial do centro de custo (cc_filial);
+//  • Bahia: o que é aberto em Ribeira do Pombal (14) também serve para Alagoinhas (13) e Paulo Afonso (15).
+const BAHIA_ORIG='14',BAHIA_DEST=['13','15'];
+let CCFIL=null;
+async function carregaCCFIL(){if(CCFIL)return;CCFIL={};
+  try{const {data,error}=await db.rpc('cc_filial');if(error)throw error;(data||[]).forEach(r=>{if(r.cc&&r.filial)CCFIL[String(r.cc).trim()]=String(r.filial).trim()})}catch(e){console.warn('cc_filial: '+(e.message||e))}}
+const fk=f=>{f=String(f||'').trim();return f.length===1?'0'+f:f};
+async function buscaPend(pares,desde){   // desde (aaaa-mm-dd): também traz os pedidos já recebidos com entrega a partir dessa data
+  await carregaCCFIL();
   const cods=[...new Set(pares.map(p=>p[1]))],fils=[...new Set(pares.map(p=>p[0]))];
-  const novo={};pares.forEach(([f,c])=>novo[f+'|'+c]={scs:[],pcs:[]});
-  const filtro='pc_status.in.('+ST_PC.map(s=>'"'+s+'"').join(',')+'),and(pc_numero.is.null,sc_status.in.('+ST_SC.map(s=>'"'+s+'"').join(',')+'))';
+  const busca=new Set(fils);busca.add('01');if(fils.some(f=>BAHIA_DEST.includes(f)))busca.add(BAHIA_ORIG);
+  const novo={};pares.forEach(([f,c])=>novo[f+'|'+c]={scs:[],pcs:[],rec:[]});
+  const filtro='pc_status.in.('+ST_PC.map(s=>'"'+s+'"').join(',')+'),and(pc_numero.is.null,sc_status.in.('+ST_SC.map(s=>'"'+s+'"').join(',')+'))'+
+    (desde?',and(pc_status.eq.Recebido,pc_dt_entrega.gte.'+String(desde).replace(/-/g,'')+')':'');
+  let linhas=[];
   for(let i=0;i<cods.length;i+=80){
-    const {data,error}=await db.from('sc_pedidos_v2').select('filial,sc_numero,sc_produto,sc_quant,sc_emissao,sc_status,pc_numero,pc_quant,pc_status,pc_dt_entrega')
-      .in('sc_produto',cods.slice(i,i+80)).in('filial',fils).or(filtro).limit(5000);
+    const {data,error}=await db.from('sc_pedidos_v2').select('filial,sc_numero,sc_produto,sc_quant,sc_emissao,sc_status,sc_cc,pc_numero,pc_quant,pc_status,pc_dt_entrega')
+      .in('sc_produto',cods.slice(i,i+80)).in('filial',[...busca]).or(filtro).limit(5000);
     if(error){console.warn('pendências: '+error.message);continue}
-    (data||[]).forEach(x=>{const k=x.filial+'|'+x.sc_produto,p=novo[k];if(!p)return;
-      if(x.pc_numero){let a=p.pcs.find(y=>y.num===x.pc_numero);if(!a)p.pcs.push(a={num:x.pc_numero,qtd:0,entrega:x.pc_dt_entrega,st:x.pc_status});a.qtd+=Number(x.pc_quant)||0}
-      else p.scs.push({num:x.sc_numero,qtd:Number(x.sc_quant)||0,emissao:x.sc_emissao,st:x.sc_status})});
+    linhas=linhas.concat(data||[]);
   }
+  // SC da Matriz gerada por formulário de outra filial → filial do formulário
+  const scMat=[...new Set(linhas.filter(x=>fk(x.filial)==='01'&&x.sc_numero).map(x=>String(x.sc_numero).trim()))],SCFIL={};
+  for(let i=0;i<scMat.length;i+=100){
+    try{const {data}=await db.from('solicitacoes').select('sc_numero,filial').in('sc_numero',scMat.slice(i,i+100));
+      (data||[]).forEach(r=>{const f=fk(r.filial);if(r.sc_numero&&f)SCFIL[String(r.sc_numero).trim()]=f})}catch(e){}
+  }
+  // para quais filiais a linha conta, e de onde ela veio (para mostrar no chip)
+  const destinos=x=>{const f=fk(x.filial);
+    if(f==='01'){const d=SCFIL[String(x.sc_numero||'').trim()]||CCFIL[String(x.sc_cc||'').trim()];return d&&d!=='01'?[[d,'aberta na Matriz']]:[['01','']]}
+    if(f===BAHIA_ORIG)return [[f,'']].concat(BAHIA_DEST.map(d=>[d,'aberta em Ribeira do Pombal']));
+    return [[f,'']]};
+  linhas.forEach(x=>destinos(x).forEach(([f,orig])=>{const p=novo[f+'|'+x.sc_produto];if(!p)return;
+    if(x.pc_status==='Recebido'){if(!p.rec.some(y=>y.num===x.pc_numero&&y.fil===fk(x.filial)))p.rec.push({num:x.pc_numero,fil:fk(x.filial),orig,entrega:String(x.pc_dt_entrega||'')});return}
+    if(x.pc_numero){let a=p.pcs.find(y=>y.num===x.pc_numero&&y.fil===fk(x.filial));if(!a)p.pcs.push(a={num:x.pc_numero,fil:fk(x.filial),orig,qtd:0,entrega:x.pc_dt_entrega,st:x.pc_status});a.qtd+=Number(x.pc_quant)||0}
+    else p.scs.push({num:x.sc_numero,fil:fk(x.filial),orig,qtd:Number(x.sc_quant)||0,emissao:x.sc_emissao,st:x.sc_status})}));
   Object.assign(PEND,novo);
   return novo;
 }
+// pedidos recebidos deste item/filial com entrega a partir da data da solicitação de ruptura
+function recebidos(r){const p=PEND[r.filial+'|'+r.codigo],d=String(r.data_solicitacao||'').replace(/-/g,'');return p&&p.rec?p.rec.filter(x=>x.entrega&&x.entrega>=d):[]}
+function semPend(r){const p=PEND[r.filial+'|'+r.codigo];return !!p&&!p.pcs.length&&!p.scs.length}
 function pendHtml(p,curto){
   if(!p)return '<span style="color:var(--muted)">…</span>';
   if(!p.pcs.length&&!p.scs.length)return '<span class="chip nada">Nada pendente — sem SC nem pedido</span>';
-  return p.pcs.map(x=>'<span class="chip pc" title="'+esc(x.st)+'">PC '+esc(x.num)+' · '+num(x.qtd)+' · entrega '+esc(brP(x.entrega)||'?')+(curto?'':' ('+esc(x.st)+')')+'</span>').join('')+
-         p.scs.map(x=>'<span class="chip sc" title="'+esc(x.st)+'">SC '+esc(x.num)+' · '+num(x.qtd)+' · '+esc(brP(x.emissao))+(curto?' · sem pedido':' ('+esc(x.st)+', sem pedido)')+'</span>').join('');
+  return p.pcs.map(x=>'<span class="chip pc" title="'+esc(x.st)+(x.orig?' · '+esc(x.orig)+' (filial '+esc(x.fil)+')':'')+'">PC '+esc(x.num)+(x.orig?' <small>('+esc(x.orig)+')</small>':'')+' · '+num(x.qtd)+' · entrega '+esc(brP(x.entrega)||'?')+(curto?'':' ('+esc(x.st)+')')+'</span>').join('')+
+         p.scs.map(x=>'<span class="chip sc" title="'+esc(x.st)+(x.orig?' · '+esc(x.orig)+' (filial '+esc(x.fil)+')':'')+'">SC '+esc(x.num)+(x.orig?' <small>('+esc(x.orig)+')</small>':'')+' · '+num(x.qtd)+' · '+esc(brP(x.emissao))+(curto?' · sem pedido':' ('+esc(x.st)+', sem pedido)')+'</span>').join('');
 }
 
 // ── formulário ──
@@ -194,7 +223,8 @@ async function carregar(){
     todos=todos.concat(data||[]);if(!data||data.length<1000)break;de+=1000}
   REG=todos;desenha();
   const pares=[...new Map(REG.filter(r=>status(r)!=='atendido').map(r=>[r.filial+'|'+r.codigo,[r.filial,r.codigo]])).values()];
-  if(pares.length){await buscaPend(pares);desenha()}
+  const desde=REG.filter(r=>status(r)!=='atendido').reduce((m,r)=>!m||r.data_solicitacao<m?r.data_solicitacao:m,'');
+  if(pares.length){await buscaPend(pares,desde);desenha()}
 }
 function filtrados(){
   const f=$('t-filial').value,s=$('t-status').value,de=$('t-de').value,ate=$('t-ate').value,q=$('t-busca').value.trim().toUpperCase();
@@ -206,18 +236,18 @@ function desenha(){
   const L=filtrados(),h=hoje(),ed=pode();
   const ab=L.filter(r=>status(r)!=='atendido'),at=L.filter(r=>status(r)==='atendido'),pa=L.filter(r=>status(r)==='parcial');
   const tempos=at.filter(r=>r.data_entrega).map(r=>dias(r.data_solicitacao,r.data_entrega));
-  const semRep=ab.filter(r=>{const p=PEND[r.filial+'|'+r.codigo];return p&&!p.pcs.length&&!p.scs.length}).length;
+  const semRep=ab.filter(r=>semPend(r)&&!recebidos(r).length).length;
   $('kpis').innerHTML=[[L.length,'Registros'],[ab.length,'Em aberto'],[pa.length,'Parciais'],[at.length,'Atendidos'],
     [tempos.length?(tempos.reduce((a,b)=>a+b,0)/tempos.length).toLocaleString('pt-BR',{maximumFractionDigits:1})+' d':'—','Tempo médio até entregar'],
     [semRep,'Em aberto sem SC/pedido']].map(([v,t],i)=>'<div class="kpi"'+(i===5&&semRep?' style="border-color:#fecaca"':'')+'><b'+(i===5&&semRep?' style="color:var(--red)"':'')+'>'+v+'</b><span>'+t+'</span></div>').join('');
   if(!L.length){$('tab-wrap').innerHTML='<div class="vazio">Nenhum registro'+(REG.length?' com esses filtros':' ainda')+'.</div>';return}
   $('tab-wrap').innerHTML='<table><thead><tr><th>Filial</th><th>Código</th><th>Material</th><th>Qtd solicitada</th><th>Data solicitação</th><th>Qtd entregue</th><th>Data entrega</th><th>Status</th><th>Dias</th><th>Matrícula</th><th>Nome</th><th>SC / pedido para chegar</th><th>Obs.</th>'+(ed?'<th></th>':'')+'</tr></thead><tbody>'+
-    L.slice(0,2000).map(r=>{const st=status(r),d=st==='atendido'&&r.data_entrega?dias(r.data_solicitacao,r.data_entrega):dias(r.data_solicitacao,h);
-      return '<tr><td>'+esc(r.filial)+'</td><td>'+esc(r.codigo)+'</td><td>'+esc(r.descricao)+'</td><td class="n">'+num(r.qtd_solicitada)+'</td><td>'+br(r.data_solicitacao)+'</td>'+
+    L.slice(0,2000).map(r=>{const st=status(r),d=st==='atendido'&&r.data_entrega?dias(r.data_solicitacao,r.data_entrega):dias(r.data_solicitacao,h),rc=recebidos(r);
+      return '<tr'+(st==='atendido'||rc.length?' class="ok"':'')+'><td>'+esc(r.filial)+'</td><td>'+esc(r.codigo)+'</td><td>'+esc(r.descricao)+'</td><td class="n">'+num(r.qtd_solicitada)+'</td><td>'+br(r.data_solicitacao)+'</td>'+
         (ed?'<td><input class="q" type="number" min="0" step="any" value="'+esc(r.qtd_entregue??'')+'" onchange="entrega('+r.id+',\'qtd_entregue\',this.value)"></td><td><input class="d" type="date" value="'+esc(r.data_entrega||'')+'" onchange="entrega('+r.id+',\'data_entrega\',this.value)"></td>'
             :'<td class="n">'+num(r.qtd_entregue)+'</td><td>'+br(r.data_entrega)+'</td>')+
         '<td><span class="st '+st+'">'+ST_TXT[st]+'</span></td><td class="n" title="'+(st==='atendido'?'dias até a entrega':'dias em aberto')+'">'+d+'</td><td>'+esc(r.matricula)+'</td><td>'+esc(r.nome)+'</td>'+
-        '<td>'+(st==='atendido'?'':pendHtml(PEND[r.filial+'|'+r.codigo],true))+'</td><td>'+esc(r.observacao)+'</td>'+
+        '<td>'+(st==='atendido'?'':rc.map(x=>'<span class="chip rec" title="Pedido recebido'+(x.orig?' · '+esc(x.orig)+' (filial '+esc(x.fil)+')':'')+'">PC '+esc(x.num)+' recebido'+(x.orig?' <small>('+esc(x.orig)+')</small>':'')+'</span>').join('')+(rc.length&&semPend(r)?'':pendHtml(PEND[r.filial+'|'+r.codigo],true)))+'</td><td>'+esc(r.observacao)+'</td>'+
         (ed?'<td><button class="del" title="Excluir registro" onclick="excluir('+r.id+')">🗑</button></td>':'')+'</tr>'}).join('')+'</tbody></table>'+
     (L.length>2000?'<div class="vazio">Mostrando 2.000 de '+L.length+'. Use os filtros ou o Excel para ver todos.</div>':'');
 }
