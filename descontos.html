@@ -133,7 +133,7 @@ a.lk-hist{color:inherit;text-decoration:underline dotted;cursor:pointer}
     <button class="btn" id="bt-desfazer" style="display:none;border-color:#ea580c;color:#ea580c" onclick="desfazerLote()">↩ Desfazer a última marcação em massa</button>
     <span style="flex:1"></span>
     <button class="btn so-admin" onclick="abrirEmail()" title="Texto pronto para mandar aos gerentes: linhas de desconto e quanto já foi tratado, por gerente">📧 E-mail de acompanhamento</button>
-    <button class="btn" onclick="excelCompleto(this)" title="Excel com TODOS os descontos (todos os períodos): todas as colunas, todas as datas, respostas, decisões, última alteração e o histórico de alterações">⬇ Excel base completa</button>
+    <button class="btn" onclick="excelCompleto(this)" title="Excel com os descontos do período da folha escolhido no filtro (com &quot;Todos os períodos&quot;, baixa tudo): todas as colunas, todas as datas, respostas, decisões, última alteração e o histórico de alterações">⬇ Excel base completa</button>
     <button class="btn so-admin" onclick="exportar()" title="Arquivo para importar no Protheus: um CSV por centro de custo (com um CC escolhido no filtro, baixa só o dele), no layout de importação de descontos (15 colunas) e Abonado (S/N) no fim">⬇ Arquivo para o Protheus</button>
   </div>
   <div id="uso" class="so-admin" style="display:none"></div>
@@ -619,12 +619,14 @@ function excelAvaliacao(){
   XLSX.utils.book_append_sheet(wb,ws,'Avaliações');XLSX.writeFile(wb,'descontos_quem_avaliou_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 
-// ── Excel com a base completa: todos os descontos (todos os períodos), todas as datas, decisões e última alteração ──
+// ── Excel com a base completa do período escolhido (ou de todos, com "Todos os períodos"), todas as datas, decisões e última alteração ──
 async function excelCompleto(bt){
   if(!window.XLSX)return alert('Não consegui carregar o gerador de Excel. Atualize a página e tente de novo.');
   let txt=bt&&bt.textContent;if(bt){bt.disabled=true;bt.textContent='⏳ Montando a base...'}
   try{
-    let L=await todas(()=>{let q=db.from('descontos_epi').select('*').order('datinc').order('chave');if(MEUS_CC)q=q.in('cc',MEUS_CC);return q});
+    // só o período escolhido no filtro "Período da folha" (com "Todos os períodos", baixa tudo)
+    let [pIni,pFim]=TODOS?['','']:String($('f-per').value||'').split('|');
+    let L=await todas(()=>{let q=db.from('descontos_epi').select('*').order('datinc').order('chave');if(pIni)q=q.gte('datinc',pIni);if(pFim)q=q.lte('datinc',pFim);if(MEUS_CC)q=q.in('cc',MEUS_CC);return q});
     L=L.filter(descValido);   // mesmas linhas que aparecem no painel
     let D={},H={},HL=[];
     (await todas(()=>db.from('descontos_decisao').select('*').order('chave'))).forEach(x=>D[x.chave]=x);
@@ -664,7 +666,7 @@ async function excelCompleto(bt){
     HL.slice().reverse().forEach(h=>{let d=P[h.chave]||{};ch.push([h.chave,dia(d.datinc),d.matricula||'',d.nome||'',d.produto||'',hora(h.em),h.por||'',h.acao||'',rr(h.decisao_ant),rr(h.decisao_nova),rr(h.gerente_ant),rr(h.gerente_nova),h.obs_ant||'',h.obs_nova||'',h.lote||''])});
     let wh=XLSX.utils.aoa_to_sheet(ch);wh['!autofilter']={ref:wh['!ref']};wh['!cols']=ch[0].map(c=>({wch:Math.max(12,c.length+2)}));
     XLSX.utils.book_append_sheet(wb,wh,'Histórico de alterações');
-    XLSX.writeFile(wb,'descontos_base_completa_'+new Date().toISOString().slice(0,10)+'.xlsx');
+    XLSX.writeFile(wb,'descontos_'+(pIni?pIni.replace(/-/g,'')+'_a_'+pFim.replace(/-/g,''):'todos_periodos')+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
   }catch(e){alert('Não consegui montar o Excel: '+(e.message||e))}
   finally{if(bt){bt.disabled=false;bt.textContent=txt}}
 }
