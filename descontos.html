@@ -870,12 +870,14 @@ const _semAc=v=>String(v==null?'':v).normalize('NFD').replace(/[\u0300-\u036f]/g
 const STATUS_PROT={'1':'CONFIRMADO'};
 function csvDe(lista){
   // layout de importação de descontos do Protheus (igual ao arquivo modelo 112020103_20261123.csv):
-  // 15 colunas, cabeçalho com 12 caracteres, Filial/Matrícula/Item sem zeros à esquerda, Nome em branco, Abonado (S/N) no fim
-  const _cab=t=>t.padEnd(12,' '),_sz=v=>String(v==null?'':v).trim().replace(/^0+(?=\d)/,'');
+  // 15 colunas, cabeçalho com 12 caracteres, Nome em branco, Abonado (S/N) no fim.
+  // Filial/Matrícula/Item COM zeros (01 / 021472 / 01): é a chave que o Protheus usa para achar o desconto — sem os zeros ele não abona.
+  // Motivo em maiúsculas e sem acento (MOBILIZACAO), como no browse.
+  const _cab=t=>t.padEnd(12,' '),_sz=v=>String(v==null?'':v).trim();
   let L=['DESCONTOS'+';'.repeat(14),['C. Custo','Filial','Matricula','Nome','Requisic.','Item','Produto','Descricao','Motivo','Qtd Dias','Vida Util','Quantidade','Desconto','Dt. Inclusao'].map(_cab).join(';')+';Abonado'];
   lista.forEach(d=>{let de=decDe(d);
     L.push([_corta(String(NOME_CC[String(d.cc||'').trim()]||d.desc_cc||d.cc||'').replace(/\s+/g,' ').trim(),40),_sz(d.filial),_sz(d.matricula),'',_corta(d.sa,10).trim(),_sz(d.item),String(d.produto||'').trim(),_corta(d.descricao,30).trim(),
-      _corta(MOTIVO[d.motivo]||d.motivo||'',12),d.qtd_dias!=null?Math.round(d.qtd_dias):'',_qtd(d.vida_util),_qtd(d.quantidade),_num(d.valor_desconto),
+      _corta(_semAc(MOTIVO[d.motivo]||d.motivo||''),12),d.qtd_dias!=null?Math.round(d.qtd_dias):'',_qtd(d.vida_util),_qtd(d.quantidade),_num(d.valor_desconto),
       fmtD(d.datinc),de==='abonar'?'S':'N'].join(';'))});
   return '\ufeff'+L.join('\r\n')+'\r\n';
 }
