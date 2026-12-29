@@ -31,6 +31,7 @@ meu computador (`C:\painel-protheus`) usando a chave `service_role`.
 | `notas.html?aba=sla` | SLA de lançamento (emissão → pré-nota → lançamento) | Sim (publicado) |
 | `notas.html` (Matriz → top 30) | Pop-up do fornecedor: coluna "Baixa do título" (data da última baixa quando todas as parcelas estão pagas; em branco sem baixa; "parcial em" se falta parcela; fatura FINA290 vale a baixa da fatura). View `nfe_baixa` ← `titulos_nf` (`scripts/sync_titulos_nf.py`, SE2 E2_ORIGEM=MATA100 desde 2025, maestro 07:50 e 13:50; `docs/sql/titulos_nf.sql`) | Precisa rodar o sync |
 | `separacao.html` | Separação de mobilização: equipe confere Tem/Não tem, qtd e patrimônios; grava em `mobilizacao_estoque` (coluna Estoque do card) | Sim — **no Preview, esperando "pode"** |
+| `cavas.html` | Sistema de cavas: envia a planilha de produção e a de faturamento e cruza pela OT (ver `outras-telas.md`) | Sim (painel `cavas` em Acessos) |
 | `los.html` | Menu de sistemas (portal) — inclui link externo "Consulta de bens" (não é nosso, não mexer) | Não |
 
 Visual padrão (29/10): `padrao.css` + logo `logo-bq.png` / `logo-bq-branco.png` em todas as telas.
@@ -96,6 +97,7 @@ Visual padrão (29/10): `padrao.css` + logo `logo-bq.png` / `logo-bq-branco.png`
 | Descontos — segurança (13/11, aplicado) | `descontos_decisao_hist` (histórico de toda mudança, com lote), `descontos_exportacao`, coluna `descontos_decisao.lote`, gatilhos `descontos_decisao_guarda` (só admin muda a decisão final; gerente só responde nos CCs dele; quem gravou = login) e `descontos_decisao_log`; `gerentes_cc` só admin altera | fim de `docs/sql/descontos_seguranca.sql` |
 | Pedido recebido à mão (16/11, aplicado) | `pedidos_recebido_manual` (filial + pedido) + gatilho em `sc_pedidos_v2` que mantém "Recebido" mesmo quando o sync regrava Pendente/Em aprovação. Marcados: filial 39 — 000269, 000235, 000270 | `docs/sql/pedidos_recebido_manual.sql` |
 | Fardamento — `fardamento.html` (16/11, aplicado; saiu do Compras e foi para o Ressuprimento) | SC com rateio: `mv_farda_cons_cc` + `farda_rateio(ano)`; `mv_farda_compra` (filial × SKU × mês × status SC/PC), `mv_farda_cons` (consumo filial × SKU × mês), função `farda_compra(ano)`; `atualizar_compras()` atualiza | `docs/sql/farda_compra.sql` |
+| Sistema de cavas (29/12) | Tabelas novas `cavas_envios` e `cavas_linhas` (RLS por `acesso_nivel('cavas')`) + função `cavas_enviar` | fim de `docs/sql/cavas.sql` |
 | Comparativo rápido (09/11) | `mv_compras_cmp`, `compras_cmp_base`, `compras_cmp_opcoes`; `atualizar_compras` atualiza as 3 | fim de `docs/sql/compras_comparativo.sql` |
 
 ### Backups guardados

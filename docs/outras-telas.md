@@ -198,3 +198,15 @@ Sem nota lançada e achada pelo valor → "NFS-e nº chegou · falta lançar". S
   CANCELADO; chamado = o digitado ou números de 5–6 dígitos da observação do pedido / histórico do título que existem no GLPI.
 - Carga inicial (07/12/2026): CC/contratos e os campos manuais da planilha de 30/11/2026 (175 linhas; chave `P|filial|pedido`
   ou `T|filial|número do título`, sem zeros à esquerda).
+
+## cavas.html — Sistema de cavas (dez/2026, com login, painel "cavas")
+Duas planilhas são enviadas pela própria tela (Excel ou CSV), com prévia das colunas antes de gravar:
+- **Produção**: OT, período, quantidade e empresa (região e valor são opcionais).
+- **Faturamento**: obra (= OT), janela de faturamento, quantidade, valor líquido e serviço (coluna "texto"). Vem com todos os serviços;
+  entram só os marcados na prévia. Padrão: "ESCAV ROCHA" (103). "ESCAVAÇÃO COM EQUIPE/EQPTO ESPECIAL" (708) vem desmarcado.
+- Os cabeçalhos dos exemplos vieram sem a letra R (EMPESA, PEIODO, OBA); a leitura aceita com e sem.
+- Cruzamento pela OT em qualquer mês, porque o faturamento sai depois da produção (há opção "no mesmo mês"). OT com duas empresas
+  aparece junta ("A + B"), já que o faturamento não traz a empresa.
+- Reenvio do mesmo período: "trocar" (o envio novo vale no lugar dos anteriores nesses meses, sem apagar) ou "somar". Remover o envio
+  novo faz o anterior voltar a valer.
+- Banco: `docs/sql/cavas.sql` (`cavas_envios`, `cavas_linhas`, função `cavas_enviar`).

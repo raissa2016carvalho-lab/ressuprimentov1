@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sistema de cavas</title>
+<script src="/vendor/supabase-2.118.0.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link rel="stylesheet" href="/padrao.css">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bq-fundo);color:var(--bq-texto);font:14px/1.45 var(--bq-fonte);overflow-x:clip}
+.b{max-width:1400px;margin:14px auto;padding:16px;background:#fff;border:1px solid var(--bq-borda);border-radius:12px}
+@media(min-width:601px){.b,.aviso{width:calc(100% - 28px)}}
+h2{font-size:17px;margin:0}p{margin:0}
+button,select,input[type=search]{font:inherit;color:inherit;min-height:38px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;padding:7px 11px;max-width:100%}
+button{cursor:pointer;font-weight:600}button:disabled{opacity:.5;cursor:default}button:hover:not(:disabled){border-color:var(--bq-azul)}
+button.p{background:var(--bq-azul);border-color:var(--bq-azul);color:#fff}
+button.l{border:0;background:none;padding:4px;color:var(--bq-vermelho)}
+.topo-b{margin-left:auto;background:transparent;color:#fff;border-color:#475569}
+:focus-visible{outline:3px solid #60a5fa;outline-offset:2px}[hidden]{display:none!important}
+.so-ver .so-edita{display:none}
+.envio{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.zona{position:relative;border:2px dashed #94a3b8;border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;align-items:flex-start;cursor:pointer}
+.zona:hover,.zona.sobre{border-color:var(--bq-azul);background:#eff6ff}.zona:focus-within{outline:3px solid #60a5fa}
+.zona b{font-size:16px}.zona span{color:#475569;overflow-wrap:anywhere}.zona .bt{margin-top:6px;background:var(--bq-azul);color:#fff;font-weight:700;border-radius:7px;padding:8px 14px}
+.zona input{position:absolute;opacity:0;width:1px;height:1px}
+.aviso{max-width:1400px;margin:14px auto;padding:10px 16px;background:#dbeafe;border:1px solid #93c5fd;border-radius:10px;color:#1e3a8a;font-weight:600;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) repeat(2,minmax(0,1.6fr));gap:14px 20px;margin-bottom:18px;color:#475569}
+.n{font-size:clamp(21px,2.3vw,30px);font-weight:800;line-height:1.15;white-space:nowrap;color:var(--bq-texto)}
+.leg{margin-bottom:10px;color:#475569}
+.valas{display:flex;gap:14px;overflow-x:auto;align-items:flex-start;padding:4px}
+.vala{flex:1 0 92px;max-width:170px;border:0;background:none;padding:0;text-align:center;font-weight:500}
+.poco{height:150px;display:block;border-top:4px solid #475569}
+.cava{display:flex;flex-direction:column;justify-content:flex-end;background:#cbd5e1;border-radius:0 0 8px 8px;overflow:hidden}
+.cheio{background:var(--bq-azul);display:block}
+.vala[aria-pressed=true]{outline:3px solid var(--bq-laranja);outline-offset:1px}
+.vala strong,.vala small{display:block}.vala small{font-size:13px;color:#475569}
+.vazio{text-align:center;padding:26px 0}.vazio p{margin:6px auto 0;max-width:54ch;color:#475569}
+.fil{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.fil input{flex:1 1 200px}
+.linha{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:center}
+.st{display:flex;flex-wrap:wrap;gap:6px}.st button{border-radius:20px;padding:4px 12px}.st button[aria-pressed=true]{background:var(--bq-escuro);color:#fff;border-color:var(--bq-escuro)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th{text-align:left;background:var(--bq-escuro);color:#e2e8f0;font-weight:600;font-size:12px;padding:8px}
+td{padding:7px 8px;border-bottom:1px solid var(--bq-borda);overflow-wrap:anywhere}
+.r{text-align:right;white-space:nowrap}
+[class^="s-"]{font-weight:700}.s-ok{color:#15803d}.s-parcial{color:#b45309}.s-nao,.s-mais,.s-semprod{color:#b91c1c}
+.mut{color:#475569}
+dialog{width:min(760px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:14px;padding:20px;color:var(--bq-texto)}dialog::backdrop{background:#0f172a99}
+.map{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}.map label{font-weight:600}.map select{width:100%;font-weight:400;display:block;margin-top:3px}
+fieldset{border:0;padding:0;margin:14px 0}legend{font-weight:700;padding:0}fieldset label{display:flex;gap:9px;align-items:center;min-height:32px}input[type=radio],input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:var(--bq-azul)}
+#previa{margin-top:8px}.res{background:var(--bq-fundo);border-radius:8px;padding:10px 14px}.res ul{margin:0;padding-left:18px}
+@media(max-width:760px){.nums{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.b,.aviso{margin:10px;padding:12px}.envio,.map{grid-template-columns:minmax(0,1fr)}.fil>*{flex:1 1 100%}}
+@media(max-width:1000px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--bq-borda)}.stack td{display:flow-root;border:0;padding:2px 0 2px 8.5em;text-align:start}.stack td::before{content:attr(data-l);float:left;width:8em;margin-left:-8.5em;color:#475569}}
+</style>
+</head>
+<body>
+<header class="bq-topo"><a class="bq-marca" href="/los.html" title="Voltar ao menu">B<b>&amp;</b>Q</a><div><h1>Sistema de cavas</h1><div class="bq-sub">Produção × faturamento por OT</div></div><button id="atualiza" class="topo-b">↻ Atualizar</button></header>
+<section class="b so-edita"><div class="envio">
+<label class="zona" id="z-prod"><b>Produção</b><span>OT, período, quantidade e empresa. Região e valor entram se existirem.</span><span id="u-prod"></span><span class="bt">Escolher planilha</span><input type="file" id="f-prod" accept=".xlsx,.xls,.xlsm,.xlsb,.ods,.csv,.txt"></label>
+<label class="zona" id="z-fat"><b>Faturamento</b><span>OT ou obra, período, quantidade e valor. Só os serviços de cava entram.</span><span id="u-fat"></span><span class="bt">Escolher planilha</span><input type="file" id="f-fat" accept=".xlsx,.xls,.xlsm,.xlsb,.ods,.csv,.txt"></label>
+</div></section>
+<div class="aviso" id="aviso" role="status" hidden><span id="aviso-t"></span><button id="aviso-b" hidden></button></div>
+<main>
+<section class="b terra"><div id="vazio" class="vazio"><h2 id="vazio-t">Carregando os dados…</h2><p id="vazio-p"></p></div>
+<div id="painel" hidden><div class="nums" id="nums"></div><p class="leg">Cada vala é um mês de produção: a profundidade é o que foi produzido e a parte azul é o que já foi faturado, em qualquer mês. Toque em uma para filtrar.</p><div class="valas" id="valas"></div></div></section>
+<div id="corpo" hidden>
+<section class="b"><div class="linha"><h2>Conferência por OT</h2><button id="exportar">Exportar para Excel</button></div>
+<div class="fil"><input type="search" id="busca" placeholder="Buscar OT ou empresa" aria-label="Buscar OT ou empresa"><select id="s-per" aria-label="Período"></select><select id="s-emp" aria-label="Empresa"></select><select id="s-reg" aria-label="Região"></select><select id="s-modo" aria-label="Forma de comparar"><option value="ot">Comparar pela OT, em qualquer mês</option><option value="per">Comparar pela OT no mesmo mês</option></select><select id="s-fora" aria-label="Faturamento sem produção"><option value="">Só OTs que estão na produção</option><option value="1">Incluir OTs só do faturamento</option></select><select id="s-ord" aria-label="Ordem"><option value="dif">Maior diferença primeiro</option><option value="ot">Número da OT</option><option value="val">Maior valor primeiro</option></select></div>
+<div class="st" id="st"></div>
+<table class="stack" id="tab" style="margin-top:14px"><thead><tr><th>OT<th>Produzido em<th>Faturado em<th>Empresa<th>Região<th class="r">Produzido<th class="r">Faturado<th class="r">Diferença<th class="r">Valor produzido<th class="r">Valor faturado<th>Situação</tr></thead><tbody></tbody></table>
+<p id="tab-v" class="mut" style="padding:18px 0" hidden>Nenhuma OT com esses filtros.</p><p style="margin-top:12px"><button id="mais" hidden></button></p></section>
+<section class="b alt"><h2>Resumo por empresa</h2><table class="stack" id="emp" style="margin-top:12px"><thead><tr><th>Empresa<th class="r">OTs<th class="r">Produzido<th class="r">Faturado<th class="r">Diferença<th class="r">Valor produzido<th class="r">Valor faturado</tr></thead><tbody></tbody></table></section>
+</div>
+<section class="b" id="sec-env" hidden><h2>Planilhas enviadas</h2><table class="stack" id="env" style="margin-top:12px"><thead><tr><th>Arquivo<th>Tipo<th>Enviada em<th>Períodos<th class="r">Linhas<th></tr></thead><tbody></tbody></table></section>
+</main>
+<dialog id="dlg" aria-labelledby="dlg-t"><h2 id="dlg-t"></h2><p id="dlg-a" class="mut"></p>
+<div class="map" id="map"></div><div class="res" id="res" role="status"></div>
+<fieldset id="servicos"><legend>Quais serviços contam como cava?</legend><div id="srv-l"></div></fieldset>
+<fieldset id="modo"><legend>Já existem dados nesses períodos. O que fazer?</legend><label><input type="radio" name="modo" id="m-troca" value="troca" checked>Trocar os dados desses períodos pelos deste arquivo</label><label><input type="radio" name="modo" id="m-soma" value="soma">Somar este arquivo ao que já existe</label></fieldset>
+<div class="scroll"><table id="previa"></table></div>
+<div class="linha" style="margin-top:18px;justify-content:flex-end"><button id="cancela">Cancelar</button><button class="p" id="salva">Enviar planilha</button></div></dialog>
+<script>
+// Leitura das planilhas e cruzamento. Sem DOM: também roda no Node para teste.
+(function (g) {
+  const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const semAcento = s => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+  const norm = s => semAcento(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+  // Colunas de cada planilha; os padrões vão do mais específico ao mais genérico.
+  const CAMPOS = {
+    ot: { nome: 'OT', re: [/\bot\b/, /\bobr?a\b/, /ordem/] },
+    per: { nome: 'Período', re: [/per?iodo/, /janela/, /compet/, /referencia/, /\bmes\b/, /\bdata\b/] },
+    qtd: { nome: 'Quantidade', re: [/quant/, /\bqtde?\b/, /\bqt\b/, /cavas?/] },
+    emp: { nome: 'Empresa', re: [/empr?esa/, /contratad|empreit/, /fornecedor|prestador/] },
+    val: { nome: 'Valor', re: [/valor? total|total.*valor?/, /\btotal\b/, /valor?\b(?!.*unit)/] },
+    reg: { nome: 'Região', re: [/r?egiao|regional/] },
+    srv: { nome: 'Serviço', re: [/^texto$|^texto br?eve/, /ser?vico/, /descr?icao|atividade/] }
+  };
+  const TIPOS = {
+    prod: { nome: 'Produção', campos: ['ot', 'per', 'qtd', 'emp', 'reg', 'val'], opc: ['reg', 'val'] },
+    fat: { nome: 'Faturamento', campos: ['ot', 'per', 'qtd', 'val', 'srv'], opc: ['srv'] }
+  };
+
+  function acharColunas(linha, tipo) {
+    const h = Array.from(linha || [], norm), usado = new Set(), m = {};
+    for (const c of TIPOS[tipo].campos) {
+      m[c] = -1;
+      for (const re of CAMPOS[c].re) {
+        const i = h.findIndex((t, i) => t && t.length < 60 && !usado.has(i) && re.test(t));
+        if (i >= 0) { m[c] = i; usado.add(i); break; }
+      }
+    }
+    return m;
+  }
+  function acharCabecalho(linhas, tipo) {
+    let melhor = { linha: 0, n: 0, mapa: acharColunas(linhas[0], tipo) };
+    for (let i = 0; i < Math.min(30, linhas.length); i++) {
+      const mapa = acharColunas(linhas[i], tipo), n = Object.values(mapa).filter(x => x >= 0).length;
+      if (n > melhor.n) melhor = { linha: i, n, mapa };
+    }
+    return melhor;
+  }
+
+  function numero(v) {
+    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+    let s = String(v ?? '').replace(/R\$|\s/g, '');
+    if (!s) return null;
+    let neg = false;
+    if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
+    if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+    else if (/^-?\d{1,3}(,\d{3})+\.\d+$/.test(s)) s = s.replace(/,/g, '');
+    else if (/^-?\d*,\d+$/.test(s)) s = s.replace(',', '.');
+    if (!/^-?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+    return neg ? -Number(s) : Number(s);
+  }
+
+  const chaveOT = v => {
+    const s = semAcento(v).toUpperCase().replace(/^\s*O\.?T\.?(?=[\s\-:#Nº\d])[\s\-:#.]*/, '').replace(/\s+/g, '');
+    return s.replace(/^0+(?=\d)/, '');
+  };
+
+  const mes = (a, m) => (m >= 1 && m <= 12) ? `${a}-${String(m).padStart(2, '0')}` : null;
+  const ano = a => +a < 100 ? 2000 + +a : +a;
+  // Datas e meses viram "2026-11"; qualquer outro texto é comparado como está.
+  function periodo(v, base1904) {
+    if (v instanceof Date) return mes(v.getFullYear(), v.getMonth() + 1);
+    if (typeof v === 'number') {
+      if (v >= 190001 && v <= 210012 && Number.isInteger(v)) { const r = mes(Math.floor(v / 100), v % 100); if (r) return r; }
+      if (v >= 20000 && v < 80000) {
+        const d = new Date(Math.round((Math.floor(v) + (base1904 ? 1462 : 0) - 25569) * 864e5));
+        return mes(d.getUTCFullYear(), d.getUTCMonth() + 1);
+      }
+      return String(v);
+    }
+    const s = semAcento(v).toLowerCase().replace(/\s+/g, ' ').trim();
+    if (!s) return '';
+    let m;
+    if (m = s.match(/^(\d{4})[-/.](\d{1,2})([-/.]\d{1,2}([ t].*)?)?$/)) return mes(m[1], +m[2]) || s;
+    if (m = s.match(/^\d{1,2}[-/.](\d{1,2})[-/.](\d{4}|\d{2})( \d{1,2}:.*)?$/)) return mes(ano(m[2]), +m[1]) || s;
+    if (m = s.match(/^(\d{1,2})[-/.](\d{4})$/)) return mes(m[2], +m[1]) || s;
+    if (/^\d{6}$/.test(s)) { const r = mes(s.slice(0, 4), +s.slice(4)); if (r) return r; }
+    if (m = s.match(/^([a-z]{3,9})\.?(?: ?[-/. ] ?| de )(\d{4}|\d{2})$/)) {
+      const i = MES.indexOf(m[1].slice(0, 3)); if (i >= 0) return mes(ano(m[2]), i + 1);
+    }
+    if (m = s.match(/^(\d{1,2})[/.](\d{1,2})[/.](\d{2,4}) ?(?:a|ate|-) ?(\d{1,2})[/.](\d{1,2})[/.](\d{2,4})$/)) {
+      if (+m[1] === 1 && m[2] === m[5] && m[3] === m[6] && +m[4] === new Date(ano(m[3]), +m[2], 0).getDate())
+        return mes(ano(m[3]), +m[2]) || s;
+    }
+    return s;
+  }
+  const nomePeriodo = k => {
+    const m = /^(\d{4})-(\d{2})$/.exec(k);
+    return m ? `${MES[m[2] - 1]}/${m[1]}` : (k || 'sem período');
+  };
+  const ordemPeriodo = (a, b) => {
+    const x = /^\d{4}-\d\d$/.test(a), y = /^\d{4}-\d\d$/.test(b);
+    return x === y ? a.localeCompare(b, 'pt-BR', { numeric: true }) : x ? -1 : 1;
+  };
+
+  // Linha guardada. Produção: [OT, período, quantidade, empresa, região, valor]. Faturamento: [OT, período, quantidade, valor]
+  const texto = v => String(v ?? '').replace(/\s+/g, ' ').trim();
+  // O faturamento traz todos os serviços da obra; só os de escavação são candidatos a cava.
+  // Os cabeçalhos e textos às vezes vêm sem a letra R ("ESCAV OCHA"), por isso o "r?".
+  function servicos(linhas, cab, mapa) {
+    const m = new Map();
+    if (!(mapa.srv >= 0)) return [];
+    for (let i = cab + 1; i < linhas.length; i++) {
+      const L = linhas[i] || [], t = texto(L[mapa.srv]);
+      if (!/escav|\bcavas?\b/.test(norm(t))) continue;
+      if (!m.has(t)) m.set(t, { nome: t, n: 0, qtd: 0, usa: /r?ocha\b|\bcavas?\b/.test(norm(t)) });
+      const o = m.get(t); o.n++; o.qtd += numero(L[mapa.qtd]) || 0;
+    }
+    return [...m.values()].sort((a, b) => b.usa - a.usa || b.n - a.n);
+  }
+  function ler(linhas, cab, mapa, tipo, base1904, usar) {
+    let outros = 0;
+    const ok = [], erros = [];
+    let semPeriodo = 0, semExtra = 0, semValor = 0;
+    for (let i = cab + 1; i < linhas.length; i++) {
+      const L = linhas[i] || [], pega = c => mapa[c] >= 0 ? L[mapa[c]] : undefined;
+      const brutos = TIPOS[tipo].campos.map(pega);
+      if (brutos.every(v => v == null || String(v).trim() === '')) continue;
+      if (usar && !usar.has(texto(pega('srv')))) { outros++; continue; }
+      const ot = String(pega('ot') ?? '').trim();
+      if (!chaveOT(ot)) { erros.push({ linha: i + 1, motivo: 'sem número da OT' }); continue; }
+      if (/^(sub ?)?tota(l|is)\b/.test(norm(ot))) { erros.push({ linha: i + 1, motivo: 'linha de total' }); continue; }
+      const q = numero(pega('qtd'));
+      if (q === null) { erros.push({ linha: i + 1, motivo: 'quantidade vazia ou inválida' }); continue; }
+      const p = periodo(pega('per'), base1904);
+      if (!p) semPeriodo++;
+      const v = numero(pega('val'));
+      if (v === null) semValor++;
+      if (tipo === 'prod') { const e = texto(pega('emp')); if (!e) semExtra++; ok.push([ot, p, q, e, texto(pega('reg')), v]); }
+      else ok.push([ot, p, q, v]);
+    }
+    return { ok, erros, semPeriodo, semExtra, semValor, outros };
+  }
+
+  // Um envio que substitui tira de vista, nos períodos dele, o que foi enviado antes.
+  function valendo(envios, tipo) {
+    const l = envios.filter(e => e.tipo === tipo).sort((a, b) => a.em - b.em), r = [];
+    l.forEach((e, i) => {
+      const fora = new Set(l.slice(i + 1).filter(x => x.modo === 'troca').flatMap(x => x.periodos));
+      for (const x of e.linhas) if (!fora.has(x[1])) r.push(x);
+    });
+    return r;
+  }
+
+  const arred = n => Math.round(n * 1e6) / 1e6;
+  function cruzar(prod, fat, soOT) {
+    const m = new Map();
+    const pega = (ot, p) => {
+      const c = chaveOT(ot), k = soOT ? c : c + '\u0000' + p;
+      if (!m.has(k)) m.set(k, { k, ot, pers: new Set(), pp: new Map(), pf: new Set(), svf: 0, emp: new Map(), reg: new Map(), vp: 0, sv: 0, prod: 0, fat: 0, val: 0, np: 0, nf: 0 });
+      const o = m.get(k); o.pers.add(p); return o;
+    };
+    for (const [ot, p, q, e, r, v] of prod) { const o = pega(ot, p); o.prod += q; o.np++; o.pp.set(p, (o.pp.get(p) || 0) + q); if (v == null) o.sv++; else o.vp += v; if (r) o.reg.set(norm(r), r); if (e && !o.emp.has(norm(e))) o.emp.set(norm(e), e); }
+    for (const [ot, p, q, v] of fat) { const o = pega(ot, p); o.fat += q; o.nf++; o.pf.add(p); if (v == null) o.svf++; else o.val += v; }
+    // Na linha que só tem faturamento, a empresa vem da mesma OT em outro período.
+    const mapaOT = i => { const r = new Map(); for (const l of prod) if (l[i]) { const c = chaveOT(l[0]), n = norm(l[i]); if (!r.has(c)) r.set(c, new Map()); if (!r.get(c).has(n)) r.get(c).set(n, l[i]); } return r; };
+    const porOT = mapaOT(3), regOT = mapaOT(4);
+    const nomes = new Map();
+    return [...m.values()].map(o => {
+      const emp = o.emp.size ? o.emp : (porOT.get(chaveOT(o.ot)) || new Map());
+      const ks = [...emp.keys()].sort(), ek = ks.join('+');
+      if (!nomes.has(ek)) nomes.set(ek, ks.map(k => emp.get(k)).join(' + ') || 'Sem empresa');
+      const pq = arred(o.prod), fq = arred(o.fat), dif = arred(pq - fq);
+      const st = !o.np ? 'semprod' : !o.nf || (fq === 0 && pq > 0) ? 'nao' : dif > 0.004 ? 'parcial' : dif < -0.004 ? 'mais' : 'ok';
+      // Quanto da produção de cada mês já foi faturado, quitando primeiro o mês mais antigo.
+      let resta = fq;
+      const quita = [...o.pp].sort((a, b) => ordemPeriodo(a[0], b[0])).map(([p, q]) => { const f = Math.min(Math.max(0, resta), Math.max(0, q)); resta -= f; return [p, q, f]; });
+      return { quita, svf: o.svf, perP: quita.map(x => x[0]), perF: [...o.pf].sort(ordemPeriodo), k: o.k, ot: o.ot, pers: [...o.pers].sort(ordemPeriodo), emp: nomes.get(ek), reg: [...(o.reg.size ? o.reg : regOT.get(chaveOT(o.ot)) || new Map()).values()].sort().join(' + ') || 'Sem região', vp: Math.round(o.vp * 100) / 100, sv: o.sv, prod: pq, fat: fq, dif, val: Math.round(o.val * 100) / 100, st };
+    });
+  }
+
+  const api = { CAMPOS, TIPOS, norm, numero, chaveOT, periodo, nomePeriodo, ordemPeriodo, acharCabecalho, servicos, ler, valendo, cruzar };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else g.Regras = api;
+})(typeof self !== 'undefined' ? self : globalThis);
+</script>
+<script>
+const db=window.supabase.createClient('https://eugefrjckrxisfpizkjb.supabase.co','eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV1Z2Vmcmpja3J4aXNmcGl6a2piIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg0MzEzNjksImV4cCI6MjEwNDAwNzM2OX0.sNQjKjlUm1TWeiDGG2SDeER7GGaf4PucofJWNKxqygI');
+{
+const R = Regras, $ = i => document.getElementById(i);
+const el = (t, p, ...f) => { const e = Object.assign(document.createElement(t), p); e.append(...f); return e; };
+const nf = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }), rs = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const SIT = { ok: 'Faturado', parcial: 'Faturado em parte', nao: 'Não faturado', mais: 'Faturado a mais', semprod: 'Sem produção' };
+const TAM = 1000, POR_VEZ = 100;
+let envios = [], pronto = false, limite = POR_VEZ, ocupado = false, pend = null, vistas = [];
+const linhasDe = new Map();
+const F = { per: '', emp: '', reg: '', modo: 'ot', fora: '', ord: 'dif', st: '', busca: '' };
+try { Object.assign(F, JSON.parse(localStorage.getItem('cavas-filtros-2') || '{}')); } catch {}
+const guarda = () => { try { localStorage.setItem('cavas-filtros-2', JSON.stringify(F)); } catch {} };
+
+function aviso(t, botao, acao) {
+  $('aviso').hidden = !t; $('aviso-t').textContent = t || '';
+  $('aviso-b').hidden = !botao; $('aviso-b').textContent = botao || ''; $('aviso-b').onclick = acao || null;
+}
+const erroDe = e => /somente visualiza/i.test(e?.message || '') || e?.code === '42501' ? 'Seu acesso a este painel é somente para visualização.'
+  : `Não foi possível concluir: ${e?.message || 'verifique a conexão'}. Tente de novo.`;
+const pode = () => window.BQ_ACESSO?.nivel === 'editar';
+
+/* ---------- desenho ---------- */
+const meses = l => !l.length ? '–' : l.length > 4 ? `${R.nomePeriodo(l[0])} a ${R.nomePeriodo(l.at(-1))} (${l.length} meses)` : l.map(R.nomePeriodo).join(', ');
+const celula = (t, l, c) => { const d = el('td', { textContent: t, className: c || '' }); d.dataset.l = l; return d; };
+const soma = (l, c) => l.reduce((a, x) => a + x[c], 0);
+function opcoes(s, lista, valor) {
+  s.replaceChildren(...lista.map(([v, t]) => el('option', { value: v, textContent: t })));
+  s.value = valor; if (s.selectedIndex < 0) { s.selectedIndex = 0; } return s.value;
+}
+function desenha() {
+  const tem = envios.length > 0;
+  $('vazio').hidden = tem; $('painel').hidden = $('corpo').hidden = !tem;
+  $('sec-env').hidden = !tem;
+  for (const t of ['prod', 'fat']) {
+    const u = envios.filter(e => e.tipo === t).sort((a, b) => b.em - a.em)[0];
+    $('u-' + t).textContent = u ? `Última: ${u.nome}` : '';
+  }
+  if (!tem) {
+    if (pronto) { $('vazio-t').textContent = 'Nenhuma planilha enviada ainda'; $('vazio-p').textContent = 'Comece por qualquer uma das duas. A página encontra as colunas sozinha e mostra uma prévia antes de salvar.'; }
+    return;
+  }
+  const prod = R.valendo(envios, 'prod'), fat = R.valendo(envios, 'fat');
+  const temProd = prod.length > 0, fora = F.fora || !temProd;
+  $('s-fora').value = F.fora; $('s-fora').hidden = !temProd || !fat.length;
+  const base = R.cruzar(prod, fat, F.modo === 'ot').filter(x => fora || x.st !== 'semprod');
+  const mesesDe = x => x.perP.length ? x.perP : x.perF;
+  const pers = [...new Set(base.flatMap(mesesDe))].sort(R.ordemPeriodo);
+  F.per = opcoes($('s-per'), [['', 'Todos os meses'], ...pers.map(p => ['p:' + p, R.nomePeriodo(p)])], F.per);
+  const noPer = !F.per ? base : base.filter(x => mesesDe(x).includes(F.per.slice(2)));
+  const emps = [...new Set(base.map(x => x.emp))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  F.emp = opcoes($('s-emp'), [['', 'Todas as empresas'], ...emps.map(e => [e, e])], F.emp);
+  const regs = [...new Set(base.map(x => x.reg))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  F.reg = opcoes($('s-reg'), [['', 'Todas as regiões'], ...regs.map(e => [e, e])], F.reg); $('s-reg').hidden = regs.length < 2;
+  $('s-modo').value = F.modo; $('s-ord').value = F.ord; if ($('busca').value !== F.busca) $('busca').value = F.busca;
+  const b = R.norm(F.busca), filtra = l => l.filter(x => (!F.emp || x.emp === F.emp) && (!F.reg || x.reg === F.reg) && (!b || R.norm(x.ot + ' ' + x.emp).includes(b)));
+  const semSt = filtra(noPer);
+
+  const P = soma(semSt, 'prod'), Q = soma(semSt, 'fat'), falta = semSt.reduce((a, x) => a + Math.max(0, x.dif), 0);
+  const sv = soma(semSt, 'sv'), svf = soma(semSt, 'svf');
+  $('nums').replaceChildren(...[[nf.format(P), 'cavas produzidas'], [nf.format(Q), 'cavas faturadas'], [nf.format(falta), 'falta faturar'], [rs.format(soma(semSt, 'vp')), 'valor produzido' + (sv ? `, com ${nf.format(sv)} ${sv > 1 ? 'linhas' : 'linha'} sem valor` : '')], [rs.format(soma(semSt, 'val')), 'valor faturado' + (svf ? `, com ${nf.format(svf)} ${svf > 1 ? 'linhas' : 'linha'} sem valor` : '')]].map(([n, t]) => el('div', {}, el('div', { className: 'n', textContent: n }), t)));
+
+  // As valas são sempre por período e ignoram só o filtro de período.
+  const vp = new Map(pers.map(p => [p, { prod: 0, fat: 0 }]));
+  for (const x of filtra(base)) {
+    if (x.quita.length) for (const [p, q, f] of x.quita) { const v = vp.get(p); v.prod += q; v.fat += f; }
+    else { const v = vp.get(x.perF[0]); v.fat += x.fat; }
+  }
+  const max = Math.max(1, ...[...vp.values()].flatMap(v => [v.prod, v.fat]));
+  $('valas').replaceChildren(...[...vp].map(([p, v]) => {
+    const fundo = Math.max(v.prod, v.fat, 0), c = el('span', { className: 'cava' }), ch = el('span', { className: 'cheio' });
+    c.style.height = fundo / max * 100 + '%'; ch.style.height = fundo ? Math.max(0, v.fat) / fundo * 100 + '%' : 0; c.append(ch);
+    const bt = el('button', { className: 'vala', type: 'button', onclick: () => { F.per = F.per === 'p:' + p ? '' : 'p:' + p; muda(); } },
+      el('span', { className: 'poco' }, c), el('strong', { textContent: R.nomePeriodo(p) }), el('small', { textContent: `${nf.format(v.fat)} de ${nf.format(v.prod)}` }));
+    bt.setAttribute('aria-pressed', F.per === 'p:' + p); return bt;
+  }));
+
+  $('st').replaceChildren(...[['', 'Todas'], ...Object.entries(SIT).filter(([k]) => k !== 'semprod' || fora)].map(([k, t]) => {
+    const n = k ? semSt.filter(x => x.st === k).length : semSt.length;
+    const bt = el('button', { type: 'button', textContent: `${t} (${nf.format(n)})`, onclick: () => { F.st = k; muda(); } });
+    bt.setAttribute('aria-pressed', F.st === k); return bt;
+  }));
+  const col = new Intl.Collator('pt-BR', { numeric: true });
+  const porOT = (a, c) => col.compare(a.ot, c.ot) || R.ordemPeriodo(a.pers[0], c.pers[0]);
+  vistas = semSt.filter(x => !F.st || x.st === F.st).sort((a, c) => (F.ord === 'dif' ? Math.abs(c.dif) - Math.abs(a.dif) : F.ord === 'val' ? c.val - a.val : 0) || porOT(a, c));
+  $('tab').tBodies[0].replaceChildren(...vistas.slice(0, limite).map(x => el('tr', {}, celula(x.ot, 'OT'), celula(meses(x.perP), 'Produzido em'), celula(meses(x.perF), 'Faturado em'), celula(x.emp, 'Empresa'), celula(x.reg, 'Região'),
+    celula(nf.format(x.prod), 'Produzido', 'r'), celula(nf.format(x.fat), 'Faturado', 'r'), celula(nf.format(x.dif), 'Diferença', 'r'), celula(x.sv && !x.vp ? 'sem valor' : rs.format(x.vp), 'Valor produzido', 'r'), celula(x.svf && !x.val ? 'sem valor' : rs.format(x.val), 'Valor faturado', 'r'), celula(SIT[x.st], 'Situação', 's-' + x.st))));
+  $('tab').hidden = !vistas.length; $('tab-v').hidden = !!vistas.length;
+  $('mais').hidden = vistas.length <= limite; $('mais').textContent = `Mostrar mais (${nf.format(vistas.length - limite)} restantes)`;
+  $('exportar').disabled = !vistas.length;
+
+  const pe = new Map();
+  for (const x of semSt) { if (!pe.has(x.emp)) pe.set(x.emp, []); pe.get(x.emp).push(x); }
+  $('emp').tBodies[0].replaceChildren(...[...pe].sort((a, c) => soma(c[1], 'prod') - soma(a[1], 'prod')).map(([e, l]) => el('tr', {}, celula(e, 'Empresa'), celula(nf.format(new Set(l.map(x => R.chaveOT(x.ot))).size), 'OTs', 'r'),
+    celula(nf.format(soma(l, 'prod')), 'Produzido', 'r'), celula(nf.format(soma(l, 'fat')), 'Faturado', 'r'), celula(nf.format(soma(l, 'dif')), 'Diferença', 'r'), celula(rs.format(soma(l, 'vp')), 'Valor produzido', 'r'), celula(rs.format(soma(l, 'val')), 'Valor faturado', 'r'))));
+
+  $('env').tBodies[0].replaceChildren(...[...envios].sort((a, c) => c.em - a.em).map(e => {
+    const ac = celula('', ''), rem = el('button', { className: 'l', textContent: 'Remover' });
+    rem.onclick = () => { if (rem.dataset.c) remove(e, rem); else { rem.dataset.c = 1; rem.textContent = 'Confirmar remoção'; setTimeout(() => { if (rem.isConnected && !rem.disabled) { delete rem.dataset.c; rem.textContent = 'Remover'; } }, 5000); } };
+    if (pode()) ac.append(rem);
+    return el('tr', {}, celula(e.nome, 'Arquivo'), celula(R.TIPOS[e.tipo].nome, 'Tipo'), celula(new Date(e.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) + (e.por ? ' · ' + e.por : ''), 'Enviada em'), celula(meses(e.periodos), 'Períodos'), celula(nf.format(e.linhas.length), 'Linhas', 'r'), ac);
+  }));
+}
+function muda() { limite = POR_VEZ; guarda(); desenha(); }
+for (const [i, c] of [['s-per', 'per'], ['s-emp', 'emp'], ['s-reg', 'reg'], ['s-modo', 'modo'], ['s-fora', 'fora'], ['s-ord', 'ord']]) $(i).onchange = e => { F[c] = e.target.value; muda(); };
+let espera; $('busca').oninput = e => { F.busca = e.target.value; clearTimeout(espera); espera = setTimeout(muda, 180); };
+$('mais').onclick = () => { limite += POR_VEZ; desenha(); };
+
+/* ---------- leitura do arquivo ---------- */
+async function abre(tipo, arq) {
+  if (!arq || ocupado) return;
+  if (!pronto) return aviso('Aguarde os dados carregarem antes de enviar.');
+  if (!window.XLSX) return aviso('Não consegui carregar o leitor de Excel. Atualize a página.');
+  aviso(`Lendo ${arq.name}…`);
+  try {
+    const buf = await arq.arrayBuffer(); let wb;
+    if (/\.(csv|txt)$/i.test(arq.name)) {
+      let t; try { t = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { t = new TextDecoder('windows-1252').decode(buf); }
+      wb = XLSX.read(t, { type: 'string', raw: true });
+    } else wb = XLSX.read(buf, { type: 'array' });
+    const b1904 = !!wb.Workbook?.WBProps?.date1904;
+    const abas = wb.SheetNames.map(n => { const linhas = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, blankrows: true, defval: null, range: 0 }); return { nome: n, linhas, cab: R.acharCabecalho(linhas, tipo) }; }).filter(a => a.linhas.length);
+    if (!abas.length) return aviso('Essa planilha está vazia.');
+    const aba = abas.reduce((m, a) => a.cab.n > m.cab.n ? a : m);
+    pend = { tipo, nome: arq.name, abas, aba, mapa: { ...aba.cab.mapa }, b1904 };
+    aviso(''); $('m-troca').checked = true; $('salva').textContent = 'Enviar planilha'; confere(); $('dlg').showModal();
+  } catch (e) { console.error(e); aviso('Não consegui ler esse arquivo. Envie um Excel (.xlsx, .xls) ou CSV, sem senha.'); }
+}
+function confere() {
+  const { tipo, aba, mapa, abas } = pend, cab = aba.linhas[aba.cab.linha] || [];
+  $('dlg-t').textContent = `Conferir planilha de ${R.TIPOS[tipo].nome.toLowerCase()}`; $('dlg-a').textContent = pend.nome;
+  const opc = R.TIPOS[tipo].opc;
+  const larg = aba.linhas.slice(0, 50).reduce((m, l) => Math.max(m, l.length), 0);
+  const cols = Array.from({ length: larg }, (_, i) => [String(i), `${XLSX.utils.encode_col(i)}: ${String(cab[i] ?? '').trim() || '(sem título)'}`]);
+  const campo = (id, nome, lista, v, f) => { const s = el('select', { id }); opcoes(s, lista, v); s.onchange = () => { f(s.value); confere(); $(id).focus(); }; return el('label', { htmlFor: id }, nome, s); };
+  const c = R.TIPOS[tipo].campos.map(k => campo('c-' + k, k === 'ot' ? 'Coluna da OT' : `Coluna de ${R.CAMPOS[k].nome.toLowerCase()}${opc.includes(k) ? ' (opcional)' : ''}`, [['-1', opc.includes(k) ? 'Não usar' : 'Escolha a coluna'], ...cols], String(mapa[k]), v => mapa[k] = +v));
+  if (abas.length > 1) c.unshift(campo('c-aba', 'Aba da planilha', abas.map((a, i) => [String(i), a.nome]), String(abas.indexOf(aba)), v => { pend.aba = abas[v]; pend.mapa = { ...pend.aba.cab.mapa }; }));
+  $('map').replaceChildren(...c);
+  // Lista de serviços de escavação, refeita só quando muda a aba ou a coluna.
+  const ch = [abas.indexOf(aba), mapa.srv, mapa.qtd].join();
+  if (tipo === 'fat' && pend.ch !== ch) { pend.ch = ch; pend.srv = R.servicos(aba.linhas, aba.cab.linha, mapa); }
+  const srv = tipo === 'fat' ? pend.srv : [], usar = srv.length ? new Set(srv.filter(s => s.usa).map(s => s.nome)) : null;
+  $('servicos').hidden = !srv.length;
+  $('srv-l').replaceChildren(...srv.map((s, i) => { const c = el('input', { type: 'checkbox', id: 'srv-' + i, checked: s.usa }); c.onchange = () => { s.usa = c.checked; confere(); $('srv-' + i).focus(); }; return el('label', {}, c, `${s.nome} (${nf.format(s.n)} linhas, ${nf.format(s.qtd)} un.)`); }));
+  const falta = R.TIPOS[tipo].campos.filter(k => mapa[k] < 0 && !opc.includes(k)).map(k => R.CAMPOS[k].nome);
+  const r = pend.r = R.ler(aba.linhas, aba.cab.linha, mapa, tipo, pend.b1904, usar);
+  pend.periodos = [...new Set(r.ok.map(x => x[1]))].sort(R.ordemPeriodo);
+  const itens = [];
+  if (falta.length) itens.push(`Falta indicar a coluna: ${falta.join(', ')}.`);
+  else {
+    itens.push(`${nf.format(r.ok.length)} linhas, ${nf.format(new Set(r.ok.map(x => R.chaveOT(x[0]))).size)} OTs e ${nf.format(r.ok.reduce((a, x) => a + x[2], 0))} cavas.`);
+    if (mapa.val >= 0) itens.push(`Valor total: ${rs.format(r.ok.reduce((a, x) => a + (x[tipo === 'fat' ? 3 : 5] || 0), 0))}${r.semValor ? `, com ${r.semValor} linhas sem valor` : ''}.`);
+    if (pend.periodos.length) itens.push(`Períodos: ${meses(pend.periodos)}.`);
+    if (r.erros.length) { const g = {}; for (const e of r.erros) (g[e.motivo] ??= []).push(e.linha); for (const [m, l] of Object.entries(g)) itens.push(`${l.length} ${l.length > 1 ? 'linhas ficam' : 'linha fica'} de fora, ${m}: ${l.slice(0, 8).join(', ')}${l.length > 8 ? '…' : ''}.`); }
+    if (r.outros) itens.push(`${nf.format(r.outros)} linhas de outros serviços ficam de fora.`);
+    else if (tipo === 'fat' && mapa.srv >= 0 && !srv.length) itens.push('Não achei serviço de escavação nessa coluna, então todas as linhas entram.');
+    if (r.semPeriodo) itens.push(`${r.semPeriodo} linhas sem período.`);
+    if (r.semExtra) itens.push(`${r.semExtra} linhas sem empresa.`);
+  }
+  $('res').replaceChildren(el('ul', {}, ...itens.map(t => el('li', { textContent: t }))));
+  const atuais = envios.filter(e => e.tipo === tipo).flatMap(e => e.periodos);
+  $('modo').hidden = pend.semConflito = !pend.periodos.some(p => atuais.includes(p));
+  $('previa').replaceChildren(el('thead', {}, el('tr', {}, ...R.TIPOS[tipo].campos.slice(0, 4).map(k => el('th', { textContent: R.CAMPOS[k].nome })))),
+    el('tbody', {}, ...(falta.length ? [] : r.ok.slice(0, 4)).map(x => el('tr', {}, ...[x[0], R.nomePeriodo(x[1]), nf.format(x[2]), tipo === 'fat' ? (x[3] == null ? 'sem valor' : rs.format(x[3])) : x[3]].map(t => el('td', { textContent: t }))))));
+  $('salva').disabled = !!falta.length || !r.ok.length;
+}
+for (const t of ['prod', 'fat']) {
+  $('f-' + t).onchange = e => { const a = e.target.files[0]; e.target.value = ''; abre(t, a); };
+  const z = $('z-' + t);
+  z.ondragover = e => { e.preventDefault(); z.classList.add('sobre'); }; z.ondragleave = () => z.classList.remove('sobre');
+  z.ondrop = e => { e.preventDefault(); z.classList.remove('sobre'); abre(t, e.dataTransfer.files[0]); };
+}
+for (const ev of ['dragover', 'drop']) addEventListener(ev, e => e.preventDefault());
+$('cancela').onclick = () => $('dlg').close();
+$('dlg').oncancel = e => { if (ocupado) e.preventDefault(); };
+
+/* ---------- gravação ---------- */
+const checa = r => { if (r.error) throw r.error; return r.data; };
+const paraBanco = (tipo, l) => tipo === 'prod' ? { ot: l[0], periodo: l[1], qtd: l[2], empresa: l[3], regiao: l[4], valor: l[5] } : { ot: l[0], periodo: l[1], qtd: l[2], valor: l[3] };
+const doBanco = (tipo, x) => { const v = x.valor == null ? null : Number(x.valor); return tipo === 'prod' ? [x.ot, x.periodo, Number(x.qtd), x.empresa || '', x.regiao || '', v] : [x.ot, x.periodo, Number(x.qtd), v]; };
+async function salva() {
+  const { tipo, nome, r, periodos } = pend, linhas = r.ok, modo = !pend.semConflito && $('m-troca').checked ? 'troca' : 'soma';
+  ocupado = true; $('salva').disabled = $('cancela').disabled = true; $('salva').textContent = 'Enviando…';
+  try {
+    // A função grava o envio e as linhas juntos: ou entra tudo, ou nada.
+    const id = checa(await db.rpc('cavas_enviar', { p_tipo: tipo, p_nome: nome, p_modo: modo, p_periodos: periodos, p_linhas: linhas.map(l => paraBanco(tipo, l)) }));
+    linhasDe.set(id, linhas);
+    F.per = F.st = F.emp = F.reg = F.busca = ''; limite = POR_VEZ; guarda(); $('dlg').close();
+    aviso(`${nome} enviada: ${nf.format(linhas.length)} linhas.`); await carrega();
+  } catch (e) { console.error(e); $('res').replaceChildren(el('strong', { textContent: erroDe(e) })); }
+  finally { ocupado = false; $('salva').disabled = $('cancela').disabled = false; $('salva').textContent = 'Enviar planilha'; }
+}
+$('salva').onclick = salva;
+async function remove(e, bt) {
+  bt.disabled = true; bt.textContent = 'Removendo…';
+  try {
+    if (!checa(await db.from('cavas_envios').delete().eq('id', e.id).select('id')).length) throw new Error('a planilha não foi removida');
+    linhasDe.delete(e.id); aviso(`${e.nome} removida.`); await carrega();
+  } catch (x) { console.error(x); aviso(erroDe(x)); desenha(); }
+}
+async function linhasEnvio(e) {
+  if (linhasDe.has(e.id)) return linhasDe.get(e.id);
+  const l = [];
+  for (let de = 0; de < e.total; de += TAM) l.push(...checa(await db.from('cavas_linhas').select('ot,periodo,qtd,empresa,regiao,valor').eq('envio_id', e.id).order('n').range(de, de + TAM - 1)));
+  if (l.length !== e.total) throw new Error('a planilha ' + e.nome + ' veio incompleta');
+  const r = l.map(x => doBanco(e.tipo, x)); linhasDe.set(e.id, r); return r;
+}
+async function carrega() {
+  try {
+    const l = checa(await db.from('cavas_envios').select('*').order('criado_em').limit(1000)), novos = [];
+    for (const e of l) novos.push({ ...e, em: Date.parse(e.criado_em), por: String(e.criado_por || '').split('@')[0], linhas: await linhasEnvio(e) });
+    envios = novos; pronto = true;
+  } catch (e) { console.error(e); aviso('Os dados não carregaram. ' + erroDe(e), 'Carregar de novo', () => { aviso(''); carrega(); }); if (!pronto) { $('vazio-t').textContent = 'Não consegui carregar os dados'; return; } }
+  desenha();
+}
+
+$('exportar').onclick = () => {
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([['OT', 'Produzido em', 'Faturado em', 'Empresa', 'Região', 'Produzido', 'Faturado', 'Diferença', 'Valor produzido', 'Valor faturado', 'Situação'], ...vistas.map(x => [x.ot, x.perP.map(R.nomePeriodo).join(', '), x.perF.map(R.nomePeriodo).join(', '), x.emp, x.reg, x.prod, x.fat, x.dif, x.sv && !x.vp ? null : x.vp, x.svf && !x.val ? null : x.val, SIT[x.st]])]);
+  ws['!cols'] = [12, 14, 18, 26, 18, 11, 11, 11, 16, 16, 18].map(wch => ({ wch })); ws['!autofilter'] = { ref: ws['!ref'] };
+  XLSX.utils.book_append_sheet(wb, ws, 'Conferência');
+  XLSX.writeFile(wb, 'conferencia-cavas.xlsx');
+};
+$('atualiza').onclick = () => { linhasDe.clear(); carrega(); };
+
+/* ---------- início ---------- */
+// Só carrega depois que a trava de acesso (bq-acesso.js) libera a pessoa.
+document.addEventListener('bq-acesso-ok', () => { document.body.classList.toggle('so-ver', !pode()); carrega(); }, { once: true });
+}
+</script>
+<script src="/bq-acesso.js" data-painel="cavas"></script>
+</body>
+</html>
