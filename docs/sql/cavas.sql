@@ -51,5 +51,29 @@ end $$;
 revoke execute on function public.cavas_enviar(text,text,text,text[],jsonb) from public, anon;
 grant execute on function public.cavas_enviar(text,text,text,text[],jsonb) to authenticated;
 
+-- Tabelão (29/12): o que é digitado na tela, por mês × região × fornecedor.
+create table public.cavas_notas (
+  periodo text not null,
+  regiao text not null default '',
+  fornecedor text not null default '',
+  nf text,
+  valor numeric,
+  verde boolean not null default false,
+  atualizado_por text default (auth.jwt() ->> 'email'),
+  atualizado_em timestamptz not null default now(),
+  primary key (periodo, regiao, fornecedor)
+);
+comment on table public.cavas_notas is 'Sistema de cavas, tabelão: N° da NF, valor da nota do fornecedor e linha pintada de verde. regiao e fornecedor em minúsculas e sem acento.';
+create function public.cavas_notas_carimbo() returns trigger language plpgsql set search_path to 'public' as $$
+begin new.atualizado_por := auth.jwt() ->> 'email'; new.atualizado_em := now(); return new; end $$;
+create trigger cavas_notas_carimbo before insert or update on public.cavas_notas for each row execute function public.cavas_notas_carimbo();
+alter table public.cavas_notas enable row level security;
+revoke all on public.cavas_notas from anon, authenticated;
+grant select, insert, update on public.cavas_notas to authenticated;
+create policy cavas_not_ler on public.cavas_notas for select to authenticated using ((select acesso_nivel('cavas')) in ('ver','editar'));
+create policy cavas_not_incluir on public.cavas_notas for insert to authenticated with check ((select acesso_nivel('cavas')) = 'editar');
+create policy cavas_not_alterar on public.cavas_notas for update to authenticated using ((select acesso_nivel('cavas')) = 'editar') with check ((select acesso_nivel('cavas')) = 'editar');
+
 -- Desfazer (apaga também as planilhas enviadas):
 -- drop function public.cavas_enviar(text,text,text,text[],jsonb); drop table public.cavas_linhas; drop table public.cavas_envios;
+-- Só o tabelão: drop table public.cavas_notas; drop function public.cavas_notas_carimbo();

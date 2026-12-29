@@ -97,7 +97,7 @@ Visual padrão (29/10): `padrao.css` + logo `logo-bq.png` / `logo-bq-branco.png`
 | Descontos — segurança (13/11, aplicado) | `descontos_decisao_hist` (histórico de toda mudança, com lote), `descontos_exportacao`, coluna `descontos_decisao.lote`, gatilhos `descontos_decisao_guarda` (só admin muda a decisão final; gerente só responde nos CCs dele; quem gravou = login) e `descontos_decisao_log`; `gerentes_cc` só admin altera | fim de `docs/sql/descontos_seguranca.sql` |
 | Pedido recebido à mão (16/11, aplicado) | `pedidos_recebido_manual` (filial + pedido) + gatilho em `sc_pedidos_v2` que mantém "Recebido" mesmo quando o sync regrava Pendente/Em aprovação. Marcados: filial 39 — 000269, 000235, 000270 | `docs/sql/pedidos_recebido_manual.sql` |
 | Fardamento — `fardamento.html` (16/11, aplicado; saiu do Compras e foi para o Ressuprimento) | SC com rateio: `mv_farda_cons_cc` + `farda_rateio(ano)`; `mv_farda_compra` (filial × SKU × mês × status SC/PC), `mv_farda_cons` (consumo filial × SKU × mês), função `farda_compra(ano)`; `atualizar_compras()` atualiza | `docs/sql/farda_compra.sql` |
-| Sistema de cavas (29/12) | Tabelas novas `cavas_envios` e `cavas_linhas` (RLS por `acesso_nivel('cavas')`) + função `cavas_enviar` | fim de `docs/sql/cavas.sql` |
+| Sistema de cavas (29/12) | Tabelas novas `cavas_envios`, `cavas_linhas` e `cavas_notas` (RLS por `acesso_nivel('cavas')`) + função `cavas_enviar` | fim de `docs/sql/cavas.sql` |
 | Comparativo rápido (09/11) | `mv_compras_cmp`, `compras_cmp_base`, `compras_cmp_opcoes`; `atualizar_compras` atualiza as 3 | fim de `docs/sql/compras_comparativo.sql` |
 
 ### Backups guardados

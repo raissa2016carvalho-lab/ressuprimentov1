@@ -209,4 +209,7 @@ Duas planilhas são enviadas pela própria tela (Excel ou CSV), com prévia das 
   aparece junta ("A + B"), já que o faturamento não traz a empresa.
 - Reenvio do mesmo período: "trocar" (o envio novo vale no lugar dos anteriores nesses meses, sem apagar) ou "somar". Remover o envio
   novo faz o anterior voltar a valer.
-- Banco: `docs/sql/cavas.sql` (`cavas_envios`, `cavas_linhas`, função `cavas_enviar`).
+- **Tabelão** (primeira tabela da tela): uma linha por mês de produção × região × fornecedor (= empresa da produção). Faturadas = o que o
+  faturamento quita das OTs daquela linha, do mês mais antigo para o mais novo, sem passar do produzido; pendentes = produzidas − faturadas.
+  Nota Fornecedor, N° NF e a cor verde são preenchidos à mão na tela (`cavas_notas`).
+- Banco: `docs/sql/cavas.sql` (`cavas_envios`, `cavas_linhas`, `cavas_notas`, função `cavas_enviar`).
