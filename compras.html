@@ -102,6 +102,14 @@ canvas{max-height:220px}
 .cmp-dd-list{max-height:300px;overflow-y:auto;margin-top:8px}
 .cmp-dd-list label{display:flex;gap:8px;align-items:center;padding:4px 2px;font-size:12px;cursor:pointer}
 .cmp-dd-list label:hover{background:#fff8f5}
+/* filtros do topo com caixinhas (mais de uma opção) */
+select[data-ms]{display:none!important}
+.ms-bt{background:#fff;border:1px solid var(--border);color:var(--text);border-radius:6px;padding:6px 10px;font-size:12px;font-family:var(--font);cursor:pointer;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ms-bt.on{border-color:#1e40af;background:#eff6ff;color:#1e40af;font-weight:600}
+.ms-dd .cmp-dd-panel{width:320px;max-width:calc(100vw - 32px)}
+.ms-dd .cmp-dd-list input{width:auto;margin:0;flex:none}
+#tb-det td.txt{white-space:normal;min-width:230px;max-width:340px;line-height:1.35}
+#tb-det td.obs{color:var(--muted);font-size:11px}
 .cmp-red{color:var(--green);font-weight:600} .cmp-up{color:var(--red);font-weight:600}
 .cmp-note{font-size:11px;color:var(--muted);padding:0 24px 0}
 .cmp-barra{position:relative}
@@ -189,15 +197,15 @@ canvas{max-height:220px}
   <span style="color:var(--muted)">→</span>
   <input type="date" id="f-fim">
   <span class="fl" style="margin-left:8px" title="Setor de quem emitiu o pedido (tabela compras_setor_usuario no Supabase; quem não está lá = OUTROS)">Setor</span>
-  <select id="f-setor" onchange="setorMudou()"><option value="">Todos</option></select>
+  <select id="f-setor" multiple data-ms="Todos"></select>
   <span class="fl">Comprador</span>
-  <select id="f-comp"><option value="">Todos</option></select>
+  <select id="f-comp" multiple data-ms="Todos"></select>
   <span class="fl">Grupo</span>
-  <select id="f-grp"><option value="">Todos</option></select>
+  <select id="f-grp" multiple data-ms="Todos"></select>
   <span class="fl">Tipo SC</span>
-  <select id="f-tipo"><option value="">Todos</option></select>
+  <select id="f-tipo" multiple data-ms="Todos"></select>
   <span class="fl">Filial</span>
-  <select id="f-filial"><option value="">Todas</option></select>
+  <select id="f-filial" multiple data-ms="Todas"></select>
   <span id="det-filtros" style="display:none">
     <span class="fl">Cód. SC</span>
     <input class="sbox" id="s-det-sc" placeholder="Ex: 000071" oninput="detBusca()" style="width:120px;margin:0">
@@ -206,13 +214,9 @@ canvas{max-height:220px}
     <span class="fl">Busca Geral</span>
     <input class="sbox" id="s-det" placeholder="Filial, descrição, observação..." oninput="detBusca()" style="width:220px;margin:0">
     <span class="fl">Status SC</span>
-    <select id="f-det-status-sc" onchange="detPg=1;renderDetTable()" style="font-size:11px;padding:5px 8px">
-      <option value="">Todos</option>
-    </select>
+    <select id="f-det-status-sc" multiple data-ms="Todos"></select>
     <span class="fl">Status Pedido</span>
-    <select id="f-det-status-ped" onchange="detPg=1;renderDetTable()" style="font-size:11px;padding:5px 8px">
-      <option value="">Todos</option>
-    </select>
+    <select id="f-det-status-ped" multiple data-ms="Todos"></select>
   </span>
   <button class="btn-f" onclick="applyFilters()">Filtrar</button>
   <button class="btn-c" onclick="clearFilters()">Limpar</button>
@@ -369,7 +373,7 @@ canvas{max-height:220px}
               <th>Filial</th>
               <th>Nº SC</th>
               <th>Emissão SC</th>
-              <th>Aprov. SC</th>
+              <th title="Aprovação da SC na alçada. Em cinza: a alçada não tem aprovação e a data é a do cadastro da SC">Aprov. SC</th>
               <th>Descrição</th>
               <th>Observação</th>
               <th class="r">Qtd</th>
@@ -377,9 +381,21 @@ canvas{max-height:220px}
               <th>Nº Pedido</th>
               <th>Emissão Ped.</th>
               <th>Status Pedido</th>
+              <th title="Entrega combinada no pedido">Prev. Entrega</th>
+              <th title="Data de digitação da nota no Protheus (SD1, D1_DTDIGIT). Com mais de uma nota, vale a última. * = data pela última nota do pedido inteiro, porque a SD1 não trouxe o item">Data Entrega</th>
+              <th class="r" title="Dias úteis (seg a sex, sem feriados nacionais) da emissão da SC até a digitação da nota">SLA SC → Entrega</th>
               <th class="r">Valor (R$)</th>
               <th>Comprador</th>
               <th>Tipo</th>
+              <th>Fornecedor</th>
+              <th>Nota Fiscal</th>
+              <th>Aprov. Ped.</th>
+              <th>Solicitante</th>
+              <th>Item SC</th>
+              <th>Produto</th>
+              <th>UM</th>
+              <th>Grupo</th>
+              <th>Centro de Custo</th>
             </tr>
           </thead>
           <tbody id="tb-det"></tbody>
@@ -604,20 +620,74 @@ async function carregarSetores(){
   try{ (await sbGet("compras_setor_usuario","usuario,setor")).forEach(r=>{ window.COMP_SETOR[String(r.usuario).trim()]=String(r.setor||"OUTROS").trim().toUpperCase(); }); }
   catch(e){ console.warn("setores:",e); }
 }
-function compsDoSetor(){ const st=document.getElementById("f-setor").value; return (OPC&&OPC.comps||[]).filter(c=>!st||setorDe(c)===st); }
+// ── Filtros com caixinhas: o <select multiple data-ms> fica escondido e guarda a escolha; nada marcado = todos ──
+const MS_IDS=["f-setor","f-comp","f-grp","f-tipo","f-filial","f-det-status-sc","f-det-status-ped"];
+const msSel=id=>[...document.getElementById(id).selectedOptions].map(o=>o.value);
+const msVal=id=>msSel(id).join("|")||null;       // formato das funções do banco: "A|B|C"
+let MS_ANTES=null;
+function msFill(id,itens){                        // itens = [[valor,texto],...]; mantém o que já estava marcado
+  const s=document.getElementById(id), v=new Set(msSel(id));
+  s.innerHTML="";
+  itens.forEach(([val,txt])=>{ const o=document.createElement("option"); o.value=val; o.textContent=txt; o.selected=v.has(val); s.appendChild(o); });
+  if(msDiv(id)&&msDiv(id).querySelector(".cmp-dd-panel.open")) msLista(id);   // lista aberta antes de as opções chegarem
+  msBotao(id);
+}
+function msMontar(){
+  MS_IDS.forEach(id=>{
+    const d=document.createElement("div"); d.className="cmp-dd ms-dd"; d.dataset.id=id;
+    d.innerHTML=`<button type="button" class="ms-bt" id="${id}-bt"></button><div class="cmp-dd-panel">
+      <input class="sbox" placeholder="Buscar..." style="width:100%;margin:0">
+      <div style="display:flex;gap:6px;margin-top:8px"><button type="button" class="btn-c">Marcar os encontrados</button><button type="button" class="btn-c">Limpar</button></div>
+      <div class="cmp-dd-list"></div></div>`;
+    document.getElementById(id).after(d);
+    const [mar,lim]=d.querySelectorAll(".cmp-dd-panel .btn-c"), busca=d.querySelector("input");
+    d.addEventListener("click",e=>e.stopPropagation());
+    d.querySelector(".ms-bt").onclick=()=>msAbrir(id);
+    busca.oninput=()=>msLista(id);
+    mar.onclick=()=>{ msAchados(id).forEach(o=>o.selected=true); msMudou(id); msLista(id); };
+    lim.onclick=()=>{ [...document.getElementById(id).options].forEach(o=>o.selected=false); busca.value=""; msMudou(id); msLista(id); };
+    msBotao(id);
+  });
+  document.addEventListener("click",msFechar);
+  document.addEventListener("keydown",e=>{ if(e.key==="Escape") msFechar(); });
+}
+const msDiv=id=>document.querySelector('.ms-dd[data-id="'+id+'"]');
+function msAchados(id){ const q=msDiv(id).querySelector("input").value.trim().toLowerCase(); return [...document.getElementById(id).options].filter(o=>!q||o.textContent.toLowerCase().includes(q)); }
+function msLista(id){
+  const l=msDiv(id).querySelector(".cmp-dd-list"), ops=msAchados(id); l.innerHTML="";
+  if(!ops.length) l.textContent=document.getElementById(id).options.length?"Nenhuma opção":"Carregando opções...";
+  ops.forEach(o=>{ const b=document.createElement("label"), c=document.createElement("input");
+    c.type="checkbox"; c.checked=o.selected; c.onchange=()=>{ o.selected=c.checked; msMudou(id); };
+    b.append(c," "+o.textContent); l.appendChild(b); });
+}
+function msBotao(id){
+  const b=document.getElementById(id+"-bt"); if(!b) return;
+  const s=document.getElementById(id), v=[...s.selectedOptions];
+  b.textContent=(v.length===0?s.dataset.ms:v.length===1?v[0].textContent:v.length+" selecionados")+" ▾";
+  b.title=v.map(o=>o.textContent).join(", "); b.classList.toggle("on",v.length>0);
+}
+function msMudou(id){ msBotao(id); if(id==="f-setor") preencherComps(); }
+function msAbrir(id){
+  const p=msDiv(id).querySelector(".cmp-dd-panel"), aberto=p.classList.contains("open");
+  msFechar(); if(aberto) return;
+  msDiv(id).querySelector("input").value=""; msLista(id);
+  p.style.left="0"; p.classList.add("open"); MS_ANTES={id,v:msVal(id)};
+  const sobra=p.getBoundingClientRect().right-(document.documentElement.clientWidth-12); if(sobra>0) p.style.left=-sobra+"px";
+}
+// ao fechar a lista, aplica sozinho se a escolha mudou (o botão Filtrar continua valendo)
+function msFechar(){
+  document.querySelectorAll(".ms-dd .cmp-dd-panel.open").forEach(p=>p.classList.remove("open"));
+  const a=MS_ANTES; MS_ANTES=null;
+  if(!a||a.v===msVal(a.id)) return;
+  if(a.id.startsWith("f-det-")){ detPg=1; renderDetTable(); } else applyFilters();
+}
+document.addEventListener("DOMContentLoaded",msMontar);
+function compsDoSetor(){ const st=msSel("f-setor"); return (OPC&&OPC.comps||[]).filter(c=>!st.length||st.includes(setorDe(c))); }
 function preencherSetores(){
-  const s=document.getElementById("f-setor"),v=s.value;
   const lista=[...new Set([...Object.values(window.COMP_SETOR),"OUTROS"])].sort((a,b)=>a==="OUTROS"?1:b==="OUTROS"?-1:a<b?-1:1);
-  s.innerHTML='<option value="">Todos</option>'+lista.map(x=>'<option value="'+x+'">'+x+'</option>').join("");
-  if([...s.options].some(o=>o.value===v)) s.value=v;
+  msFill("f-setor",lista.map(x=>[x,x]));
 }
-function preencherComps(){
-  const s=document.getElementById("f-comp"),v=s.value;
-  s.innerHTML='<option value="">Todos</option>';
-  compsDoSetor().forEach(c=>{const o=document.createElement("option");o.value=c;o.textContent=c;s.appendChild(o);});
-  if([...s.options].some(o=>o.value===v)) s.value=v;
-}
-function setorMudou(){ preencherComps(); }
+function preencherComps(){ msFill("f-comp",compsDoSetor().map(c=>[c,c])); }
 async function carregar(){
   setProgresso(10,"Carregando filiais...");
   try{
@@ -652,26 +722,14 @@ async function opcoesDepois(){
   preencherOpcoes();
 }
 function preencherOpcoes(){
-  const fill=(id,arr,lblFn)=>{
-    const s=document.getElementById(id),v=s.value;
-    s.innerHTML='<option value="">Todos</option>';
-    (arr||[]).forEach(v=>{const o=document.createElement("option");o.value=Array.isArray(v)?v[0]:v;o.textContent=lblFn?lblFn(v):v;s.appendChild(o);});
-    if([...s.options].some(o=>o.value===v)) s.value=v;
-  };
-  preencherSetores(); preencherComps(); fill("f-grp",OPC.grps); fill("f-tipo",OPC.tipos);
-  preGrupos().then(()=>{ [...document.getElementById("f-grp").options].forEach(o=>{ if(o.value) o.textContent=grpRot(o.value); }); });
-  fill("f-filial",OPC.filiais,v=>nomeFilial(v[0],v[1])+" ("+String(v[0]).trim()+")");
+  preencherSetores(); preencherComps();
+  msFill("f-tipo",(OPC.tipos||[]).map(v=>[v,v]));
+  msFill("f-filial",(OPC.filiais||[]).map(v=>[String(v[0]).trim(),nomeFilial(v[0],v[1])+" ("+String(v[0]).trim()+")"]));
+  const grupos=()=>msFill("f-grp",(OPC.grps||[]).map(v=>[v,grpRot(v)]));
+  grupos(); preGrupos().then(grupos);      // a descrição do grupo vem depois, sem atrasar a abertura
 }
 function popularFiltros(){
-  const fill=(id,arr,lblFn)=>{
-    const s=document.getElementById(id);
-    s.innerHTML='<option value="">Todos</option>';
-    (arr||[]).forEach(v=>{const o=document.createElement("option");o.value=Array.isArray(v)?v[0]:v;o.textContent=lblFn?lblFn(v):v;s.appendChild(o);});
-  };
-  preencherSetores(); preencherComps(); fill("f-grp",OPC.grps); fill("f-tipo",OPC.tipos);
-  // filtro de grupo com a descrição (vem depois, sem atrasar a abertura)
-  preGrupos().then(()=>{ [...document.getElementById("f-grp").options].forEach(o=>{ if(o.value) o.textContent=grpRot(o.value); }); });
-  fill("f-filial",OPC.filiais,v=>nomeFilial(v[0],v[1])+" ("+String(v[0]).trim()+")");
+  preencherOpcoes();
   const now=new Date(), past=new Date(); past.setFullYear(past.getFullYear()-1);
   document.getElementById("f-ini").value=past.toISOString().slice(0,10);
   document.getElementById("f-fim").value=now.toISOString().slice(0,10);
@@ -688,14 +746,14 @@ function normDate(s){
 function filtrosAtuais(){
   const v=id=>document.getElementById(id).value||null;
   // comprador escolhido; senão, com setor escolhido, todos os compradores do setor ("Nome1|Nome2|...")
-  let comp=v("f-comp");
-  if(!comp&&v("f-setor")) comp=compsDoSetor().join("|")||"(nenhum)";
-  return {p_ini:v("f-ini"),p_fim:v("f-fim"),p_comp:comp,p_grp:v("f-grp"),p_tipo:v("f-tipo"),p_fil:v("f-filial")};
+  let comp=msVal("f-comp");
+  if(!comp&&msVal("f-setor")) comp=compsDoSetor().join("|")||"(nenhum)";
+  return {p_ini:v("f-ini"),p_fim:v("f-fim"),p_comp:comp,p_grp:msVal("f-grp"),p_tipo:msVal("f-tipo"),p_fil:msVal("f-filial")};
 }
-async function applyFilters(){
+async function applyFilters(){ MS_ANTES=null;
   const fc=document.getElementById("fcount");fc.textContent="Calculando...";
   try{
-    RES=await rpc("compras_resumo",filtrosAtuais());
+    RES=await rpc("compras_resumo_m",filtrosAtuais());
   }catch(e){ fc.textContent="Erro: "+e.message; return; }
   scPg=1; pedPg=1; detPg=1;
   fc.textContent=(RES.sc.total||0).toLocaleString("pt-BR")+" SCs · "+(RES.ped.total||0).toLocaleString("pt-BR")+" Pedidos";
@@ -706,7 +764,8 @@ function clearFilters(){
   const now=new Date(), past=new Date(); past.setFullYear(past.getFullYear()-1);
   document.getElementById("f-ini").value=past.toISOString().slice(0,10);
   document.getElementById("f-fim").value=now.toISOString().slice(0,10);
-  ["f-setor","f-comp","f-grp","f-tipo","f-filial","s-det-sc","s-det-ped","s-det","f-det-status-sc","f-det-status-ped","s-pre"].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=""; });
+  MS_IDS.forEach(id=>{ [...document.getElementById(id).options].forEach(o=>o.selected=false); msBotao(id); });
+  ["s-det-sc","s-det-ped","s-det","s-pre"].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=""; });
   preencherComps();
   applyFilters();
 }
@@ -844,7 +903,7 @@ function _debounce(k,fn){clearTimeout(_tBusca[k]);_tBusca[k]=setTimeout(fn,300)}
 async function renderSCTable(){
   const q=(document.getElementById("s-sc").value||"").trim(), tb=document.getElementById("tb-sc");
   let d;
-  try{ d=await rpc("compras_lista_sc",{...filtrosAtuais(),p_q:q||null,p_pag:scPg,p_por:PER}); }
+  try{ d=await rpc("compras_lista_sc_m",{...filtrosAtuais(),p_q:q||null,p_pag:scPg,p_por:PER}); }
   catch(e){ tb.innerHTML='<tr><td colspan="10" style="color:var(--red)">Erro: '+e.message+'</td></tr>'; return; }
   const pages=Math.ceil((d.total||0)/PER);
   const bmap={"NORMAL":"bn","URGENCIA":"bu","REGULARIZACAO":"br","FUNDO FIXO":"bf","RESSUPRIMENTO":"brs","ESTOQUE":"be"};
@@ -881,7 +940,7 @@ function renderPedidos(){
 async function renderPedTable(){
   const q=(document.getElementById("s-ped").value||"").trim(), tb=document.getElementById("tb-ped"), f=filtrosAtuais();
   let d;
-  try{ d=await rpc("compras_lista_ped",{p_ini:f.p_ini,p_fim:f.p_fim,p_comp:f.p_comp,p_grp:f.p_grp,p_fil:f.p_fil,p_q:q||null,p_pag:pedPg,p_por:PER}); }
+  try{ d=await rpc("compras_lista_ped_m",{p_ini:f.p_ini,p_fim:f.p_fim,p_comp:f.p_comp,p_grp:f.p_grp,p_fil:f.p_fil,p_q:q||null,p_pag:pedPg,p_por:PER}); }
   catch(e){ tb.innerHTML='<tr><td colspan="10" style="color:var(--red)">Erro: '+e.message+'</td></tr>'; return; }
   const pages=Math.ceil((d.total||0)/PER);
   tb.innerHTML=(d.rows||[]).map(r=>`<tr>
@@ -908,8 +967,8 @@ async function pedExcel(){
   if(f.p_ini) qs.push("EMISSAO_PEDIDO=gte."+f.p_ini);
   if(f.p_fim) qs.push("EMISSAO_PEDIDO=lte."+f.p_fim);
   if(f.p_comp) qs.push("Comp=in."+encodeURIComponent(lst(f.p_comp.split("|"))));
-  if(f.p_grp) qs.push("C7_GRPPROD=eq."+encodeURIComponent(f.p_grp));
-  if(f.p_fil) qs.push("C7_FILIAL=eq."+encodeURIComponent(f.p_fil.trim()));
+  if(f.p_grp) qs.push("C7_GRPPROD=in."+encodeURIComponent(lst(f.p_grp.split("|"))));
+  if(f.p_fil) qs.push("C7_FILIAL=in."+encodeURIComponent(lst(f.p_fil.split("|"))));
   if(q){const w="*"+q.replace(/[(),*"]/g," ")+"*";qs.push("or="+encodeURIComponent("(C7_NUM.ilike."+w+",FORNECEDOR.ilike."+w+",Comp.ilike."+w+",DESC_FILIAL.ilike."+w+")"));}
   let rows=[];
   try{
@@ -1085,7 +1144,7 @@ async function detCarregarMais(){
   DET_MAIS=true; const req=DET_REQ;
   document.getElementById("det-count").innerHTML+=" · carregando...";
   try{
-    const res=await rpc("compras_det",{...DET_ARGS,p_off:DET_N});
+    const res=await rpc("compras_det2",{...DET_ARGS,p_off:DET_N});
     if(req!==DET_REQ) return;
     const rows=res.rows||[];
     document.getElementById("tb-det").insertAdjacentHTML("beforeend",rows.map(_detLinha).join(""));
@@ -1102,9 +1161,8 @@ async function detCarregarOpcoes(){
   if(DET_OPC) return; DET_OPC=true;
   try{
     const o=await rpc("compras_det_opcoes",{});
-    const fss=document.getElementById("f-det-status-sc"), fsp=document.getElementById("f-det-status-ped");
-    fss.innerHTML='<option value="">Status SC — Todos</option>'+(o.status_sc||[]).map(v=>`<option value="${cmpEsc(v)}">${cmpEsc(v)}</option>`).join("");
-    fsp.innerHTML='<option value="">Status Pedido — Todos</option>'+(o.status_ped||[]).map(v=>`<option value="${cmpEsc(v)}">${cmpEsc(v)}</option>`).join("");
+    msFill("f-det-status-sc",(o.status_sc||[]).map(v=>[v,v]));
+    msFill("f-det-status-ped",(o.status_ped||[]).map(v=>[v,v]));
   }catch(e){ DET_OPC=false; }
 }
 async function renderDetTable(){
@@ -1112,13 +1170,13 @@ async function renderDetTable(){
   detCarregarOpcoes();
   const v=id=>{ const e=document.getElementById(id); return e&&e.value.trim()?e.value.trim():null; };
   const f=filtrosAtuais();
-  const args={p_ini:f.p_ini,p_fim:f.p_fim,p_comp:f.p_comp,p_grp:f.p_grp,p_fil:f.p_fil,
-    p_ssc:v("f-det-status-sc"),p_sped:v("f-det-status-ped"),p_qsc:v("s-det-sc"),p_qped:v("s-det-ped"),p_q:v("s-det"),
+  const args={p_ini:f.p_ini,p_fim:f.p_fim,p_comp:f.p_comp,p_grp:f.p_grp,p_tipo:f.p_tipo,p_fil:f.p_fil,
+    p_ssc:msVal("f-det-status-sc"),p_sped:msVal("f-det-status-ped"),p_qsc:v("s-det-sc"),p_qped:v("s-det-ped"),p_q:v("s-det"),
     p_off:0,p_lim:DET_PG};
   const req=++DET_REQ;
   document.getElementById("det-count").textContent="Carregando...";
   let res;
-  try{ res=await rpc("compras_det",args); }
+  try{ res=await rpc("compras_det2",args); }
   catch(e){ if(req===DET_REQ) document.getElementById("det-count").textContent="Erro: "+e.message; return; }
   if(req!==DET_REQ) return;            // chegou uma busca mais nova
   const total=+res.total||0, totalVal=+res.valor||0, k=res.k||{}, slice=res.rows||[];
@@ -1143,17 +1201,29 @@ async function renderDetTable(){
       <td style="white-space:nowrap;max-width:140px;overflow:hidden;text-overflow:ellipsis">${cmpEsc(nomeFilial(r.filial_cod,r.filial))}</td>
       <td style="font-weight:600;color:var(--orange)">${r.num_sc||"–"}</td>
       <td>${fmtD(r.emissao_sc)}</td>
-      <td>${fmtD(r.aprov_sc)}</td>
-      <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis" title="${cmpEsc(r.descricao||"")}">${cmpEsc(r.descricao||"–")}</td>
-      <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:11px" title="${cmpEsc(r.obs||"")}">${cmpEsc(r.obs||"–")}</td>
+      <td>${r.aprov_alcada?fmtD(r.aprov_alcada):r.aprov_sc?`<span style="color:var(--muted);font-style:italic" title="Sem aprovação na alçada; data do cadastro da SC">${fmtD(r.aprov_sc)}</span>`:"–"}</td>
+      <td class="txt">${cmpEsc(String(r.descricao||"–").trim())}</td>
+      <td class="txt obs">${cmpEsc(String(r.obs||"").trim()||"–")}</td>
       <td class="r">${r.quant!=null?Number(r.quant).toLocaleString("pt-BR"):"–"}</td>
       <td><span style="display:inline-block;border-radius:4px;padding:2px 8px;font-size:10px;font-weight:600;background:${sscStyle.split(";")[0]};${sscStyle.split(";")[1]}">${r.status_sc}</span></td>
       <td style="font-weight:600;color:var(--blue)">${r.num_ped}</td>
       <td>${fmtD(r.emissao_ped)}</td>
       <td><span style="display:inline-block;border-radius:4px;padding:2px 8px;font-size:10px;font-weight:600;background:${spedStyle.split(";")[0]};${spedStyle.split(";")[1]}">${r.status_ped}</span></td>
+      <td>${fmtD(r.prev_entrega)}</td>
+      <td style="font-weight:600" title="${r.entrega_origem==="pedido"?"Data da última nota do pedido (a SD1 não trouxe este item)":r.entrega_primeira&&r.entrega_primeira!==r.entrega?"Primeira nota digitada em "+fmtD(r.entrega_primeira):""}">${fmtD(r.entrega)}${r.entrega_origem==="pedido"?" *":""}</td>
+      <td class="r" title="${r.sla_corridos!=null?r.sla_corridos+" dias corridos":r.entrega?"Nota digitada antes da emissão da SC":"Ainda sem nota digitada"}">${r.sla_uteis!=null?`<b>${r.sla_uteis}</b> d.u.`:"–"}</td>
       <td class="r" style="font-weight:600">${r.valor?fmtM(r.valor):"–"}</td>
-      <td>${r.comprador||"–"}</td>
+      <td>${cmpEsc(r.comprador||"–")}</td>
       <td><span class="bdg ${bmap[r.tipo]||"br"}">${r.tipo||"–"}</span></td>
+      <td>${cmpEsc(r.fornecedor||"–")}</td>
+      <td>${cmpEsc(r.nfs||"–")}</td>
+      <td>${fmtD(r.aprov_ped)}</td>
+      <td>${cmpEsc(r.solicitante||"–")}</td>
+      <td>${cmpEsc(r.item||"–")}</td>
+      <td>${cmpEsc(r.produto||"–")}</td>
+      <td>${cmpEsc(r.um||"–")}</td>
+      <td>${cmpEsc([String(r.grupo||"").trim(),r.grupo_nome].filter(Boolean).join(" — ")||"–")}</td>
+      <td>${cmpEsc(r.cc||"–")}</td>
     </tr>`;
   };
   document.getElementById("tb-det").innerHTML=slice.map(_detLinha).join("");
@@ -1185,6 +1255,7 @@ async function renderDetTable(){
     <div class="kpi"><div class="kpi-val" style="color:var(--muted)">${elim.toLocaleString("pt-BR")}</div><div class="kpi-lbl">Elim. Resíduo</div></div>
     <div class="kpi"><div class="kpi-val" style="color:#7c3aed">${semPed.toLocaleString("pt-BR")}</div><div class="kpi-lbl">Sem Pedido</div></div>
     <div class="kpi"><div class="kpi-val green">${recebido.toLocaleString("pt-BR")}</div><div class="kpi-lbl">Recebidos</div></div>
+    <div class="kpi"><div class="kpi-val blue">${k.sla_med!=null?Number(k.sla_med).toLocaleString("pt-BR")+" d.u.":"–"}</div><div class="kpi-lbl">SLA médio SC → entrega</div><div style="font-size:9.5px;color:var(--muted)">${k.sla_med!=null?Number(k.sla_corr).toLocaleString("pt-BR")+" dias corridos · "+(+k.sla_n).toLocaleString("pt-BR")+" itens":"sem entrega"}</div></div>
     <div class="kpi"><div class="kpi-val">${fmtM(totalVal)}</div><div class="kpi-lbl">Valor Total</div></div>
     <div class="kpi" style="border:none"><div style="font-size:9px;color:var(--muted);line-height:1.4">*excl. rejeitadas<br>e eliminadas</div></div>`;
   document.getElementById("pg-det").innerHTML="";
@@ -1211,7 +1282,7 @@ async function renderPrecos(){
   const req=++PRE_REQ; PRE_ABERTO=null;
   document.getElementById("pre-count").textContent="Calculando...";
   let res;
-  try{ [res]=await Promise.all([rpc("compras_precos",args),preGrupos()]); }
+  try{ [res]=await Promise.all([rpc("compras_precos_m",args),preGrupos()]); }
   catch(e){ if(req===PRE_REQ) document.getElementById("pre-count").textContent="Erro: "+e.message; return; }
   if(req!==PRE_REQ) return;
   const total=+res.total||0, rows=res.rows||[], pages=Math.max(1,Math.ceil(total/PER));

@@ -199,6 +199,11 @@ def sincronizar():
 
         print(f"  {len(registros)} registros válidos.")
 
+        # Trava: em 29/12/2026 a LWHSD1010 veio vazia (cópia em recarga) e a limpeza abaixo zerou a tabela do painel.
+        if not registros:
+            print("⚠ A SD1 veio VAZIA do Protheus. Não apaguei nada: ficam os dados da última rodada boa.\n")
+            return
+
         # Limpar e reinserir
         print("  🗑️  Limpando movimentos_entrada...")
         sb.rpc("truncate_movimentos_entrada", {}).execute()
