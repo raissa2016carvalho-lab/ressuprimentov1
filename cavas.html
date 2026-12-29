@@ -47,6 +47,10 @@ td{padding:7px 8px;border-bottom:1px solid var(--bq-borda);overflow-wrap:anywher
 .r{text-align:right;white-space:nowrap}
 [class^="s-"]{font-weight:700}.s-ok{color:#15803d}.s-parcial{color:#b45309}.s-nao,.s-mais,.s-semprod{color:#b91c1c}
 .mut{color:#475569}
+#tabelao{font-size:14px;min-width:980px}#tabelao th{background:#356854;color:#fff;text-align:center;font-size:13px}#tabelao td{text-align:center;padding:4px 8px;border-bottom:1px solid #c9d8c5}
+#tabelao tr.verde td{background:#d9ead3}#tabelao tfoot td{font-weight:800;background:#f1f5f9;padding-block:9px}
+.chip{display:block;border-radius:20px;padding:3px 12px;text-align:left;white-space:nowrap}
+#tabelao input[type=text]{width:100%;min-width:120px;min-height:32px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font:inherit;text-align:center;padding:3px 6px}#tabelao input.erro{border:2px solid #b91c1c}#tabelao input:disabled{border-color:transparent;background:none;color:inherit}
 dialog{width:min(760px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:14px;padding:20px;color:var(--bq-texto)}dialog::backdrop{background:#0f172a99}
 .map{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}.map label{font-weight:600}.map select{width:100%;font-weight:400;display:block;margin-top:3px}
 fieldset{border:0;padding:0;margin:14px 0}legend{font-weight:700;padding:0}fieldset label{display:flex;gap:9px;align-items:center;min-height:32px}input[type=radio],input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:var(--bq-azul)}
@@ -64,6 +68,10 @@ fieldset{border:0;padding:0;margin:14px 0}legend{font-weight:700;padding:0}field
 </div></section>
 <div class="aviso" id="aviso" role="status" hidden><span id="aviso-t"></span><button id="aviso-b" hidden></button></div>
 <main>
+<section class="b" id="sec-tab" hidden><div class="linha"><h2>Tabelão de cavas</h2><button id="tb-excel">Exportar para Excel</button></div>
+<div class="fil"><select id="tb-per" aria-label="Período do tabelão"></select><select id="tb-reg" aria-label="Região do tabelão"></select><select id="tb-forn" aria-label="Fornecedor do tabelão"></select></div>
+<div class="scroll"><table id="tabelao"><thead><tr><th>Período<th>Região<th>Cavas produzidas<th>Cavas faturadas Cliente<th>Cavas pendentes<th>Fornecedor<th>Nota Fornecedor<th>N° NF<th>%<th>Verde</tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+<p class="mut so-edita" style="margin-top:8px">Digite a Nota Fornecedor e o N° da NF em cada linha. Eles são gravados ao sair do campo.</p></section>
 <section class="b terra"><div id="vazio" class="vazio"><h2 id="vazio-t">Carregando os dados…</h2><p id="vazio-p"></p></div>
 <div id="painel" hidden><div class="nums" id="nums"></div><p class="leg">Cada vala é um mês de produção: a profundidade é o que foi produzido e a parte azul é o que já foi faturado, em qualquer mês. Toque em uma para filtrar.</p><div class="valas" id="valas"></div></div></section>
 <div id="corpo" hidden>
@@ -256,7 +264,26 @@ fieldset{border:0;padding:0;margin:14px 0}legend{font-weight:700;padding:0}field
     });
   }
 
-  const api = { CAMPOS, TIPOS, norm, numero, chaveOT, periodo, nomePeriodo, ordemPeriodo, acharCabecalho, servicos, ler, valendo, cruzar };
+  // Tabelão: uma linha por mês de produção × região × fornecedor.
+  // O faturado de cada OT quita as cavas produzidas do mês mais antigo para o mais novo e nunca passa do produzido.
+  function tabelao(prod, fat) {
+    const F = new Map(), porOT = new Map(), g = new Map();
+    for (const [ot, , q] of fat) { const c = chaveOT(ot); F.set(c, (F.get(c) || 0) + q); }
+    for (const l of prod) { const c = chaveOT(l[0]); if (!porOT.has(c)) porOT.set(c, []); porOT.get(c).push(l); }
+    for (const [c, ls] of porOT) {
+      let resta = Math.max(0, F.get(c) || 0);
+      for (const [, p, q, e, r, v] of [...ls].sort((a, b) => ordemPeriodo(a[1], b[1]))) {
+        const k = [p, norm(r), norm(e)].join('|');
+        if (!g.has(k)) g.set(k, { k, per: p, reg: r || 'Sem região', forn: e || 'Sem fornecedor', prod: 0, fat: 0, val: 0, sv: 0 });
+        const o = g.get(k), f = Math.min(resta, Math.max(0, q)); resta -= f;
+        o.prod += q; o.fat += f; if (v == null) o.sv++; else o.val += v;
+      }
+    }
+    return [...g.values()].map(o => ({ ...o, prod: arred(o.prod), fat: arred(o.fat), pend: arred(o.prod - o.fat), val: Math.round(o.val * 100) / 100 }))
+      .sort((a, b) => ordemPeriodo(a.per, b.per) || a.reg.localeCompare(b.reg, 'pt-BR') || a.forn.localeCompare(b.forn, 'pt-BR'));
+  }
+
+  const api = { tabelao, CAMPOS, TIPOS, norm, numero, chaveOT, periodo, nomePeriodo, ordemPeriodo, acharCabecalho, servicos, ler, valendo, cruzar };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else g.Regras = api;
 })(typeof self !== 'undefined' ? self : globalThis);
 </script>
@@ -290,6 +317,63 @@ function opcoes(s, lista, valor) {
   s.replaceChildren(...lista.map(([v, t]) => el('option', { value: v, textContent: t })));
   s.value = valor; if (s.selectedIndex < 0) { s.selectedIndex = 0; } return s.value;
 }
+/* ---------- tabelão ---------- */
+const NOMES_MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const mesAno = p => { const m = /^(\d{4})-(\d\d)$/.exec(p); return m ? `${NOMES_MES[m[2] - 1]}-${m[1].slice(2)}` : R.nomePeriodo(p); };
+const titulo = s => s.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
+const CORES = { atlantico: '#dde5c3', bahia: '#d6e6fc', metropolitana: '#e4e4e8', norte: '#d3ecec', klc: '#d0dbea', arf: '#ece3d8', wagner: '#aac4de' };
+const cor = s => { const n = R.norm(s); if (CORES[n]) return CORES[n]; let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h} 45% 87%)`; };
+const T = { per: '', reg: '', forn: '' };
+let notas = new Map(), tbVistas = [];
+const valorNota = x => notas.get(x.k)?.valor ?? null;
+const pct = (f, p) => p > 0 ? Math.round(f / p * 100) + '%' : '–';
+async function gravaNota(x, muda, campo) {
+  const antes = notas.get(x.k), n = { nf: null, valor: null, verde: false, ...antes, ...muda };
+  notas.set(x.k, n);
+  try {
+    const [periodo, regiao, fornecedor] = x.k.split('|');
+    checa(await db.from('cavas_notas').upsert({ periodo, regiao, fornecedor, nf: n.nf, valor: n.valor, verde: n.verde }, { onConflict: 'periodo,regiao,fornecedor' }));
+    campo.classList.remove('erro'); return true;
+  } catch (e) { console.error(e); if (antes) notas.set(x.k, antes); else notas.delete(x.k); campo.classList.add('erro'); aviso('Não gravei a alteração. ' + erroDe(e)); return false; }
+}
+function rodapeTabelao() {
+  const l = tbVistas, P = soma(l, 'prod'), Q = soma(l, 'fat'), v = l.reduce((a, x) => a + (valorNota(x) || 0), 0);
+  $('tabelao').tFoot.replaceChildren(el('tr', {}, ...['Total', '', nf.format(P), nf.format(Q), nf.format(P - Q), '', rs.format(v), '', pct(Q, P), ''].map(t => el('td', { textContent: t }))));
+}
+function desenhaTabelao(prod, fat) {
+  const todas = R.tabelao(prod, fat); $('sec-tab').hidden = !todas.length;
+  const unicos = (f, nome) => [...new Map(todas.map(x => [f(x), nome(x)]))];
+  T.per = opcoes($('tb-per'), [['', 'Todos os períodos'], ...unicos(x => 'p' + x.per, x => mesAno(x.per))], T.per);
+  const az = (a, b) => a[1].localeCompare(b[1], 'pt-BR');
+  T.reg = opcoes($('tb-reg'), [['', 'Todas as regiões'], ...unicos(x => R.norm(x.reg), x => titulo(x.reg)).sort(az)], T.reg);
+  T.forn = opcoes($('tb-forn'), [['', 'Todos os fornecedores'], ...unicos(x => R.norm(x.forn), x => x.forn).sort(az)], T.forn);
+  tbVistas = todas.filter(x => (!T.per || 'p' + x.per === T.per) && (!T.reg || R.norm(x.reg) === T.reg) && (!T.forn || R.norm(x.forn) === T.forn));
+  $('tabelao').tBodies[0].replaceChildren(...tbVistas.map(x => {
+    const n = notas.get(x.k) || {}, nome = `${mesAno(x.per)}, ${titulo(x.reg)}, ${x.forn}`;
+    const chip = t => { const s = el('span', { className: 'chip', textContent: t }); s.style.background = cor(t); return s; };
+    const val = el('input', { type: 'text', inputMode: 'decimal', ariaLabel: 'Nota fornecedor de ' + nome, disabled: !pode(), placeholder: 'digite' });
+    const mostra = () => { const v = valorNota(x); val.value = v == null ? '' : rs.format(v); val.title = `Valor na planilha de produção: ${rs.format(x.val)}${x.sv ? `, com ${x.sv} linhas sem valor` : ''}`; };
+    mostra();
+    val.onchange = async () => { const v = R.numero(val.value); if (val.value.trim() && v === null) { val.classList.add('erro'); return aviso('Esse valor não é um número. Use, por exemplo, 201.500,00.'); } if (await gravaNota(x, { valor: v }, val)) { mostra(); rodapeTabelao(); } };
+    const num = el('input', { type: 'text', value: n.nf || '', ariaLabel: 'N° da NF de ' + nome, disabled: !pode(), placeholder: 'digite' });
+    num.onchange = () => gravaNota(x, { nf: num.value.trim() || null }, num);
+    const vd = el('input', { type: 'checkbox', checked: !!n.verde, ariaLabel: 'Pintar de verde ' + nome, disabled: !pode() });
+    const tr = el('tr', { className: n.verde ? 'verde' : '' });
+    vd.onchange = async () => { const ok = await gravaNota(x, { verde: vd.checked }, vd); if (!ok) vd.checked = !vd.checked; tr.className = vd.checked ? 'verde' : ''; };
+    tr.append(...[mesAno(x.per), chip(titulo(x.reg)), nf.format(x.prod), nf.format(x.fat), nf.format(x.pend), chip(x.forn), val, num, pct(x.fat, x.prod), vd].map(c => el('td', {}, c)));
+    return tr;
+  }));
+  rodapeTabelao();
+}
+for (const c of ['per', 'reg', 'forn']) $('tb-' + c).onchange = e => { T[c] = e.target.value; desenha(); };
+$('tb-excel').onclick = () => {
+  const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet([['Período', 'Região', 'Cavas produzidas', 'Cavas faturadas Cliente', 'Cavas pendentes', 'Fornecedor', 'Nota Fornecedor', 'N° NF', '%'],
+    ...tbVistas.map(x => [mesAno(x.per), titulo(x.reg), x.prod, x.fat, x.pend, x.forn, valorNota(x), notas.get(x.k)?.nf || '', x.prod > 0 ? x.fat / x.prod : null])]);
+  tbVistas.forEach((_, i) => { const g = ws['G' + (i + 2)], p = ws['I' + (i + 2)]; if (g) g.z = '"R$" #,##0.00'; if (p) p.z = '0%'; });
+  ws['!cols'] = [15, 16, 16, 22, 15, 18, 17, 18, 7].map(wch => ({ wch }));
+  XLSX.utils.book_append_sheet(wb, ws, 'Tabelão'); XLSX.writeFile(wb, 'tabelao-cavas.xlsx');
+};
+
 function desenha() {
   const tem = envios.length > 0;
   $('vazio').hidden = tem; $('painel').hidden = $('corpo').hidden = !tem;
@@ -299,10 +383,12 @@ function desenha() {
     $('u-' + t).textContent = u ? `Última: ${u.nome}` : '';
   }
   if (!tem) {
+    $('sec-tab').hidden = true;
     if (pronto) { $('vazio-t').textContent = 'Nenhuma planilha enviada ainda'; $('vazio-p').textContent = 'Comece por qualquer uma das duas. A página encontra as colunas sozinha e mostra uma prévia antes de salvar.'; }
     return;
   }
   const prod = R.valendo(envios, 'prod'), fat = R.valendo(envios, 'fat');
+  desenhaTabelao(prod, fat);
   const temProd = prod.length > 0, fora = F.fora || !temProd;
   $('s-fora').value = F.fora; $('s-fora').hidden = !temProd || !fat.length;
   const base = R.cruzar(prod, fat, F.modo === 'ot').filter(x => fora || x.st !== 'semprod');
@@ -471,6 +557,9 @@ async function carrega() {
   try {
     const l = checa(await db.from('cavas_envios').select('*').order('criado_em').limit(1000)), novos = [];
     for (const e of l) novos.push({ ...e, em: Date.parse(e.criado_em), por: String(e.criado_por || '').split('@')[0], linhas: await linhasEnvio(e) });
+    const ns = [];
+    for (let de = 0, p; ; de += TAM) { p = checa(await db.from('cavas_notas').select('*').order('periodo').order('regiao').order('fornecedor').range(de, de + TAM - 1)); ns.push(...p); if (p.length < TAM) break; }
+    notas = new Map(ns.map(n => [[n.periodo, n.regiao, n.fornecedor].join('|'), { nf: n.nf, valor: n.valor == null ? null : Number(n.valor), verde: n.verde }]));
     envios = novos; pronto = true;
   } catch (e) { console.error(e); aviso('Os dados não carregaram. ' + erroDe(e), 'Carregar de novo', () => { aviso(''); carrega(); }); if (!pronto) { $('vazio-t').textContent = 'Não consegui carregar os dados'; return; } }
   desenha();
