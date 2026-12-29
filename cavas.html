@@ -55,6 +55,9 @@ td{padding:7px 8px;border-bottom:1px solid var(--bq-borda);overflow-wrap:anywher
 [class^="s-"]{font-weight:700}.s-ok{color:#15803d}.s-parcial{color:#b45309}.s-nao,.s-mais,.s-semprod{color:#b91c1c}
 .mut{color:#475569}
 #tabelao{font-size:14px;min-width:980px}#tabelao th{background:#356854;color:#fff;text-align:center;font-size:13px}#tabelao td{text-align:center;white-space:nowrap;padding:4px 8px;border-bottom:1px solid #c9d8c5}
+/* o tabelão rola dentro da própria caixa; cabeçalho e total ficam sempre à vista */
+.rola{max-height:min(62vh,560px);overflow:auto;border:1px solid var(--bq-borda);border-radius:8px;scroll-padding:52px 0 44px}
+#tabelao{border-collapse:separate;border-spacing:0}#tabelao th{position:sticky;top:0;z-index:2}#tabelao tfoot td{position:sticky;bottom:0;z-index:2;border-top:2px solid #356854}
 #tabelao tr.verde td{background:#d9ead3}#tabelao tfoot td{font-weight:800;background:#f1f5f9;padding-block:9px}
 .chip{display:block;border-radius:20px;padding:3px 12px;text-align:left;white-space:nowrap}
 #tabelao input[type=text]{width:100%;min-width:120px;min-height:32px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font:inherit;text-align:center;padding:3px 6px}#tabelao input.erro{border:2px solid #b91c1c}#tabelao input:disabled{border-color:transparent;background:none;color:inherit}
@@ -71,12 +74,12 @@ fieldset{border:0;padding:0;margin:14px 0}legend{font-weight:700;padding:0}field
 <header class="bq-topo"><a class="bq-marca" href="/los.html" title="Voltar ao menu">B<b>&amp;</b>Q</a><div><h1>Sistema de cavas</h1><div class="bq-sub">Produção × faturamento por OT</div></div><button id="abre-menu" class="topo-b" aria-haspopup="dialog">☰ Importar</button><button id="atualiza" class="topo-b">↻ Atualizar</button></header>
 <div class="aviso" id="aviso" role="status" hidden><span id="aviso-t"></span><button id="aviso-b" hidden></button></div>
 <main>
-<section class="b" id="sec-tab" hidden><div class="linha"><h2>Tabelão de cavas</h2><button id="tb-excel">Exportar para Excel</button></div>
-<div class="fil"><select id="tb-per" aria-label="Período do tabelão"></select><select id="tb-reg" aria-label="Região do tabelão"></select><select id="tb-forn" aria-label="Fornecedor do tabelão"></select></div>
-<div class="scroll"><table id="tabelao"><thead><tr><th>Período<th>Região<th>Cavas produzidas<th>Cavas faturadas Cliente<th>Cavas pendentes<th>Fornecedor<th>Nota Fornecedor<th>N° NF<th>%<th>Verde</tr></thead><tbody></tbody><tfoot></tfoot></table></div>
-<p class="mut so-edita" style="margin-top:8px">Digite a Nota Fornecedor e o N° da NF em cada linha. Eles são gravados ao sair do campo.</p></section>
 <section class="b terra"><div id="vazio" class="vazio"><h2 id="vazio-t">Carregando os dados…</h2><p id="vazio-p"></p></div>
 <div id="painel" hidden><div class="nums" id="nums"></div><p class="leg">Cada vala é um mês de produção: a profundidade é o que foi produzido e a parte azul é o que já foi faturado, em qualquer mês. Toque em uma para filtrar.</p><div class="valas" id="valas"></div></div></section>
+<section class="b" id="sec-tab" hidden><div class="linha"><h2>Tabelão de cavas</h2><button id="tb-excel">Exportar para Excel</button></div>
+<div class="fil"><select id="tb-per" aria-label="Período do tabelão"></select><select id="tb-reg" aria-label="Região do tabelão"></select><select id="tb-forn" aria-label="Fornecedor do tabelão"></select></div>
+<div class="scroll rola" tabindex="0" role="region" aria-label="Tabelão, com rolagem"><table id="tabelao"><thead><tr><th>Período<th>Região<th>Cavas produzidas<th>Cavas faturadas Cliente<th>Cavas pendentes<th>Fornecedor<th>Nota Fornecedor<th>N° NF<th>%<th>Verde</tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+<p class="mut so-edita" style="margin-top:8px">Digite a Nota Fornecedor e o N° da NF em cada linha. Eles são gravados ao sair do campo.</p></section>
 <div id="corpo" hidden>
 <section class="b"><div class="linha"><h2>Conferência por OT</h2><button id="exportar">Exportar para Excel</button></div>
 <div class="fil"><input type="search" id="busca" placeholder="Buscar OT ou empresa" aria-label="Buscar OT ou empresa"><select id="s-per" aria-label="Período"></select><select id="s-emp" aria-label="Empresa"></select><select id="s-reg" aria-label="Região"></select><select id="s-modo" aria-label="Forma de comparar"><option value="ot">Comparar pela OT, em qualquer mês</option><option value="per">Comparar pela OT no mesmo mês</option></select><select id="s-fora" aria-label="Faturamento sem produção"><option value="">Só OTs que estão na produção</option><option value="1">Incluir OTs só do faturamento</option></select><select id="s-ord" aria-label="Ordem"><option value="dif">Maior diferença primeiro</option><option value="ot">Número da OT</option><option value="val">Maior valor primeiro</option></select></div>
