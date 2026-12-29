@@ -277,16 +277,20 @@ fieldset{border:0;padding:0;margin:14px 0}legend{font-weight:700;padding:0}field
   // O faturado de cada OT quita as cavas produzidas do mês mais antigo para o mais novo e nunca passa do produzido.
   function tabelao(prod, fat) {
     const F = new Map(), porOT = new Map(), g = new Map();
-    for (const [ot, , q] of fat) { const c = chaveOT(ot); F.set(c, (F.get(c) || 0) + q); }
+    const V = new Map(), semV = new Set();
+    for (const [ot, , q, v] of fat) { const c = chaveOT(ot); F.set(c, (F.get(c) || 0) + q); V.set(c, (V.get(c) || 0) + (v || 0)); if (v == null) semV.add(c); }
     for (const l of prod) { const c = chaveOT(l[0]); if (!porOT.has(c)) porOT.set(c, []); porOT.get(c).push(l); }
     for (const [c, ls] of porOT) {
       let resta = Math.max(0, F.get(c) || 0);
       for (const [, p, q, e, r, v] of [...ls].sort((a, b) => ordemPeriodo(a[1], b[1]))) {
         const k = [p, norm(r), norm(e)].join('|');
-        if (!g.has(k)) g.set(k, { k, per: p, reg: r || 'Sem região', forn: e || 'Sem fornecedor', prod: 0, fat: 0, val: 0, sv: 0 });
+        if (!g.has(k)) g.set(k, { k, per: p, reg: r || 'Sem região', forn: e || 'Sem fornecedor', prod: 0, fat: 0, val: 0, sv: 0, vf: 0, exc: 0 });
         const o = g.get(k), f = Math.min(resta, Math.max(0, q)); resta -= f;
         o.prod += q; o.fat += f; if (v == null) o.sv++; else o.val += v;
+        if (F.get(c) > 0) o.vf += (V.get(c) || 0) * f / F.get(c);
+        if (f > 0 && semV.has(c)) o.sf = true;
       }
+      if (resta > 0) { const [, p, , e, r] = [...ls].sort((a, b) => ordemPeriodo(a[1], b[1])).at(-1); g.get([p, norm(r), norm(e)].join('|')).exc += resta; }
     }
     return [...g.values()].map(o => ({ ...o, prod: arred(o.prod), fat: arred(o.fat), pend: arred(o.prod - o.fat), val: Math.round(o.val * 100) / 100 }))
       .sort((a, b) => ordemPeriodo(a.per, b.per) || a.reg.localeCompare(b.reg, 'pt-BR') || a.forn.localeCompare(b.forn, 'pt-BR'));
@@ -372,7 +376,7 @@ function desenhaTabelao(prod, fat) {
   }));
   rodapeTabelao();
 }
-for (const c of ['per', 'reg', 'forn']) $('tb-' + c).onchange = e => { T[c] = e.target.value; if (c === 'per') F.per = T.per ? 'p:' + T.per.slice(1) : ''; desenha(); };
+for (const c of ['per', 'reg', 'forn']) $('tb-' + c).onchange = e => { T[c] = e.target.value; desenha(); };
 $('tb-excel').onclick = () => {
   const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet([['Período', 'Região', 'Cavas produzidas', 'Cavas faturadas Cliente', 'Cavas pendentes', 'Fornecedor', 'Nota Fornecedor', 'N° NF', '%'],
     ...tbVistas.map(x => [mesAno(x.per), titulo(x.reg), x.prod, x.fat, x.pend, x.forn, valorNota(x), notas.get(x.k)?.nf || '', x.prod > 0 ? x.fat / x.prod : null])]);
@@ -411,23 +415,24 @@ function desenha() {
   const b = R.norm(F.busca), filtra = l => l.filter(x => (!F.emp || x.emp === F.emp) && (!F.reg || x.reg === F.reg) && (!b || R.norm(x.ot + ' ' + x.emp).includes(b)));
   const semSt = filtra(noPer);
 
-  const P = soma(semSt, 'prod'), Q = soma(semSt, 'fat'), falta = semSt.reduce((a, x) => a + Math.max(0, x.dif), 0);
-  const sv = soma(semSt, 'sv'), svf = soma(semSt, 'svf');
-  $('nums').replaceChildren(...[[nf.format(P), 'cavas produzidas'], [nf.format(Q), 'cavas faturadas'], [nf.format(falta), 'falta faturar'], [rs.format(soma(semSt, 'vp')), 'valor produzido' + (sv ? `, com ${nf.format(sv)} ${sv > 1 ? 'linhas' : 'linha'} sem valor` : '')], [rs.format(soma(semSt, 'val')), 'valor faturado' + (svf ? `, com ${nf.format(svf)} ${svf > 1 ? 'linhas' : 'linha'} sem valor` : '')]].map(([n, t]) => el('div', {}, el('div', { className: 'n', textContent: n }), t)));
+  // Cartões e valas usam as mesmas linhas e os mesmos filtros do tabelão.
+  const P = soma(tbVistas, 'prod'), Q = soma(tbVistas, 'fat'), sv = soma(tbVistas, 'sv'), exc = soma(tbVistas, 'exc');
+  $('nums').replaceChildren(...[[nf.format(P), 'cavas produzidas'], [nf.format(Q), 'cavas faturadas' + (exc ? `. Outras ${nf.format(exc)} foram faturadas além do produzido` : '')], [nf.format(P - Q), 'falta faturar'], [rs.format(soma(tbVistas, 'val')), 'valor produzido' + (sv ? `, com ${nf.format(sv)} ${sv > 1 ? 'linhas' : 'linha'} sem valor` : '')], [rs.format(soma(tbVistas, 'vf')), 'valor faturado das cavas produzidas' + (tbVistas.some(x => x.sf) ? '. Incompleto: há linhas do faturamento sem valor' : '')]].map(([n, t]) => el('div', {}, el('div', { className: 'n', textContent: n }), t)));
 
   // As valas são sempre por período e ignoram só o filtro de período.
-  const vp = new Map(pers.map(p => [p, { prod: 0, fat: 0 }]));
-  for (const x of filtra(base)) {
-    if (x.quita.length) for (const [p, q, f] of x.quita) { const v = vp.get(p); v.prod += q; v.fat += f; }
-    else { const v = vp.get(x.perF[0]); v.fat += x.fat; }
+  const vp = new Map();
+  for (const x of R.tabelao(prod, fat)) {
+    if ((T.reg && R.norm(x.reg) !== T.reg) || (T.forn && R.norm(x.forn) !== T.forn)) continue;
+    if (!vp.has(x.per)) vp.set(x.per, { prod: 0, fat: 0 });
+    const v = vp.get(x.per); v.prod += x.prod; v.fat += x.fat;
   }
-  const max = Math.max(1, ...[...vp.values()].flatMap(v => [v.prod, v.fat]));
-  $('valas').replaceChildren(...[...vp].map(([p, v]) => {
-    const fundo = Math.max(v.prod, v.fat, 0), c = el('span', { className: 'cava' }), ch = el('span', { className: 'cheio' });
-    c.style.height = fundo / max * 100 + '%'; ch.style.height = fundo ? Math.max(0, v.fat) / fundo * 100 + '%' : 0; c.append(ch);
-    const bt = el('button', { className: 'vala', type: 'button', onclick: () => { const ligar = F.per !== 'p:' + p; F.per = ligar ? 'p:' + p : ''; T.per = ligar ? 'p' + p : ''; muda(); } },
+  const max = Math.max(1, ...[...vp.values()].map(v => v.prod));
+  $('valas').replaceChildren(...[...vp].sort((a, c) => R.ordemPeriodo(a[0], c[0])).map(([p, v]) => {
+    const fundo = Math.max(v.prod, 0), c = el('span', { className: 'cava' }), ch = el('span', { className: 'cheio' });
+    c.style.height = fundo / max * 100 + '%'; ch.style.height = fundo ? v.fat / fundo * 100 + '%' : 0; c.append(ch);
+    const bt = el('button', { className: 'vala', type: 'button', onclick: () => { T.per = T.per === 'p' + p ? '' : 'p' + p; muda(); } },
       el('span', { className: 'poco' }, c), el('strong', { textContent: R.nomePeriodo(p) }), el('small', { textContent: `${nf.format(v.fat)} de ${nf.format(v.prod)}` }));
-    bt.setAttribute('aria-pressed', F.per === 'p:' + p); return bt;
+    bt.setAttribute('aria-pressed', T.per === 'p' + p); return bt;
   }));
 
   $('st').replaceChildren(...[['', 'Todas'], ...Object.entries(SIT).filter(([k]) => k !== 'semprod' || fora)].map(([k, t]) => {
