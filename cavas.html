@@ -20,6 +20,13 @@ button.l{border:0;background:none;padding:4px;color:var(--bq-vermelho)}
 .topo-b{margin-left:auto;background:transparent;color:#fff;border-color:#475569}
 :focus-visible{outline:3px solid #60a5fa;outline-offset:2px}[hidden]{display:none!important}
 .so-ver .so-edita{display:none}
+.topo-b+.topo-b{margin-left:8px}
+/* menu lateral: importação e planilhas enviadas */
+dialog#menu{margin:0 auto 0 0;width:min(380px,100vw);height:100dvh;max-height:100dvh;border-radius:0 14px 14px 0;overflow-y:auto}
+#menu .b{width:auto;margin:14px 0 0;padding:0;border:0}#menu .envio{grid-template-columns:minmax(0,1fr)}
+#menu .stack thead{display:none}#menu .stack tr{display:block;padding-block:8px;border-bottom:1px solid var(--bq-borda)}#menu .stack td{display:block;border:0;padding:2px 0;text-align:start}#menu .stack td::before{content:attr(data-l) ": ";float:none;width:auto;margin:0;color:#475569}#menu .stack td[data-l=""]::before{content:none}
+/* por enquanto a tela mostra só os gráficos e o tabelão; apague esta linha para voltar a conferência por OT e o resumo */
+#corpo{display:none}
 .envio{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .zona{position:relative;border:2px dashed #94a3b8;border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;align-items:flex-start;cursor:pointer}
 .zona:hover,.zona.sobre{border-color:var(--bq-azul);background:#eff6ff}.zona:focus-within{outline:3px solid #60a5fa}
@@ -48,6 +55,9 @@ td{padding:7px 8px;border-bottom:1px solid var(--bq-borda);overflow-wrap:anywher
 [class^="s-"]{font-weight:700}.s-ok{color:#15803d}.s-parcial{color:#b45309}.s-nao,.s-mais,.s-semprod{color:#b91c1c}
 .mut{color:#475569}
 #tabelao{font-size:14px;min-width:980px}#tabelao th{background:#356854;color:#fff;text-align:center;font-size:13px}#tabelao td{text-align:center;white-space:nowrap;padding:4px 8px;border-bottom:1px solid #c9d8c5}
+/* o tabelão rola dentro da própria caixa; cabeçalho e total ficam sempre à vista */
+.rola{max-height:min(62vh,560px);overflow:auto;border:1px solid var(--bq-borda);border-radius:8px;scroll-padding:52px 0 44px}
+#tabelao{border-collapse:separate;border-spacing:0}#tabelao th{position:sticky;top:0;z-index:2}#tabelao tfoot td{position:sticky;bottom:0;z-index:2;border-top:2px solid #356854}
 #tabelao tr.verde td{background:#d9ead3}#tabelao tfoot td{font-weight:800;background:#f1f5f9;padding-block:9px}
 .chip{display:block;border-radius:20px;padding:3px 12px;text-align:left;white-space:nowrap}
 #tabelao input[type=text]{width:100%;min-width:120px;min-height:32px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font:inherit;text-align:center;padding:3px 6px}#tabelao input.erro{border:2px solid #b91c1c}#tabelao input:disabled{border-color:transparent;background:none;color:inherit}
@@ -61,19 +71,15 @@ fieldset{border:0;padding:0;margin:14px 0}legend{font-weight:700;padding:0}field
 </style>
 </head>
 <body>
-<header class="bq-topo"><a class="bq-marca" href="/los.html" title="Voltar ao menu">B<b>&amp;</b>Q</a><div><h1>Sistema de cavas</h1><div class="bq-sub">Produção × faturamento por OT</div></div><button id="atualiza" class="topo-b">↻ Atualizar</button></header>
-<section class="b so-edita"><div class="envio">
-<label class="zona" id="z-prod"><b>Produção</b><span>OT, período, quantidade e empresa. Região e valor entram se existirem.</span><span id="u-prod"></span><span class="bt">Escolher planilha</span><input type="file" id="f-prod" accept=".xlsx,.xls,.xlsm,.xlsb,.ods,.csv,.txt"></label>
-<label class="zona" id="z-fat"><b>Faturamento</b><span>OT ou obra, período, quantidade e valor. Só os serviços de cava entram.</span><span id="u-fat"></span><span class="bt">Escolher planilha</span><input type="file" id="f-fat" accept=".xlsx,.xls,.xlsm,.xlsb,.ods,.csv,.txt"></label>
-</div></section>
+<header class="bq-topo"><a class="bq-marca" href="/los.html" title="Voltar ao menu">B<b>&amp;</b>Q</a><div><h1>Sistema de cavas</h1><div class="bq-sub">Produção × faturamento por OT</div></div><button id="abre-menu" class="topo-b" aria-haspopup="dialog">☰ Importar</button><button id="atualiza" class="topo-b">↻ Atualizar</button></header>
 <div class="aviso" id="aviso" role="status" hidden><span id="aviso-t"></span><button id="aviso-b" hidden></button></div>
 <main>
-<section class="b" id="sec-tab" hidden><div class="linha"><h2>Tabelão de cavas</h2><button id="tb-excel">Exportar para Excel</button></div>
-<div class="fil"><select id="tb-per" aria-label="Período do tabelão"></select><select id="tb-reg" aria-label="Região do tabelão"></select><select id="tb-forn" aria-label="Fornecedor do tabelão"></select></div>
-<div class="scroll"><table id="tabelao"><thead><tr><th>Período<th>Região<th>Cavas produzidas<th>Cavas faturadas Cliente<th>Cavas pendentes<th>Fornecedor<th>Nota Fornecedor<th>N° NF<th>%<th>Verde</tr></thead><tbody></tbody><tfoot></tfoot></table></div>
-<p class="mut so-edita" style="margin-top:8px">Digite a Nota Fornecedor e o N° da NF em cada linha. Eles são gravados ao sair do campo.</p></section>
 <section class="b terra"><div id="vazio" class="vazio"><h2 id="vazio-t">Carregando os dados…</h2><p id="vazio-p"></p></div>
 <div id="painel" hidden><div class="nums" id="nums"></div><p class="leg">Cada vala é um mês de produção: a profundidade é o que foi produzido e a parte azul é o que já foi faturado, em qualquer mês. Toque em uma para filtrar.</p><div class="valas" id="valas"></div></div></section>
+<section class="b" id="sec-tab" hidden><div class="linha"><h2>Tabelão de cavas</h2><button id="tb-excel">Exportar para Excel</button></div>
+<div class="fil"><select id="tb-per" aria-label="Período do tabelão"></select><select id="tb-reg" aria-label="Região do tabelão"></select><select id="tb-forn" aria-label="Fornecedor do tabelão"></select></div>
+<div class="scroll rola" tabindex="0" role="region" aria-label="Tabelão, com rolagem"><table id="tabelao"><thead><tr><th>Período<th>Região<th>Cavas produzidas<th>Cavas faturadas Cliente<th>Cavas pendentes<th>Fornecedor<th>Nota Fornecedor<th>N° NF<th>%<th>Verde</tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+<p class="mut so-edita" style="margin-top:8px">Digite a Nota Fornecedor e o N° da NF em cada linha. Eles são gravados ao sair do campo.</p></section>
 <div id="corpo" hidden>
 <section class="b"><div class="linha"><h2>Conferência por OT</h2><button id="exportar">Exportar para Excel</button></div>
 <div class="fil"><input type="search" id="busca" placeholder="Buscar OT ou empresa" aria-label="Buscar OT ou empresa"><select id="s-per" aria-label="Período"></select><select id="s-emp" aria-label="Empresa"></select><select id="s-reg" aria-label="Região"></select><select id="s-modo" aria-label="Forma de comparar"><option value="ot">Comparar pela OT, em qualquer mês</option><option value="per">Comparar pela OT no mesmo mês</option></select><select id="s-fora" aria-label="Faturamento sem produção"><option value="">Só OTs que estão na produção</option><option value="1">Incluir OTs só do faturamento</option></select><select id="s-ord" aria-label="Ordem"><option value="dif">Maior diferença primeiro</option><option value="ot">Número da OT</option><option value="val">Maior valor primeiro</option></select></div>
@@ -82,8 +88,14 @@ fieldset{border:0;padding:0;margin:14px 0}legend{font-weight:700;padding:0}field
 <p id="tab-v" class="mut" style="padding:18px 0" hidden>Nenhuma OT com esses filtros.</p><p style="margin-top:12px"><button id="mais" hidden></button></p></section>
 <section class="b alt"><h2>Resumo por empresa</h2><table class="stack" id="emp" style="margin-top:12px"><thead><tr><th>Empresa<th class="r">OTs<th class="r">Produzido<th class="r">Faturado<th class="r">Diferença<th class="r">Valor produzido<th class="r">Valor faturado</tr></thead><tbody></tbody></table></section>
 </div>
-<section class="b" id="sec-env" hidden><h2>Planilhas enviadas</h2><table class="stack" id="env" style="margin-top:12px"><thead><tr><th>Arquivo<th>Tipo<th>Enviada em<th>Períodos<th class="r">Linhas<th></tr></thead><tbody></tbody></table></section>
 </main>
+<dialog id="menu" aria-labelledby="menu-t"><div class="linha"><h2 id="menu-t">Importar planilhas</h2><button id="fecha-menu" aria-label="Fechar menu">✕</button></div>
+<section class="b so-edita"><div class="envio">
+<label class="zona" id="z-prod"><b>Produção</b><span>OT, período, quantidade e empresa. Região e valor entram se existirem.</span><span id="u-prod"></span><span class="bt">Escolher planilha</span><input type="file" id="f-prod" accept=".xlsx,.xls,.xlsm,.xlsb,.ods,.csv,.txt"></label>
+<label class="zona" id="z-fat"><b>Faturamento</b><span>OT ou obra, período, quantidade e valor. Só os serviços de cava entram.</span><span id="u-fat"></span><span class="bt">Escolher planilha</span><input type="file" id="f-fat" accept=".xlsx,.xls,.xlsm,.xlsb,.ods,.csv,.txt"></label>
+</div></section>
+<section class="b" id="sec-env" hidden><h2>Planilhas enviadas</h2><table class="stack" id="env" style="margin-top:12px"><thead><tr><th>Arquivo<th>Tipo<th>Enviada em<th>Períodos<th class="r">Linhas<th></tr></thead><tbody></tbody></table></section>
+</dialog>
 <dialog id="dlg" aria-labelledby="dlg-t"><h2 id="dlg-t"></h2><p id="dlg-a" class="mut"></p>
 <div class="map" id="map"></div><div class="res" id="res" role="status"></div>
 <fieldset id="servicos"><legend>Quais serviços contam como cava?</legend><div id="srv-l"></div></fieldset>
@@ -268,16 +280,20 @@ fieldset{border:0;padding:0;margin:14px 0}legend{font-weight:700;padding:0}field
   // O faturado de cada OT quita as cavas produzidas do mês mais antigo para o mais novo e nunca passa do produzido.
   function tabelao(prod, fat) {
     const F = new Map(), porOT = new Map(), g = new Map();
-    for (const [ot, , q] of fat) { const c = chaveOT(ot); F.set(c, (F.get(c) || 0) + q); }
+    const V = new Map(), semV = new Set();
+    for (const [ot, , q, v] of fat) { const c = chaveOT(ot); F.set(c, (F.get(c) || 0) + q); V.set(c, (V.get(c) || 0) + (v || 0)); if (v == null) semV.add(c); }
     for (const l of prod) { const c = chaveOT(l[0]); if (!porOT.has(c)) porOT.set(c, []); porOT.get(c).push(l); }
     for (const [c, ls] of porOT) {
       let resta = Math.max(0, F.get(c) || 0);
       for (const [, p, q, e, r, v] of [...ls].sort((a, b) => ordemPeriodo(a[1], b[1]))) {
         const k = [p, norm(r), norm(e)].join('|');
-        if (!g.has(k)) g.set(k, { k, per: p, reg: r || 'Sem região', forn: e || 'Sem fornecedor', prod: 0, fat: 0, val: 0, sv: 0 });
+        if (!g.has(k)) g.set(k, { k, per: p, reg: r || 'Sem região', forn: e || 'Sem fornecedor', prod: 0, fat: 0, val: 0, sv: 0, vf: 0, exc: 0 });
         const o = g.get(k), f = Math.min(resta, Math.max(0, q)); resta -= f;
         o.prod += q; o.fat += f; if (v == null) o.sv++; else o.val += v;
+        if (F.get(c) > 0) o.vf += (V.get(c) || 0) * f / F.get(c);
+        if (f > 0 && semV.has(c)) o.sf = true;
       }
+      if (resta > 0) { const [, p, , e, r] = [...ls].sort((a, b) => ordemPeriodo(a[1], b[1])).at(-1); g.get([p, norm(r), norm(e)].join('|')).exc += resta; }
     }
     return [...g.values()].map(o => ({ ...o, prod: arred(o.prod), fat: arred(o.fat), pend: arred(o.prod - o.fat), val: Math.round(o.val * 100) / 100 }))
       .sort((a, b) => ordemPeriodo(a.per, b.per) || a.reg.localeCompare(b.reg, 'pt-BR') || a.forn.localeCompare(b.forn, 'pt-BR'));
@@ -298,8 +314,6 @@ const TAM = 1000, POR_VEZ = 100;
 let envios = [], pronto = false, limite = POR_VEZ, ocupado = false, pend = null, vistas = [];
 const linhasDe = new Map();
 const F = { per: '', emp: '', reg: '', modo: 'ot', fora: '', ord: 'dif', st: '', busca: '' };
-try { Object.assign(F, JSON.parse(localStorage.getItem('cavas-filtros-2') || '{}')); } catch {}
-const guarda = () => { try { localStorage.setItem('cavas-filtros-2', JSON.stringify(F)); } catch {} };
 
 function aviso(t, botao, acao) {
   $('aviso').hidden = !t; $('aviso-t').textContent = t || '';
@@ -384,7 +398,7 @@ function desenha() {
   }
   if (!tem) {
     $('sec-tab').hidden = true;
-    if (pronto) { $('vazio-t').textContent = 'Nenhuma planilha enviada ainda'; $('vazio-p').textContent = 'Comece por qualquer uma das duas. A página encontra as colunas sozinha e mostra uma prévia antes de salvar.'; }
+    if (pronto) { $('vazio-t').textContent = 'Nenhuma planilha enviada ainda'; $('vazio-p').textContent = 'Abra o menu ☰ Importar e comece por qualquer uma das duas. A página encontra as colunas sozinha e mostra uma prévia antes de salvar.'; }
     return;
   }
   const prod = R.valendo(envios, 'prod'), fat = R.valendo(envios, 'fat');
@@ -404,23 +418,24 @@ function desenha() {
   const b = R.norm(F.busca), filtra = l => l.filter(x => (!F.emp || x.emp === F.emp) && (!F.reg || x.reg === F.reg) && (!b || R.norm(x.ot + ' ' + x.emp).includes(b)));
   const semSt = filtra(noPer);
 
-  const P = soma(semSt, 'prod'), Q = soma(semSt, 'fat'), falta = semSt.reduce((a, x) => a + Math.max(0, x.dif), 0);
-  const sv = soma(semSt, 'sv'), svf = soma(semSt, 'svf');
-  $('nums').replaceChildren(...[[nf.format(P), 'cavas produzidas'], [nf.format(Q), 'cavas faturadas'], [nf.format(falta), 'falta faturar'], [rs.format(soma(semSt, 'vp')), 'valor produzido' + (sv ? `, com ${nf.format(sv)} ${sv > 1 ? 'linhas' : 'linha'} sem valor` : '')], [rs.format(soma(semSt, 'val')), 'valor faturado' + (svf ? `, com ${nf.format(svf)} ${svf > 1 ? 'linhas' : 'linha'} sem valor` : '')]].map(([n, t]) => el('div', {}, el('div', { className: 'n', textContent: n }), t)));
+  // Cartões e valas usam as mesmas linhas e os mesmos filtros do tabelão.
+  const P = soma(tbVistas, 'prod'), Q = soma(tbVistas, 'fat'), sv = soma(tbVistas, 'sv'), exc = soma(tbVistas, 'exc');
+  $('nums').replaceChildren(...[[nf.format(P), 'cavas produzidas'], [nf.format(Q), 'cavas faturadas' + (exc ? `. Outras ${nf.format(exc)} foram faturadas além do produzido` : '')], [nf.format(P - Q), 'falta faturar'], [rs.format(soma(tbVistas, 'val')), 'valor produzido' + (sv ? `, com ${nf.format(sv)} ${sv > 1 ? 'linhas' : 'linha'} sem valor` : '')], [rs.format(soma(tbVistas, 'vf')), 'valor faturado das cavas produzidas' + (tbVistas.some(x => x.sf) ? '. Incompleto: há linhas do faturamento sem valor' : '')]].map(([n, t]) => el('div', {}, el('div', { className: 'n', textContent: n }), t)));
 
   // As valas são sempre por período e ignoram só o filtro de período.
-  const vp = new Map(pers.map(p => [p, { prod: 0, fat: 0 }]));
-  for (const x of filtra(base)) {
-    if (x.quita.length) for (const [p, q, f] of x.quita) { const v = vp.get(p); v.prod += q; v.fat += f; }
-    else { const v = vp.get(x.perF[0]); v.fat += x.fat; }
+  const vp = new Map();
+  for (const x of R.tabelao(prod, fat)) {
+    if ((T.reg && R.norm(x.reg) !== T.reg) || (T.forn && R.norm(x.forn) !== T.forn)) continue;
+    if (!vp.has(x.per)) vp.set(x.per, { prod: 0, fat: 0 });
+    const v = vp.get(x.per); v.prod += x.prod; v.fat += x.fat;
   }
-  const max = Math.max(1, ...[...vp.values()].flatMap(v => [v.prod, v.fat]));
-  $('valas').replaceChildren(...[...vp].map(([p, v]) => {
-    const fundo = Math.max(v.prod, v.fat, 0), c = el('span', { className: 'cava' }), ch = el('span', { className: 'cheio' });
-    c.style.height = fundo / max * 100 + '%'; ch.style.height = fundo ? Math.max(0, v.fat) / fundo * 100 + '%' : 0; c.append(ch);
-    const bt = el('button', { className: 'vala', type: 'button', onclick: () => { F.per = F.per === 'p:' + p ? '' : 'p:' + p; muda(); } },
+  const max = Math.max(1, ...[...vp.values()].map(v => v.prod));
+  $('valas').replaceChildren(...[...vp].sort((a, c) => R.ordemPeriodo(a[0], c[0])).map(([p, v]) => {
+    const fundo = Math.max(v.prod, 0), c = el('span', { className: 'cava' }), ch = el('span', { className: 'cheio' });
+    c.style.height = fundo / max * 100 + '%'; ch.style.height = fundo ? v.fat / fundo * 100 + '%' : 0; c.append(ch);
+    const bt = el('button', { className: 'vala', type: 'button', onclick: () => { T.per = T.per === 'p' + p ? '' : 'p' + p; muda(); } },
       el('span', { className: 'poco' }, c), el('strong', { textContent: R.nomePeriodo(p) }), el('small', { textContent: `${nf.format(v.fat)} de ${nf.format(v.prod)}` }));
-    bt.setAttribute('aria-pressed', F.per === 'p:' + p); return bt;
+    bt.setAttribute('aria-pressed', T.per === 'p' + p); return bt;
   }));
 
   $('st').replaceChildren(...[['', 'Todas'], ...Object.entries(SIT).filter(([k]) => k !== 'semprod' || fora)].map(([k, t]) => {
@@ -449,7 +464,7 @@ function desenha() {
     return el('tr', {}, celula(e.nome, 'Arquivo'), celula(R.TIPOS[e.tipo].nome, 'Tipo'), celula(new Date(e.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) + (e.por ? ' · ' + e.por : ''), 'Enviada em'), celula(meses(e.periodos), 'Períodos'), celula(nf.format(e.linhas.length), 'Linhas', 'r'), ac);
   }));
 }
-function muda() { limite = POR_VEZ; guarda(); desenha(); }
+function muda() { limite = POR_VEZ; desenha(); }
 for (const [i, c] of [['s-per', 'per'], ['s-emp', 'emp'], ['s-reg', 'reg'], ['s-modo', 'modo'], ['s-fora', 'fora'], ['s-ord', 'ord']]) $(i).onchange = e => { F[c] = e.target.value; muda(); };
 let espera; $('busca').oninput = e => { F.busca = e.target.value; clearTimeout(espera); espera = setTimeout(muda, 180); };
 $('mais').onclick = () => { limite += POR_VEZ; desenha(); };
@@ -457,6 +472,7 @@ $('mais').onclick = () => { limite += POR_VEZ; desenha(); };
 /* ---------- leitura do arquivo ---------- */
 async function abre(tipo, arq) {
   if (!arq || ocupado) return;
+  $('menu').close();
   if (!pronto) return aviso('Aguarde os dados carregarem antes de enviar.');
   if (!window.XLSX) return aviso('Não consegui carregar o leitor de Excel. Atualize a página.');
   aviso(`Lendo ${arq.name}…`);
@@ -519,6 +535,9 @@ for (const t of ['prod', 'fat']) {
   z.ondrop = e => { e.preventDefault(); z.classList.remove('sobre'); abre(t, e.dataTransfer.files[0]); };
 }
 for (const ev of ['dragover', 'drop']) addEventListener(ev, e => e.preventDefault());
+$('abre-menu').onclick = () => $('menu').showModal();
+$('fecha-menu').onclick = () => $('menu').close();
+$('menu').onclick = e => { if (e.target === $('menu') && e.offsetX > $('menu').offsetWidth) $('menu').close(); };
 $('cancela').onclick = () => $('dlg').close();
 $('dlg').oncancel = e => { if (ocupado) e.preventDefault(); };
 
@@ -533,7 +552,7 @@ async function salva() {
     // A função grava o envio e as linhas juntos: ou entra tudo, ou nada.
     const id = checa(await db.rpc('cavas_enviar', { p_tipo: tipo, p_nome: nome, p_modo: modo, p_periodos: periodos, p_linhas: linhas.map(l => paraBanco(tipo, l)) }));
     linhasDe.set(id, linhas);
-    F.per = F.st = F.emp = F.reg = F.busca = ''; limite = POR_VEZ; guarda(); $('dlg').close();
+    F.per = F.st = F.emp = F.reg = F.busca = ''; limite = POR_VEZ; $('dlg').close();
     aviso(`${nome} enviada: ${nf.format(linhas.length)} linhas.`); await carrega();
   } catch (e) { console.error(e); $('res').replaceChildren(el('strong', { textContent: erroDe(e) })); }
   finally { ocupado = false; $('salva').disabled = $('cancela').disabled = false; $('salva').textContent = 'Enviar planilha'; }
@@ -543,8 +562,8 @@ async function remove(e, bt) {
   bt.disabled = true; bt.textContent = 'Removendo…';
   try {
     if (!checa(await db.from('cavas_envios').delete().eq('id', e.id).select('id')).length) throw new Error('a planilha não foi removida');
-    linhasDe.delete(e.id); aviso(`${e.nome} removida.`); await carrega();
-  } catch (x) { console.error(x); aviso(erroDe(x)); desenha(); }
+    linhasDe.delete(e.id); $('menu').close(); aviso(`${e.nome} removida.`); await carrega();
+  } catch (x) { console.error(x); $('menu').close(); aviso(erroDe(x)); desenha(); }
 }
 async function linhasEnvio(e) {
   if (linhasDe.has(e.id)) return linhasDe.get(e.id);
