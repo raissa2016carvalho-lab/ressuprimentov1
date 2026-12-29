@@ -209,7 +209,7 @@ Duas planilhas são enviadas pela própria tela (Excel ou CSV), com prévia das 
   aparece junta ("A + B"), já que o faturamento não traz a empresa.
 - Reenvio do mesmo período: "trocar" (o envio novo vale no lugar dos anteriores nesses meses, sem apagar) ou "somar". Remover o envio
   novo faz o anterior voltar a valer.
-- **Tela de análise** (parte de cima): filtros de período (mês ou ano), região e fornecedor valem para a tela toda, inclusive o tabelão.
+- **Tela de análise** (parte de cima): filtros de período (mês, ano ou entre dois meses), região e fornecedor valem para a tela toda, inclusive o tabelão.
   Mostra os indicadores, a produção por mês, por região e por fornecedor (faturado × falta faturar), há quanto tempo falta faturar e as OTs
   com mais cavas a faturar (a lista completa sai em Excel). Clicar em um mês, região ou fornecedor filtra. Tudo sai das linhas do tabelão.
 - **Tabelão** (abaixo da análise; rola dentro da própria caixa, com cabeçalho e total fixos): uma linha por mês de produção × região × fornecedor (= empresa da produção). Faturadas = o que o

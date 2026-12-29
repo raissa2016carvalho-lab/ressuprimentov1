@@ -90,7 +90,7 @@ fieldset{border:0;padding:0;margin:14px 0}legend{font-weight:700;padding:0}field
 <main>
 <section class="b" id="vazio"><div class="vazio"><h2 id="vazio-t">Carregando os dados…</h2><p id="vazio-p"></p></div></section>
 <div id="painel" hidden>
-<div class="filtros"><label>Período<select id="tb-per"></select></label><label>Região<select id="tb-reg"></select></label><label>Fornecedor<select id="tb-forn"></select></label><button id="limpa" hidden>Limpar filtros</button><span id="filtro-t" role="status"></span></div>
+<div class="filtros"><label>Período<select id="tb-per"></select></label><label id="l-de" hidden>De<select id="tb-de"></select></label><label id="l-ate" hidden>Até<select id="tb-ate"></select></label><label>Região<select id="tb-reg"></select></label><label>Fornecedor<select id="tb-forn"></select></label><button id="limpa" hidden>Limpar filtros</button><span id="filtro-t" role="status"></span></div>
 <div class="grade"><div class="nums" id="nums"></div>
 <section class="quadro largo"><div class="linha"><h2>Produção por mês</h2><div class="leg"><span><i class="c-fat"></i>Já faturado</span><span><i class="c-pen"></i>Falta faturar</span></div></div><p class="sub">Cavas produzidas em cada mês e o percentual já faturado. Clique em um mês para filtrar a tela.</p><div class="colunas"><div class="eixo" id="eixo" aria-hidden="true"></div><div class="valas" id="valas"></div></div></section>
 <section class="quadro"><h2>Por região</h2><p class="sub">Cavas produzidas e percentual faturado. Clique para filtrar.</p><div id="q-reg"></div></section>
@@ -361,11 +361,11 @@ const mesAno = p => { const m = /^(\d{4})-(\d\d)$/.exec(p); return m ? `${NOMES_
 const titulo = s => s.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()).replace(/ (D[aeo]s?|E) /g, m => m.toLowerCase());
 const CORES = { atlantico: '#dde5c3', bahia: '#d6e6fc', metropolitana: '#e4e4e8', norte: '#d3ecec', klc: '#d0dbea', arf: '#ece3d8', wagner: '#aac4de' };
 const cor = s => { const n = R.norm(s); if (CORES[n]) return CORES[n]; let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h} 45% 87%)`; };
-const T = { per: '', reg: '', forn: '' };
+const T = { per: '', de: '', ate: '', volta: '', reg: '', forn: '' };
 let notas = new Map(), tbVistas = [], tbTodas = [];
 const anoDe = p => /^\d{4}-\d\d$/.test(p) ? p.slice(0, 4) : '';
 // Cada gráfico ignora o próprio filtro (menos), para continuar mostrando as outras opções ao lado da escolhida.
-const passa = (x, menos) => (!T.per || (T.per[0] === 'a' ? 'a' + anoDe(x.per) === T.per : menos === 'mes' || 'p' + x.per === T.per)) && (menos === 'reg' || !T.reg || R.norm(x.reg) === T.reg) && (menos === 'forn' || !T.forn || R.norm(x.forn) === T.forn);
+const passa = (x, menos) => (!T.per || (T.per === 'e' ? !!anoDe(x.per) && x.per >= T.de && x.per <= T.ate : T.per[0] === 'a' ? 'a' + anoDe(x.per) === T.per : menos === 'mes' || 'p' + x.per === T.per)) && (menos === 'reg' || !T.reg || R.norm(x.reg) === T.reg) && (menos === 'forn' || !T.forn || R.norm(x.forn) === T.forn);
 const valorNota = x => notas.get(x.k)?.valor ?? null;
 const pct = (f, p) => p > 0 ? Math.round(f / p * 100) + '%' : '–';
 async function gravaNota(x, muda, campo) {
@@ -384,7 +384,13 @@ function rodapeTabelao() {
 function desenhaTabelao(prod, fat) {
   const todas = R.tabelao(prod, fat); $('sec-tab').hidden = !todas.length;
   const unicos = (f, nome) => [...new Map(todas.map(x => [f(x), nome(x)]))];
-  T.per = opcoes($('tb-per'), [['', 'Todos os períodos'], ...[...new Set(todas.map(x => anoDe(x.per)).filter(Boolean))].reverse().map(a => ['a' + a, 'Ano de ' + a]), ...unicos(x => 'p' + x.per, x => mesAno(x.per)).reverse()], T.per);
+  const mm = [...new Set(todas.map(x => x.per).filter(anoDe))].sort();
+  T.per = opcoes($('tb-per'), [['', 'Todos os períodos'], ...(mm.length > 1 ? [['e', 'Entre dois meses…']] : []), ...[...new Set(todas.map(x => anoDe(x.per)).filter(Boolean))].reverse().map(a => ['a' + a, 'Ano de ' + a]), ...unicos(x => 'p' + x.per, x => mesAno(x.per)).reverse()], T.per);
+  $('l-de').hidden = $('l-ate').hidden = T.per !== 'e';
+  if (T.per === 'e') {
+    const o = mm.map(p => [p, mesAno(p)]);
+    T.de = opcoes($('tb-de'), o, mm.includes(T.de) ? T.de : mm[0]); T.ate = opcoes($('tb-ate'), o, mm.includes(T.ate) ? T.ate : mm.at(-1));
+  }
   const az = (a, b) => a[1].localeCompare(b[1], 'pt-BR');
   T.reg = opcoes($('tb-reg'), [['', 'Todas as regiões'], ...unicos(x => R.norm(x.reg), x => titulo(x.reg)).sort(az)], T.reg);
   T.forn = opcoes($('tb-forn'), [['', 'Todos os fornecedores'], ...unicos(x => R.norm(x.forn), x => x.forn).sort(az)], T.forn);
@@ -406,8 +412,11 @@ function desenhaTabelao(prod, fat) {
   }));
   rodapeTabelao();
 }
-for (const c of ['per', 'reg', 'forn']) $('tb-' + c).onchange = e => { T[c] = e.target.value; desenha(); };
-$('limpa').onclick = () => { T.per = T.reg = T.forn = ''; desenha(); $('tb-per').focus(); };
+for (const c of ['per', 'reg', 'forn']) $('tb-' + c).onchange = e => { T[c] = e.target.value; if (c === 'per') T.volta = ''; desenha(); };
+// Se o início passar do fim (ou o contrário), o outro mês acompanha.
+$('tb-de').onchange = e => { T.de = e.target.value; if (T.de > T.ate) T.ate = T.de; desenha(); };
+$('tb-ate').onchange = e => { T.ate = e.target.value; if (T.ate < T.de) T.de = T.ate; desenha(); };
+$('limpa').onclick = () => { T.per = T.de = T.ate = T.volta = T.reg = T.forn = ''; desenha(); $('tb-per').focus(); };
 $('tb-excel').onclick = () => {
   const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet([['Período', 'Região', 'Cavas produzidas', 'Cavas faturadas Cliente', 'Cavas pendentes', 'Fornecedor', 'Nota Fornecedor', 'N° NF', '%'],
     ...tbVistas.map(x => [mesAno(x.per), titulo(x.reg), x.prod, x.fat, x.pend, x.forn, valorNota(x), notas.get(x.k)?.nf || '', x.prod > 0 ? x.fat / x.prod : null])]);
@@ -461,7 +470,7 @@ function desenhaAnalise() {
   $('valas').replaceChildren(...ms.map((x, i) => {
     const poco = el('span', { className: 'poco' }), ano = anoDe(x.k);
     for (const [c, q] of [['c-pen', x.prod - x.fat], ['c-fat', x.fat]]) if (q > 0) { const b = el('i', { className: c }); b.style.height = Math.max(2, q / topo * 206) + 'px'; poco.append(b); }
-    const bt = el('button', { className: 'vala', type: 'button', onclick: () => { T.per = T.per === 'p' + x.k ? '' : 'p' + x.k; desenha(); } }, poco,
+    const bt = el('button', { className: 'vala', type: 'button', onclick: () => { if (T.per === 'p' + x.k) { T.per = T.volta; T.volta = ''; } else { if (T.per[0] !== 'p') T.volta = T.per; T.per = 'p' + x.k; } desenha(); } }, poco,
       el('strong', { textContent: ano ? R.nomePeriodo(x.k).slice(0, 3) : x.nome }), el('small', { textContent: pct(x.fat, x.prod) }), el('small', { textContent: ano && (!i || anoDe(ms[i - 1].k) !== ano) ? ano : '' }));
     bt.setAttribute('aria-pressed', T.per === 'p' + x.k); dica(bt, resumo(x)); return bt;
   }));
