@@ -198,3 +198,21 @@ Sem nota lançada e achada pelo valor → "NFS-e nº chegou · falta lançar". S
   CANCELADO; chamado = o digitado ou números de 5–6 dígitos da observação do pedido / histórico do título que existem no GLPI.
 - Carga inicial (07/12/2026): CC/contratos e os campos manuais da planilha de 30/11/2026 (175 linhas; chave `P|filial|pedido`
   ou `T|filial|número do título`, sem zeros à esquerda).
+
+## cavas.html — Sistema de cavas (dez/2026, com login, painel "cavas")
+Duas planilhas são enviadas pela própria tela (Excel ou CSV), com prévia das colunas antes de gravar:
+- **Produção**: OT, período, quantidade e empresa (região e valor são opcionais).
+- **Faturamento**: obra (= OT), janela de faturamento, quantidade, valor líquido e serviço (coluna "texto"). Vem com todos os serviços;
+  entram só os marcados na prévia. Padrão: "ESCAV ROCHA" (103). "ESCAVAÇÃO COM EQUIPE/EQPTO ESPECIAL" (708) vem desmarcado.
+- Os cabeçalhos dos exemplos vieram sem a letra R (EMPESA, PEIODO, OBA); a leitura aceita com e sem.
+- Cruzamento pela OT em qualquer mês, porque o faturamento sai depois da produção (há opção "no mesmo mês"). OT com duas empresas
+  aparece junta ("A + B"), já que o faturamento não traz a empresa.
+- Reenvio do mesmo período: "trocar" (o envio novo vale no lugar dos anteriores nesses meses, sem apagar) ou "somar". Remover o envio
+  novo faz o anterior voltar a valer.
+- **Tela de análise** (parte de cima): filtros de período (mês, ano ou entre dois meses), região e fornecedor valem para a tela toda, inclusive o tabelão.
+  Mostra os indicadores, a produção por mês, por região e por fornecedor (faturado × falta faturar), há quanto tempo falta faturar e as OTs
+  com mais cavas a faturar (a lista completa sai em Excel). Clicar em um mês, região ou fornecedor filtra. Tudo sai das linhas do tabelão.
+- **Tabelão** (abaixo da análise; rola dentro da própria caixa, com cabeçalho e total fixos): uma linha por mês de produção × região × fornecedor (= empresa da produção). Faturadas = o que o
+  faturamento quita das OTs daquela linha, do mês mais antigo para o mais novo, sem passar do produzido; pendentes = produzidas − faturadas.
+  Nota Fornecedor, N° NF e a cor verde são preenchidos à mão na tela (`cavas_notas`).
+- Banco: `docs/sql/cavas.sql` (`cavas_envios`, `cavas_linhas`, `cavas_notas`, função `cavas_enviar`).
