@@ -101,6 +101,18 @@
     else if(t==='hist'){MI.f.sde='hist';MI.f.sate=''}
     render()};
   window.miCondMet=m=>{MI.condMet=m;render()};
+  // ── maiores ofensores do prazo de pagamento: à vista, antecipado e cartão (só pedidos que contam no M02C86) ──
+  const OFT=[['','Todos'],['ant','Antecipado'],['vis','À vista'],['car','Cartão']];
+  function formaPg(c){c=String(c||'').toUpperCase();return /CART/.test(c)?'car':/ANTEC/.test(c)?'ant':/VISTA|FUNDO FIXO|NA ENTREGA/.test(c)?'vis':''}
+  // impacto = quantos dias o prazo médio ponderado subiria (+) ou cairia (−) sem aqueles pedidos
+  function ofensores(ps){
+    let c=ps.filter(p=>p.prazo!=null),vT=c.reduce((t,p)=>t+p.valor,0),sT=c.reduce((t,p)=>t+p.prazo*p.valor,0);
+    let imp=(v,sv)=>vT-v>0.005?(sT-sv)/(vT-v)-sT/vT:null;
+    let L=c.map(p=>({p,f:formaPg(p.cond),imp:imp(p.valor,p.prazo*p.valor)})).filter(x=>x.f).sort((a,b)=>b.p.valor-a.p.valor);
+    return {L,vT,imp};
+  }
+  window.miOf=(k,v)=>{MI[k]=v;render()};
+  window.miOfComp=el=>{let c=el.dataset.comp;MI.ofComp=MI.ofComp===c?'':c;render()};
   window.miMesClick=m=>{MI.f.sde=m+'-01';MI.f.sate=fimMes(m);render()};
   window.miRecarregar=async()=>{MI.dados=null;await render(true)};
 
@@ -216,6 +228,24 @@
     let condHtml='<div style="max-height:320px;overflow:auto"><table class="ind-tab"><thead><tr><th>Condição de pagamento</th><th class="n">Dias usados</th><th class="n">Pedidos</th><th class="n">Valor</th></tr></thead><tbody>'+
       conds.map(c=>'<tr><td>'+esc(c.c)+'</td><td class="n">'+(c.d==null?'<span style="color:#b45309">sem dias (fora)</span>':'<b>'+N(c.d)+'</b>')+'</td><td class="n">'+c.n+'</td><td class="n">'+R0(c.v)+'</td></tr>').join('')+'</tbody></table></div>';
 
+    // maiores ofensores (à vista / antecipado / cartão) do período
+    let OF=ofensores(doPer),oft=MI.ofTipo||'',ofL=OF.L.filter(x=>!oft||x.f===oft),ofG={};
+    let sm=l=>l.reduce((t,x)=>t+x.p.valor,0),im=l=>OF.imp(sm(l),l.reduce((t,x)=>t+x.p.prazo*x.p.valor,0));
+    let dd=v=>v==null?'—':Math.abs(v)<0.05?'0,0 d':(v>0?'+':'−')+N(Math.abs(v))+' d',pct=v=>OF.vT?N(v/OF.vT*100)+'%':'—';
+    ofL.forEach(x=>(ofG[x.p.comp]=ofG[x.p.comp]||[]).push(x));
+    let ofC=Object.entries(ofG).map(([c,l])=>({c,l,v:sm(l),i:im(l)})).sort((a,b)=>b.v-a.v);
+    if(MI.ofComp&&!ofG[MI.ofComp])MI.ofComp='';
+    let ofP=ofL.filter(x=>!MI.ofComp||x.p.comp===MI.ofComp),ofN=MI.ofTudo?ofP.length:20,nomeOf=f=>OFT.find(x=>x[0]===f)[1];
+    let ofHtml='<div class="sla-mes-met">'+OFT.map(([v,t])=>{let l=OF.L.filter(x=>!v||x.f===v);return '<button class="tit-bt'+(v===oft?' on':'')+'" onclick="miOf(\'ofTipo\',\''+v+'\')">'+t+' · '+l.length+' ped. · '+Rmi(sm(l))+'</button>'}).join('')+'</div>'+
+      (ofL.length?'<div class="herdado" style="margin-bottom:8px">Juntos: <b>'+Rmi(sm(ofL))+'</b>, '+pct(sm(ofL))+' do valor comprado. Sem eles, o prazo médio de '+N(cur.pmp)+' dias mudaria <b>'+dd(im(ofL))+'</b>.</div>'+
+      '<div style="max-height:260px;overflow:auto;margin-bottom:12px"><table class="ind-tab" id="of-comp"><thead><tr><th>Comprador (clique para filtrar os pedidos)</th><th class="n">Pedidos</th><th class="n">Valor</th><th class="n">% do valor</th><th class="n">Impacto no prazo médio</th></tr></thead><tbody>'+
+      ofC.map(g=>'<tr'+(g.c===MI.ofComp?' class="sel"':'')+' style="cursor:pointer" data-comp="'+esc(g.c)+'" onclick="miOfComp(this)"><td>'+esc(g.c)+'</td><td class="n">'+g.l.length+'</td><td class="n"><b>'+R0(g.v)+'</b></td><td class="n">'+pct(g.v)+'</td><td class="n">'+dd(g.i)+'</td></tr>').join('')+'</tbody></table></div>'+
+      '<div class="ind-h">Pedidos'+(MI.ofComp?' de '+esc(MI.ofComp)+' <button class="tit-bt" style="width:auto;margin:0 0 0 6px;padding:3px 10px" onclick="miOf(\'ofComp\',\'\')">Ver todos os compradores</button>':'')+'</div>'+
+      '<div style="max-height:460px;overflow:auto"><table class="ind-tab" id="of-ped"><thead><tr><th class="n">#</th><th>Pedido</th><th>Filial</th><th class="n">Emissão</th><th>Comprador</th><th>Fornecedor</th><th>Grupo</th><th>Condição</th><th>Status</th><th class="n">Valor</th><th class="n">Impacto</th></tr></thead><tbody>'+
+      ofP.slice(0,ofN).map((x,i)=>'<tr><td class="n">'+(i+1)+'</td><td><b>'+esc(x.p.num)+'</b></td><td>'+esc(x.p.fil+' '+x.p.filNome)+'</td><td class="n">'+tD(x.p.emi)+'</td><td>'+esc(x.p.comp)+'</td><td>'+esc(x.p.forn)+'</td><td>'+esc(x.p.grp)+'</td><td>'+esc(x.p.cond)+'</td><td>'+esc(x.p.status)+'</td><td class="n"><b>'+R0(x.p.valor)+'</b></td><td class="n">'+dd(x.imp)+'</td></tr>').join('')+'</tbody></table></div>'+
+      (ofP.length>20?'<button class="tit-bt" style="width:auto" onclick="miOf(\'ofTudo\','+!MI.ofTudo+')">'+(MI.ofTudo?'Ver só os 20 maiores':'Ver todos os '+ofP.length+' pedidos')+'</button>':'')
+      :'<div class="herdado">Nenhum pedido assim no período.</div>');
+
     // matriz condição de pagamento × mês (meses do gráfico); métrica escolhida nos botões
     let CM=[['v','Valor (R$)'],['n','Pedidos'],['pv','% do valor do mês']],cmet=CM.some(x=>x[0]===MI.condMet)?MI.condMet:'v';
     let noPg=noPer.filter(p=>p.pgVale),CX={},totM={};noPg.forEach(p=>{let k=p.cond||'(vazia)',c=CX[k]=CX[k]||{c:k,d:p.prazo,m:{},n:0,v:0};let x=c.m[p.mes]=c.m[p.mes]||{n:0,v:0};x.n++;x.v+=p.valor;c.n++;c.v+=p.valor;
@@ -249,6 +279,7 @@
         '<div class="ind-card"><div class="ind-h">Prazo de pagamento em faixas · '+selTxt+' <span class="herdado">(peso pelo valor)</span></div>'+distP+'</div>'+
         '<div class="ind-card"><div class="ind-h">🐢 Lead time médio por comprador · '+selTxt+'</div>'+hBarras(rkL,v=>N(v)+' d',COR.lead)+'</div>'+
         '<div class="ind-card"><div class="ind-h">💳 Prazo médio de pagamento por comprador · '+selTxt+'</div>'+hBarras(rkP,v=>N(v)+' d',COR.prazo)+'</div>'+
+        '<div class="ind-card ind-w2" id="mi-of"><div class="ind-h">🎯 Maiores ofensores do prazo de pagamento · '+selTxt+' <span class="herdado">(à vista, antecipado e cartão · só pedidos aprovados · impacto = quanto o prazo médio mudaria sem eles)</span></div>'+ofHtml+'</div>'+
         '<div class="ind-card ind-w2"><div class="ind-h">🗺 Mapa de calor · lead time médio (dias) por filial e mês</div><div style="overflow-x:auto">'+calor+'</div></div>'+
         '<div class="ind-card"><div class="ind-h">Por grupo de produto · '+selTxt+'</div><div style="max-height:320px;overflow:auto"><table class="ind-tab"><thead><tr><th>Grupo</th><th class="n">Pedidos</th><th class="n">Lead time</th><th class="n">Prazo médio</th></tr></thead><tbody>'+
           gg.sort((a,b)=>b.v-a.v).map(g=>'<tr><td>'+esc(g.nome)+'</td><td class="n">'+g.n+'</td><td class="n">'+(g.lm==null?'—':N(g.lm)+' d')+'</td><td class="n">'+(g.pmp==null?'—':N(g.pmp)+' d')+'</td></tr>').join('')+'</tbody></table></div></div>'+
@@ -333,6 +364,13 @@
     let wd=XLSX.utils.aoa_to_sheet(det,{cellDates:true});for(let r=1;r<det.length;r++){[3,4].forEach(c=>{let x=wd[XLSX.utils.encode_cell({r,c})];if(x)x.z='dd/mm/yyyy'});let v=wd[XLSX.utils.encode_cell({r,c:9})];if(v)v.z='#,##0.00'}
     wd['!autofilter']={ref:wd['!ref']};wd['!cols']=det[0].map(c=>({wch:Math.max(11,c.length+2)}));
     let wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Mês a mês');XLSX.utils.book_append_sheet(wb,wd,'Pedidos');
+    // ofensores do De / Até da tela
+    let a=F.sde||'0000-01-01',b=F.sate||'9999-12-31';if(a>b)[a,b]=[b,a];
+    let of=[['Forma','Pedido','Filial','Nome filial','Emissão','Comprador','Fornecedor','Grupo','Condição de pagamento','Prazo (dias)','Status','SC','Valor','Impacto no prazo médio (dias)']];
+    ofensores(base.filter(p=>p.emi>=a&&p.emi<=b)).L.forEach(({p,f,imp})=>of.push([OFT.find(x=>x[0]===f)[1],p.num,p.fil,p.filNome,dt(p.emi),p.comp,p.forn,p.grp,p.cond,p.prazo,p.status,p.sc||null,p.valor,imp]));
+    let wo=XLSX.utils.aoa_to_sheet(of,{cellDates:true});for(let r=1;r<of.length;r++)[[4,'dd/mm/yyyy'],[12,'#,##0.00'],[13,'0.00']].forEach(([c,z])=>{let x=wo[XLSX.utils.encode_cell({r,c})];if(x)x.z=z});
+    wo['!autofilter']={ref:wo['!ref']};wo['!cols']=of[0].map(c=>({wch:Math.max(11,c.length+2)}));
+    XLSX.utils.book_append_sheet(wb,wo,'Ofensores prazo pagto');
     XLSX.writeFile(wb,'indicadores_compras_'+iso(new Date())+'.xlsx');
   };
   window.renderIndMetas=()=>render();
