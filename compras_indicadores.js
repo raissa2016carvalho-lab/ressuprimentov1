@@ -87,7 +87,7 @@
   }
   // metas gravadas no banco (tabela indicadores_metas, painel 'compras'), valendo para todos — bq-metas.js
   const METAS=BQMetas('compras','compras_ind_meta',()=>{if($('mi-corpo')&&MI.dados)render()});
-  function meta(){let m=METAS.get();if(m.lead===undefined)m.lead=18;return m}
+  function meta(){let m=METAS.get();if(m.lead===undefined)m.lead=10;return m}
   window.miMeta=(k,v)=>METAS.set(k,v);
   window.miSet=(k,v)=>{MI.f[k]=v;render()};
   window.miAtalho=t=>{let h=new Date(),y=h.getFullYear(),mo=h.getMonth();
@@ -277,7 +277,7 @@
       '<label title="Filtra os cards, rankings e listas (os gráficos mês a mês seguem o Histórico)">De<input type="date" value="'+esc(F.sde==='hist'?'':F.sde)+'" onchange="miSet(\'sde\',this.value)"></label>'+
       '<label>Até<input type="date" value="'+esc(F.sate)+'" onchange="miSet(\'sate\',this.value)"></label>'+
       '<div class="ind-atalhos">'+[['mes','Este mês'],['ant','Mês passado'],['30','30 dias'],['ano','Este ano'],['hist','Todo o histórico']].map(([v,t])=>'<button class="tit-bt" onclick="miAtalho(\''+v+'\')">'+t+'</button>').join('')+'</div>'+
-      '<label>Meta M02C21 (dias úteis, máx.)<input type="number" step="0.1" min="0" value="'+(mt.lead??'')+'"'+(METAS.pode()?'':' disabled title="Somente visualização"')+' placeholder="ex.: 18" onchange="miMeta(\'lead\',this.value)"></label>'+
+      '<label>Meta M02C21 (dias úteis, máx.)<input type="number" step="0.1" min="0" value="'+(mt.lead??'')+'"'+(METAS.pode()?'':' disabled title="Somente visualização"')+' placeholder="ex.: 10" onchange="miMeta(\'lead\',this.value)"></label>'+
       '<label>Meta M02C86 (dias, mín.)<input type="number" step="0.1" min="0" value="'+(mt.prazo??'')+'"'+(METAS.pode()?'':' disabled title="Somente visualização"')+' placeholder="sem meta" onchange="miMeta(\'prazo\',this.value)"></label>'+
       '<button class="tit-bt az" style="margin-top:12px" onclick="miExcel()">⬇ Excel</button><button class="tit-bt" onclick="miRecarregar()">↻ Recarregar</button></aside>';
   }
