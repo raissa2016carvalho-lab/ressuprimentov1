@@ -363,6 +363,8 @@ const CORES = { atlantico: '#dde5c3', bahia: '#d6e6fc', metropolitana: '#e4e4e8'
 const cor = s => { const n = R.norm(s); if (CORES[n]) return CORES[n]; let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h} 45% 87%)`; };
 const T = { per: '', de: '', ate: '', volta: '', reg: '', forn: '' };
 let notas = new Map(), tbVistas = [], tbTodas = [];
+// A tela mostra só daqui em diante. O histórico anterior continua no banco e na conta: o faturado quita primeiro as cavas mais antigas.
+const INICIO = '2026-01', naTela = p => !/^\d{4}-\d\d$/.test(p) || p >= INICIO;
 const anoDe = p => /^\d{4}-\d\d$/.test(p) ? p.slice(0, 4) : '';
 // Cada gráfico ignora o próprio filtro (menos), para continuar mostrando as outras opções ao lado da escolhida.
 const passa = (x, menos) => (!T.per || (T.per === 'e' ? !!anoDe(x.per) && x.per >= T.de && x.per <= T.ate : T.per[0] === 'a' ? 'a' + anoDe(x.per) === T.per : menos === 'mes' || 'p' + x.per === T.per)) && (menos === 'reg' || !T.reg || R.norm(x.reg) === T.reg) && (menos === 'forn' || !T.forn || R.norm(x.forn) === T.forn);
@@ -382,7 +384,7 @@ function rodapeTabelao() {
   $('tabelao').tFoot.replaceChildren(el('tr', {}, ...['Total', '', nf.format(P), nf.format(Q), nf.format(P - Q), '', rs.format(v), '', pct(Q, P), ''].map(t => el('td', { textContent: t }))));
 }
 function desenhaTabelao(prod, fat) {
-  const todas = R.tabelao(prod, fat); $('sec-tab').hidden = !todas.length;
+  const todas = R.tabelao(prod, fat).filter(x => naTela(x.per)); $('sec-tab').hidden = !todas.length;
   const unicos = (f, nome) => [...new Map(todas.map(x => [f(x), nome(x)]))];
   const mm = [...new Set(todas.map(x => x.per).filter(anoDe))].sort();
   T.per = opcoes($('tb-per'), [['', 'Todos os períodos'], ...(mm.length > 1 ? [['e', 'Entre dois meses…']] : []), ...[...new Set(todas.map(x => anoDe(x.per)).filter(Boolean))].reverse().map(a => ['a' + a, 'Ano de ' + a]), ...unicos(x => 'p' + x.per, x => mesAno(x.per)).reverse()], T.per);
@@ -511,9 +513,9 @@ function desenha() {
   desenhaTabelao(prod, fat);
   const temProd = prod.length > 0, fora = F.fora || !temProd;
   $('s-fora').value = F.fora; $('s-fora').hidden = !temProd || !fat.length;
-  const base = R.cruzar(prod, fat, F.modo === 'ot').filter(x => fora || x.st !== 'semprod');
   const mesesDe = x => x.perP.length ? x.perP : x.perF;
-  const pers = [...new Set(base.flatMap(mesesDe))].sort(R.ordemPeriodo);
+  const base = R.cruzar(prod, fat, F.modo === 'ot').filter(x => (fora || x.st !== 'semprod') && mesesDe(x).some(naTela));
+  const pers = [...new Set(base.flatMap(mesesDe))].filter(naTela).sort(R.ordemPeriodo);
   F.per = opcoes($('s-per'), [['', 'Todos os meses'], ...pers.map(p => ['p:' + p, R.nomePeriodo(p)])], F.per);
   const noPer = !F.per ? base : base.filter(x => mesesDe(x).includes(F.per.slice(2)));
   const emps = [...new Set(base.map(x => x.emp))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
